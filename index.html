@@ -608,7 +608,7 @@ body.noche #radEd .chip{background:#2d353d;border-color:#3a434c;color:#e8edf2} b
   <button class="ajuste" id="btnFluidez" style="background:#27384a">📊 Medir fluidez al conducir (60 s)</button>
   <div id="fluDiag" style="font-size:11px;opacity:.9;padding:2px 14px;white-space:pre-wrap"></div>
   <button class="ajuste on" id="btnWake">💡 Pantalla siempre encendida: ON</button>
-  <div class="seccion">Versión v273 · AUTOPISTA (app única, 3D apagado por defecto)</div>
+  <div class="seccion">Versión v274 · AUTOPISTA (app única, 3D apagado por defecto)</div>
   <div class="info" style="font-size:10px;opacity:.6;padding:2px 14px 8px">Modelo 3D Tesla Supercharger: «Tesla Charging Station» de Sketcher (Sketchfab), licencia CC BY 4.0.</div>
 </div>
 
@@ -2648,7 +2648,7 @@ async function incOfMapaTick(){
   b.onclick=function(){ const z=actual(), i=OPC.indexOf(z); aplicar(OPC[(i+1)%OPC.length]); };
   pintar();
 })();
-function nombreStep(s){ return (s.maneuver&&s.maneuver.type==='arrive') ? (s.calle||'Destino') : (s.calle||s.msg||''); }
+function nombreStep(s){ return (s.maneuver&&s.maneuver.type==='arrive') ? (s.maneuver.parada?'Parada (cargador)':(s.calle||'Destino')) : (s.calle||s.msg||''); }
 function renderStep(){
   const s=steps[stepIdx];
   if(!s||!steps.length){document.getElementById('navbanner').style.display='none';document.getElementById('btnPararRuta').classList.remove('on');return Infinity;}
@@ -2906,7 +2906,7 @@ function onFix(pos){
     const d=renderStep();
     { const t=performance.now(); if(t-Math.max(__trimT,__trimFixT)>350){ __trimFixT=t; actualizarTrimRuta(); } }   /* v220: el bucle de cámara ya recorta el azul; aquí solo si lleva >350 ms sin hacerlo */
     const s=steps[stepIdx];
-    if(s && s.maneuver && s.maneuver.type==='arrive' && d<50){ habAprender(); dispararCelebracion(); }
+    if(s && s.maneuver && s.maneuver.type==='arrive' && !s.maneuver.parada && d<50){ habAprender(); dispararCelebracion(); }
     /* El zoom de maniobra ya no se decide aquí (un solo umbral binario a 180 m, sin histéresis):
        lo gobierna actualizarManiobra() cada frame, con la distancia extrapolada. */
     const limRuta=limiteEnRuta(recorrido);
@@ -3557,9 +3557,49 @@ setInterval(()=>{
    llamaban a navegarA() y daban ReferenceError; y ultimaRutaDestino nunca se asignaba, así que ni el recálculo
    por desvío ni el periódico se ejecutaban nunca.) ---- */
 let destinoNombre='';
+/* v274: paradas intermedias (p. ej. un cargador de la ruta) sin perder el destino. TomTom recibe origen:parada:destino. */
+let paradasVia=[];   /* [[lat,lon,nombre],…] por orden de llegada */
+let __paradaMarcas=[];
+function metroAprox(ll){
+  if(!routeCoordsLL.length) return null; let bd=1e18, bi=0;
+  for(let i=0;i<routeCoordsLL.length;i++){ const d=dist(ll,routeCoordsLL[i]); if(d<bd){ bd=d; bi=i; } }
+  return routeCumDist[bi]||0;
+}
+function pintarParadas(){
+  try{
+    __paradaMarcas.forEach(m=>m.remove()); __paradaMarcas=[];
+    if(!window.maplibregl||!window.map) return;
+    for(const v of paradasVia){
+      const el=document.createElement('div'); el.className='paradaMarca'; el.textContent='⚡';
+      __paradaMarcas.push(new maplibregl.Marker({element:el,anchor:'center'}).setLngLat([v[1],v[0]]).setPopup(new maplibregl.Popup({offset:18,closeButton:false}).setHTML('<div style="font:700 12px system-ui;color:#111">Parada: '+String(v[2]||'Cargador').replace(/[<>&]/g,'')+'</div>')).addTo(map));
+    }
+  }catch(e){}
+}
+async function añadirParada(lat,lon,nombre){
+  if(!lastFix||!ultimaRutaDestino||!routeCoordsLL.length) return false;
+  if(paradasVia.some(v=>dist([v[0],v[1]],[lat,lon])<60)) return true;
+  if(paradasVia.length>=3){ alert('Máximo 3 paradas.'); return false; }
+  const prev=paradasVia.map(x=>x.slice());
+  paradasVia=paradasVia.concat([[lat,lon,(nombre||'Cargador').trim()]]).sort((a,b)=>(metroAprox([a[0],a[1]])||0)-(metroAprox([b[0],b[1]])||0));
+  const ok=await calcularRuta([lastFix.lat,lastFix.lon],ultimaRutaDestino,'recalculo');
+  if(!ok){ paradasVia=prev; pintarParadas(); return false; }
+  pintarParadas(); return true;
+}
+async function quitarParadas(){
+  if(!paradasVia.length) return true; const prev=paradasVia; paradasVia=[]; pintarParadas();
+  if(!lastFix||!ultimaRutaDestino) return true;
+  const ok=await calcularRuta([lastFix.lat,lastFix.lon],ultimaRutaDestino,'recalculo');
+  if(!ok){ paradasVia=prev; pintarParadas(); } return ok;
+}
+setInterval(()=>{ try{   /* parada alcanzada (a menos de 60 m) o ya pasada: se olvida; la ruta actual sigue valiendo */
+  if(!paradasVia.length||!lastFix||!routeCoordsLL.length) return;
+  const v=paradasVia[0], d=dist([lastFix.lat,lastFix.lon],[v[0],v[1]]), sp=metroAprox([v[0],v[1]]), sn=recorridoAhora([lastFix.lat,lastFix.lon]);
+  if(d<60||(sp!==null&&sn>sp+150)){ paradasVia.shift(); pintarParadas(); }
+}catch(e){} },1000);
 async function navegarA(lat,lon,nombre,origen){
   if(!lastFix){ alert('Activa el GPS o la simulación primero.'); return false; }
   if(!Number.isFinite(lat)||!Number.isFinite(lon)) return false;
+  paradasVia=[]; try{ pintarParadas(); }catch(e){}   /* un destino nuevo borra las paradas */
   ultimaRutaDestino=[lat,lon]; destinoNombre=(nombre||'').trim();
   ultimoRecalculo=performance.now(); ultimoCambioTrafico=performance.now();
   const ok=await calcularRuta([lastFix.lat,lastFix.lon],[lat,lon],'normal');
@@ -4023,7 +4063,7 @@ function rutaDifiereDeLaActual(R){
   return n>0 && lejos/n>=TRAFICO.DIFIERE_PCT;
 }
 async function evaluarAtascoYDesvio(){
-  if(evaluandoTrafico||recalculando||!ultimaRutaDestino||!lastFix||!routeCoordsLL.length||simulando) return false;
+  if(evaluandoTrafico||recalculando||!ultimaRutaDestino||!lastFix||!routeCoordsLL.length||simulando||paradasVia.length) return false;   /* con parada pendiente no se cambia la ruta sola */
   const t=performance.now();
   if(t-ultimoCambioTrafico<TRAFICO.COOLDOWN_MS || t-ultimoRecalculo<TRAFICO.COOLDOWN_MS) return false;
   const rec=recorridoAhora([lastFix.lat,lastFix.lon]), total=routeCumDist[routeCumDist.length-1];
@@ -4191,7 +4231,7 @@ function metroDeSeparacion(pts){
   return null;
 }
 async function buscarAlternativas(){
-  if(altBuscando||!ultimaRutaDestino||!lastFix||!routeCoordsLL.length) return false;
+  if(altBuscando||!ultimaRutaDestino||!lastFix||!routeCoordsLL.length||paradasVia.length) return false;
   altBuscando=true;
   try{
     const o=[lastFix.lat,lastFix.lon], d=ultimaRutaDestino;
@@ -4376,6 +4416,7 @@ function detenerRuta(){
   if(window.__voz){ try{ __voz.parar(); }catch(e){} }
   steps=[];stepIdx=0;routeCoordsLL=[];routeCumDist=[];routeProgIdx=0;
   ultimaRutaDestino=null;destinoNombre='';limiteVelocidadVia=0;routeLimites=[];ultimoStepPintado='';
+  paradasVia=[]; try{ pintarParadas(); }catch(e){}
   __plan=null; __track=[];
   resetCamRuta();
   routeNivelesPorPunto=[];
@@ -4405,7 +4446,7 @@ function medirDurante(ms,id,mover){
 }
 function dist(a,b){const R=6371000,la1=a[0]*Math.PI/180,la2=b[0]*Math.PI/180;const dla=(b[0]-a[0])*Math.PI/180,dlo=(b[1]-a[1])*Math.PI/180;const h=Math.sin(dla/2)**2+Math.cos(la1)*Math.cos(la2)*Math.sin(dlo/2)**2;return 2*R*Math.asin(Math.sqrt(h));}
 function bearing(a,b){const la1=a[0]*Math.PI/180,la2=b[0]*Math.PI/180,dlo=(b[1]-a[1])*Math.PI/180;const y=Math.sin(dlo)*Math.cos(la2);const x=Math.cos(la1)*Math.sin(la2)-Math.sin(la1)*Math.cos(la2)*Math.cos(dlo);return ((Math.atan2(y,x)*180/Math.PI)+360)%360;}
-function urlRutaTomTom(o,d,rumbo){return 'https://api.tomtom.com/routing/1/calculateRoute/'+o[0]+','+o[1]+':'+d[0]+','+d[1]+'/json?key='+TT+'&routeType=fastest&traffic=true&travelMode=car&instructionsType=text&language=es-ES&sectionType=traffic&sectionType=speedLimit&sectionType=lanes'+(window.__peajes?'&avoid=tollRoads':'')+(Number.isFinite(rumbo)?'&vehicleHeading='+Math.round(((rumbo%360)+360)%360):'');}
+function urlRutaTomTom(o,d,rumbo){return 'https://api.tomtom.com/routing/1/calculateRoute/'+o[0]+','+o[1]+':'+(paradasVia.length?paradasVia.map(v=>v[0].toFixed(6)+','+v[1].toFixed(6)+':').join(''):'')+d[0]+','+d[1]+'/json?key='+TT+'&routeType=fastest&traffic=true&travelMode=car&instructionsType=text&language=es-ES&sectionType=traffic&sectionType=speedLimit&sectionType=lanes'+(window.__peajes?'&avoid=tollRoads':'')+(Number.isFinite(rumbo)?'&vehicleHeading='+Math.round(((rumbo%360)+360)%360):'');}
 
 function roundaboutSVG(exit, colores, modif){
   /* Circulación por la derecha: se entra por abajo-derecha y se gira en sentido antihorario.
@@ -4453,7 +4494,8 @@ function carrilesPorManiobra(ruta){
 }
 function ttMan(it){
   const m=(it.maneuver||it.instructionType||'').toString().toUpperCase();
-  if(m.includes('ARRIVE')||m.includes('WAYPOINT')) return {type:'arrive'};
+  if(m.includes('WAYPOINT')) return {type:'arrive',parada:true};   /* v274: parada intermedia (cargador): no es el destino */
+  if(m.includes('ARRIVE')) return {type:'arrive'};
   if(m.includes('ROUNDABOUT')||m.includes('ROTARY')) return {type:'roundabout',exit:it.roundaboutExitNumber||1,modifier:m.includes('BACK')?'uturn':(m.includes('LEFT')?'left':(m.includes('RIGHT')?'right':'straight'))};
   let mod='straight';
   if(m.includes('SHARP_LEFT')) mod='sharp left';
@@ -7961,6 +8003,7 @@ window.__CLIPS_VOZ.radar='SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLjE2LjEwMAAAAAAAAA
     if(!on || modo<2 || !s) return;
     const kmh=(typeof velocidadActualKmh!=='undefined' && isFinite(velocidadActualKmh)) ? velocidadActualKmh : 0;
     const m=s.maneuver||{};
+    if(m.type==='arrive'&&m.parada){ if(d<=40&&!hechos[idx+'|fin']){ hechos[idx+'|fin']=1; decir('Ha llegado a la parada',true); } return; }
     if(m.type==='arrive'){
       if(d<=40){ if(!hechos[idx+'|fin']){ hechos[idx+'|fin']=1; decir('Ha llegado a su destino',true,['llegada']); } }
       else if(d<=150){ if(!hechos[idx+'|150']){ hechos[idx+'|150']=1; decir('Su destino está a '+distTxt(d),false,['dest'+Math.max(50,Math.min(150,Math.round(d/50)*50))]); } }
@@ -8179,6 +8222,7 @@ body.modo-solomapa #btnIncOf,body.modo-solomapa #listaIncOf{display:none}
 #listaIncOf .incItem .tt{font-weight:800;color:#e8eef2;font-size:11px;line-height:1.2}
 #listaIncOf .incItem .dd{color:#fff;font-weight:800;font-size:10px;flex:0 0 auto}
 #listaIncOf .incItem .cc{color:#9aa5b1;font-size:10px;line-height:1.25;word-break:break-word}
+.paradaMarca{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:20px;line-height:1;border:3px solid #fff;box-shadow:0 2px 10px rgba(0,0,0,.6);background:#1e9e4a;cursor:pointer}
 .incMarca{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:17px;line-height:1;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.55);cursor:pointer;background:#e53935}
 .incMarca.media{background:#fb8c00}
 .incMarca.obra{background:#78909c;width:24px;height:24px;font-size:13px;border-width:2px}
@@ -8286,9 +8330,10 @@ window.__apLista=(function(){
         else{ const K=window.__park; items=K.cercanos(P,12).map(({p,d})=>{ const g=p[2]==='g', x=p[5]||{}; return {tipo:'p',p,ll:[p[0],p[1]],nombre:p[3]||(g?'Parking gratuito':'Parking subterráneo'),col:g?'#1f9d55':'#1565c0',chip:K.corto(p),desc:[p[4]?p[4]+' plazas':'',g?'Superficie':'Subterráneo',x.h?x.h.slice(0,22):''].filter(Boolean).join(' · '),d}; }); }
       }catch(e){ items=[]; }
       const enR=(modo==='c'&&rutaOn());
-      html='<div class="apT">'+(modo==='c'?(enR?'⚡ En tu ruta, por orden':'⚡ Cargadores cerca'):'🅿️ Parkings cerca')+(items.length?' · '+items.length:'')+'</div>';
+      const cabPar=(enR&&paradasVia.length)?'<div class="apV" style="text-align:left;padding:6px 14px;border-bottom:1px solid #eef1f4">➕ Parada: <b>'+esc(paradasVia.map(v=>v[2]).join(' → '))+'</b> <button data-a="quitar" style="margin-left:6px;padding:3px 8px;border-radius:8px;border:1px solid #c9d1d9;background:#fff">✕ Quitar</button></div>':'';
+      html='<div class="apT">'+(modo==='c'?(enR?'⚡ En tu ruta, por orden':'⚡ Cargadores cerca'):'🅿️ Parkings cerca')+(items.length?' · '+items.length:'')+'</div>'+cabPar;
       if(!items.length) html+='<div class="apV">'+(enR?(rutaErr?'No pude buscar a lo largo de la ruta: '+esc(rutaErr):(rutaItems===null||rutaBusy&&!rutaItems?'Buscando en tu ruta…':'Ningún cargador a menos de 300 m de tu ruta en los próximos 120 km (con los filtros de Ajustes).')):(pend>0||(modo==='c'&&!window.__carg.estado().n)?'Buscando…':'Nada cerca con los filtros de Ajustes.'))+'</div>';
-      else html+=items.map((it,i)=>'<div class="apIt" style="border-left-color:'+it.col+'"><div class="f1"><span class="n">'+esc(it.nombre)+'</span><span class="chip" style="background:'+it.col+'">'+esc(it.chip)+'</span></div><div class="f2"><span>'+esc(it.desc||'—')+'</span><b>'+(it.ruta?'🛣️ en '+fmtD(it.d):'📍 '+fmtD(it.d))+'</b></div><div class="bt"><button data-a="ir" data-k="'+i+'">'+(it.ruta?'🏁 Ir (nuevo destino)':'🏁 Ir')+'</button><button data-a="info" data-k="'+i+'">ℹ️ Info</button></div></div>').join('')+(pend>0?'<div class="apV">⏳ buscando más…</div>':'');
+      else html+=items.map((it,i)=>'<div class="apIt" style="border-left-color:'+it.col+'"><div class="f1"><span class="n">'+esc(it.nombre)+'</span><span class="chip" style="background:'+it.col+'">'+esc(it.chip)+'</span></div><div class="f2"><span>'+esc(it.desc||'—')+'</span><b>'+(it.ruta?'🛣️ en '+fmtD(it.d):'📍 '+fmtD(it.d))+'</b></div><div class="bt"><button data-a="'+(it.ruta?'parada':'ir')+'" data-k="'+i+'">'+(it.ruta?'➕ Añadir parada':'🏁 Ir')+'</button><button data-a="info" data-k="'+i+'">ℹ️ Info</button></div></div>').join('')+(pend>0?'<div class="apV">⏳ buscando más…</div>':'');
     }
     if(html!==ult){ const y=box.scrollTop; box.innerHTML=html; box.scrollTop=y; ult=html; }
   }
@@ -8313,8 +8358,11 @@ window.__apLista=(function(){
       else{ e.stopImmediatePropagation(); e.preventDefault(); if(en3d()) abrir('p'); else { const o=$('btnParkOn'); if(o) o.click(); } }
     },true);
     $('apLista').addEventListener('click',e=>{
-      const b=e.target.closest&&e.target.closest('button[data-a]'); if(!b) return; const it=items[+b.dataset.k]; if(!it) return;
+      const b=e.target.closest&&e.target.closest('button[data-a]'); if(!b) return;
+      if(b.dataset.a==='quitar'){ cerrar(); try{ quitarParadas(); }catch(err){} return; }
+      const it=items[+b.dataset.k]; if(!it) return;
       cerrar();
+      if(b.dataset.a==='parada'){ try{ añadirParada(it.ll[0],it.ll[1],it.nombre); }catch(err){} return; }
       if(b.dataset.a==='ir'){ try{ navegarA(it.ll[0],it.ll[1],it.nombre,it.tipo==='c'?'cargador':'parking'); }catch(err){} }
       else{ try{ if(it.tipo==='c') window.__carg.abrir(it.p); else window.__park.ficha(it.p); }catch(err){} }
     });
