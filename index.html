@@ -70,6 +70,14 @@ html.noche0 #map,body.noche #map{background:#1b2128}
 #navsep{height:1px;background:#e3e7eb}
 #cartelAlt{display:none;position:relative;background:#ffffff;border-radius:16px;padding:12px 14px;box-shadow:0 6px 20px rgba(60,70,80,.25);color:#111111;box-sizing:border-box}
 #cartelAlt.on{display:block}
+#cartelRet{display:none;position:relative;background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 6px 20px rgba(60,70,80,.25);color:#111111;box-sizing:border-box;cursor:pointer}
+#cartelRet.on{display:block}
+#cartelRet .rtBanda{height:12px;background:repeating-linear-gradient(-45deg,#d32f2f 0 12px,#ffffff 12px 24px)}
+#cartelRet .rtCuerpo{padding:9px 14px 12px}
+#cartelRet .rtT{display:flex;align-items:baseline;gap:8px;font:800 19px/1.15 system-ui,sans-serif;padding-right:28px}
+#cartelRet #rtDist{margin-left:auto;font-size:26px;white-space:nowrap;color:#d32f2f}
+#cartelRet #rtSub{font:600 13px/1.25 system-ui,sans-serif;color:#555;margin-top:3px}
+#cartelRet #rtX{position:absolute;top:16px;right:8px;width:24px;height:24px;border-radius:50%;border:0;background:#e9ecef;color:#6b7580;font-size:13px;font-weight:800;cursor:pointer;padding:0;line-height:24px}
 #panelObras{display:none;position:relative;background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 6px 20px rgba(60,70,80,.25);color:#111111;box-sizing:border-box}
 #panelObras.on{display:block}
 #panelObras .obBanda{height:12px;background:repeating-linear-gradient(-45deg,#d32f2f 0 12px,#ffffff 12px 24px)}
@@ -503,6 +511,7 @@ body.noche #radEd .chip{background:#2d353d;border-color:#3a434c;color:#e8edf2} b
   <button class="ajuste on" id="btnPitch">📐 Pitch: ON</button>
   <button class="ajuste on" id="btnSky">☀️ Cielo: ON</button>
   <button class="ajuste on" id="btnTrafico">🚦 Tráfico en ruta: ON</button>
+  <button class="ajuste on" id="btnRetAviso">🚨 Aviso con tiempo de retención en ruta: ON</button>
   <button class="ajuste" id="btnTraficoCalles">🛣️ Tráfico en calles: OFF</button>
   <button class="ajuste on" id="btnCelebracion">🎉 Celebración: ON</button>
   <div class="seccion">Avisos</div>
@@ -608,7 +617,7 @@ body.noche #radEd .chip{background:#2d353d;border-color:#3a434c;color:#e8edf2} b
   <button class="ajuste" id="btnFluidez" style="background:#27384a">📊 Medir fluidez al conducir (60 s)</button>
   <div id="fluDiag" style="font-size:11px;opacity:.9;padding:2px 14px;white-space:pre-wrap"></div>
   <button class="ajuste on" id="btnWake">💡 Pantalla siempre encendida: ON</button>
-  <div class="seccion">Versión v274 · AUTOPISTA (app única, 3D apagado por defecto)</div>
+  <div class="seccion">Versión v275 · AUTOPISTA (app única, 3D apagado por defecto)</div>
   <div class="info" style="font-size:10px;opacity:.6;padding:2px 14px 8px">Modelo 3D Tesla Supercharger: «Tesla Charging Station» de Sketcher (Sketchfab), licencia CC BY 4.0.</div>
 </div>
 
@@ -675,6 +684,7 @@ body.noche #radEd .chip{background:#2d353d;border-color:#3a434c;color:#e8edf2} b
   <div class="alMotivo" id="alMotivo"></div>
   <button class="alBtn" id="alTomar">Tomar</button>
 </div>
+<div id="cartelRet"><div class="rtBanda"></div><button id="rtX" title="Descartar">✕</button><div class="rtCuerpo"><div class="rtT"><span>🚦 Retención en tu ruta</span><span id="rtDist"></span></div><div id="rtSub"></div></div></div>
 <div id="panelObras"><div class="obBanda"></div><button id="obrasX" title="Descartar">✕</button><div class="obCuerpo"><div class="obT"><span id="obTit">Obras</span><span id="obDist"></span></div><div id="obSub"></div></div></div>
 </div>
 
@@ -8384,6 +8394,78 @@ window.__apLista=(function(){
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',()=>setTimeout(iniciar,600)); else setTimeout(iniciar,600);
   return {abrir,cerrar};
 })();
+</script>
+<script>
+/* ============ v275: AVISO CON TIEMPO DE RETENCIÓN EN LA RUTA ============
+   Cada minuto (rodando) se pide a TomTom la ruta que llevas, forzada por tu mismo camino, con el tráfico actual. Si por delante (hasta 25 km) hay retención
+   (magnitud ≥ 2 o ≥ 2 min de retraso en conjunto ≥ 90 s) se avisa UNA vez por voz y con una tarjeta (distancia, retraso, longitud de cola) y se piden las
+   alternativas para que salga la oferta; un segundo aviso corto a 8 km. Tocar la tarjeta abre las alternativas. Interruptor en Ajustes. */
+const RET={ on:(()=>{ try{ return localStorage.getItem('ret_aviso')!=='0'; }catch(e){ return true; } })(), horizonteM:25000, reavisoM:8000, minDelayS:90, cadaMs:60000, dicho:Object.create(null), aviso:null, busy:false, descartado:null };
+function retKm(m){ return m>=1000 ? (Math.round(m/100)/10).toString().replace('.',',')+' kilómetros' : Math.max(100,Math.round(m/100)*100)+' metros'; }
+function retMin(s){ const m=Math.max(1,Math.round(s/60)); return m+(m===1?' minuto':' minutos'); }
+function retOcultar(){ const c=document.getElementById('cartelRet'); if(c) c.classList.remove('on'); }
+function retLimpiar(){ RET.aviso=null; retOcultar(); }
+function retPintar(){
+  try{
+    const a=RET.aviso, c=document.getElementById('cartelRet'); if(!c) return;
+    if(!a||!lastFix||RET.descartado===a.key){ retOcultar(); return; }
+    const ahead=a.sAbs-recorridoAhora([lastFix.lat,lastFix.lon]);
+    if(ahead>RET.horizonteM+2000||ahead<150){ retOcultar(); return; }
+    document.getElementById('rtDist').textContent=ahead>=1000?(Math.round(ahead/100)/10).toString().replace('.',',')+' km':(Math.round(ahead/50)*50)+' m';
+    document.getElementById('rtSub').textContent='+'+Math.max(1,Math.round(a.delayS/60))+' min de retraso · '+(a.lenM>=1000?(a.lenM/1000).toFixed(1).replace('.',',')+' km':Math.round(a.lenM/50)*50+' m')+' de cola · toca para ver alternativas';
+    c.classList.add('on');
+  }catch(e){}
+}
+function retDecir(){
+  try{
+    const a=RET.aviso; if(!a||!lastFix||RET.descartado===a.key) return;
+    const ahead=a.sAbs-recorridoAhora([lastFix.lat,lastFix.lon]);
+    if(ahead<300||ahead>RET.horizonteM) return;
+    if(window.__voz){
+      if(!RET.dicho[a.key+'|1']){ RET.dicho[a.key+'|1']=1;
+        __voz.decir('Atención, retención en su ruta, a '+retKm(ahead)+'. '+retMin(a.delayS)+' de retraso.',false);
+        try{ buscarAlternativas().then(()=>{ try{ if(ofertaAlt) __voz.decir('Hay una ruta alternativa que ahorra '+retMin(ofertaAlt.ahorro),false); }catch(e){} }); }catch(e){}
+      } else if(ahead<=RET.reavisoM && !RET.dicho[a.key+'|2']){ RET.dicho[a.key+'|2']=1;
+        __voz.decir('Retención a '+retKm(ahead)+'. Aún puede tomar una alternativa.',false);
+      }
+    }
+  }catch(e){}
+}
+async function retEvaluar(){
+  if(!RET.on||RET.busy||recalculando||evaluandoTrafico||altBuscando||!ultimaRutaDestino||!lastFix||!routeCoordsLL.length||simulando) return;
+  if(!(speedKmh>15)) return;
+  RET.busy=true;
+  try{
+    const o=[lastFix.lat,lastFix.lon], d=ultimaRutaDestino, rec=recorridoAhora(o), total=routeCumDist[routeCumDist.length-1];
+    if(total-rec<1500){ retLimpiar(); return; }
+    const via=[o]; let sig=rec+2000;
+    for(let i=routeProgIdx;i<routeCoordsLL.length&&via.length<=60;i++){ if(routeCumDist[i]>=sig&&routeCumDist[i]<total-300){ via.push(routeCoordsLL[i]); sig=routeCumDist[i]+2000; } }
+    via.push(d);
+    const r=await fetch(urlRutaPorPuntos(via)); const j=await r.json(); const A=j.routes&&j.routes[0]; if(!A) return;
+    try{ aplicarNivelesDeRuta(A); }catch(e){}
+    const pts=A.legs.flatMap(l=>l.points.map(q=>[q.latitude,q.longitude]));
+    const cum=[0]; for(let i=1;i<pts.length;i++) cum.push(cum[i-1]+dist(pts[i-1],pts[i]));
+    const tr=(A.sections||[]).filter(x=>!x.sectionType||String(x.sectionType).toUpperCase()==='TRAFFIC').map(x=>({
+      i0:x.startPointIndex||0, s0:cum[Math.min(cum.length-1,x.startPointIndex||0)], s1:cum[Math.min(cum.length-1,Number.isInteger(x.endPointIndex)?x.endPointIndex:cum.length-1)],
+      mag:typeof x.magnitudeOfDelay==='number'?x.magnitudeOfDelay:0, delay:Number(x.delayInSeconds)||0 })).filter(x=>(x.mag>=2||x.delay>=120)&&x.s1>200).sort((a,b)=>a.s0-b.s0);
+    if(!tr.length){ retLimpiar(); return; }
+    if(tr[0].s0<200){ retLimpiar(); return; }   /* ya estás dentro: no tiene sentido avisar */
+    let fin=tr[0].s1, delay=tr[0].delay; const ini=tr[0];
+    for(let k=1;k<tr.length&&tr[k].s0-fin<2000;k++){ fin=Math.max(fin,tr[k].s1); delay+=tr[k].delay; }
+    if(delay<RET.minDelayS){ retLimpiar(); return; }
+    const key=(pts[ini.i0][0]).toFixed(2)+','+(pts[ini.i0][1]).toFixed(2);
+    RET.aviso={sAbs:rec+ini.s0,lenM:fin-ini.s0,delayS:delay,key};
+    retDecir(); retPintar();
+  }catch(e){ try{ registrarError('retencion',e.message); }catch(_){} }
+  finally{ RET.busy=false; }
+}
+{ const b=document.getElementById('btnRetAviso'); const t=()=>{ if(b){ b.textContent='🚨 Aviso con tiempo de retención en ruta: '+(RET.on?'ON':'OFF'); b.classList.toggle('on',RET.on); } };
+  if(b) b.onclick=()=>{ RET.on=!RET.on; try{ localStorage.setItem('ret_aviso',RET.on?'1':'0'); }catch(e){} if(!RET.on) retLimpiar(); t(); };
+  t();
+  const c=document.getElementById('cartelRet'), x=document.getElementById('rtX');
+  if(c) c.onclick=(ev)=>{ if(ev.target===x) return; try{ abrirPanelAlt(); if(!alts.length) buscarAlternativas(); }catch(e){} };
+  if(x) x.onclick=(ev)=>{ ev.stopPropagation(); if(RET.aviso) RET.descartado=RET.aviso.key; retOcultar(); };
+  setInterval(retEvaluar,RET.cadaMs); setInterval(()=>{ try{ if(RET.aviso){ retPintar(); retDecir(); } }catch(e){} },2000); }
 </script>
 <script type="module">
 /* ============ MODO AUTOPISTA (provisional) ============
