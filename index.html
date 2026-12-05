@@ -608,7 +608,7 @@ body.noche #radEd .chip{background:#2d353d;border-color:#3a434c;color:#e8edf2} b
   <button class="ajuste" id="btnFluidez" style="background:#27384a">📊 Medir fluidez al conducir (60 s)</button>
   <div id="fluDiag" style="font-size:11px;opacity:.9;padding:2px 14px;white-space:pre-wrap"></div>
   <button class="ajuste on" id="btnWake">💡 Pantalla siempre encendida: ON</button>
-  <div class="seccion">Versión v271 · AUTOPISTA (app única, 3D apagado por defecto)</div>
+  <div class="seccion">Versión v272 · AUTOPISTA (app única, 3D apagado por defecto)</div>
   <div class="info" style="font-size:10px;opacity:.6;padding:2px 14px 8px">Modelo 3D Tesla Supercharger: «Tesla Charging Station» de Sketcher (Sketchfab), licencia CC BY 4.0.</div>
 </div>
 
@@ -8318,9 +8318,20 @@ function metroDe(it, cum){
 export function detectarTramos(ruta, cum){
   const ins = (ruta && ruta.guidance && ruta.guidance.instructions) || [];
   const out = []; let ini = null;
+  /* v272: si la ruta se calcula YA DENTRO de la autopista no hay ENTER_MOTORWAY (ya has entrado). Entonces:
+     · si lo primero que aparece es una salida (sin giros ni rotondas antes) → el tramo empieza en el metro 0
+     · o si la primera instrucción ya nombra autopista/autovía y hasta el final no hay giros → tramo hasta el final */
+  let sinGiros = true, vistaEntrada = false, primera = true, arrancaEnAp = false;
   for(const it of ins){
     const m = String(it.maneuver||'').toUpperCase(); const s = metroDe(it,cum);
-    if(ini===null){ if(m==='ENTER_MOTORWAY') ini = s; }
+    if(primera){ primera = false; const txt = String(it.street||'')+' '+String(it.message||''); const rn = (it.roadNumbers||[]).join(' ');
+      arrancaEnAp = /autopista|autov[ií]a|motorway|freeway/i.test(txt) || /(^|\s)(AP|AG|AI|A)-?\d/i.test(rn); }
+    if(ini===null){
+      if(m==='ENTER_MOTORWAY'){ ini = s; vistaEntrada = true; }
+      else if(!vistaEntrada && sinGiros && /TAKE_EXIT|MOTORWAY_EXIT/.test(m)){ out.push({s0:0,s1:s}); vistaEntrada = true; continue; }
+      else if(!vistaEntrada && sinGiros && arrancaEnAp && /ARRIVE/.test(m)){ out.push({s0:0,s1:s}); continue; }
+      if(/TURN|ROUNDABOUT|SHARP|WAYPOINT/.test(m)) sinGiros = false;
+    }
     else if(FIN_RE.test(m)){ out.push({s0:ini,s1:s}); ini = null; }
   }
   if(ini!==null && cum.length) out.push({s0:ini,s1:cum[cum.length-1]});
