@@ -608,7 +608,7 @@ body.noche #radEd .chip{background:#2d353d;border-color:#3a434c;color:#e8edf2} b
   <button class="ajuste" id="btnFluidez" style="background:#27384a">📊 Medir fluidez al conducir (60 s)</button>
   <div id="fluDiag" style="font-size:11px;opacity:.9;padding:2px 14px;white-space:pre-wrap"></div>
   <button class="ajuste on" id="btnWake">💡 Pantalla siempre encendida: ON</button>
-  <div class="seccion">Versión v272 · AUTOPISTA (app única, 3D apagado por defecto)</div>
+  <div class="seccion">Versión v273 · AUTOPISTA (app única, 3D apagado por defecto)</div>
   <div class="info" style="font-size:10px;opacity:.6;padding:2px 14px 8px">Modelo 3D Tesla Supercharger: «Tesla Charging Station» de Sketcher (Sketchfab), licencia CC BY 4.0.</div>
 </div>
 
@@ -6562,7 +6562,47 @@ window.__carg=(function(){
     setInterval(()=>{ try{ vigilar(); }catch(e){} },5000);
   }
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',iniciar); else iniciar();
-  return { estado:()=>({n:pois.length,cfg}), ponerPois:(a)=>{ pois=a; dibujar(); }, tier, cercanos, asegurar, posicion, teslaCPs, COLOR, abrir };
+  /* v273: cargadores A LO LARGO de la ruta activa, por orden de llegada, sin desvío: solo los que quedan a menos de CORR_M de la ruta y por delante de ti.
+     Se piden a Open Charge Map con la ruta (polyline codificada + distancia); si falla, se usan los ya descargados cerca de ti. */
+  const RUTA_MAX_M=120000, CORR_M=300;
+  let rutaCache={ref:null,s0:-1e9,t:0,arr:null};
+  function codificar(pts){
+    let out='',pla=0,plo=0;
+    for(const q of pts){ const a=Math.round(q[0]*1e5), b=Math.round(q[1]*1e5);
+      for(let v of [a-pla,b-plo]){ v=v<0?~(v<<1):(v<<1); while(v>=0x20){ out+=String.fromCharCode((0x20|(v&0x1f))+63); v>>=5; } out+=String.fromCharCode(v+63); }
+      pla=a; plo=b; }
+    return out;
+  }
+  async function enRuta(){
+    const R=routeCoordsLL, D=routeCumDist; if(!R||R.length<2||!D||D.length!==R.length) return null;
+    const P=posicion(); if(!P) return null;
+    const s0=recorridoAhora(P), sEnd=Math.min(D[D.length-1],s0+RUTA_MAX_M); if(sEnd-s0<150) return [];
+    let i0=0; while(i0<R.length-1&&D[i0+1]<s0) i0++;
+    let i1=i0; while(i1<R.length-1&&D[i1]<sEnd) i1++;
+    const reusar=rutaCache.ref===R&&rutaCache.arr&&Math.abs(s0-rutaCache.s0)<20000&&Date.now()-rutaCache.t<600000;
+    if(!reusar){
+      const paso=Math.max(400,(sEnd-s0)/90), pts=[P]; let ult=s0;
+      for(let i=i0+1;i<=i1;i++){ if(D[i]-ult>=paso||i===i1){ pts.push(R[i]); ult=D[i]; } }
+      let arr=null;
+      if(pts.length>=2){ const j=await pedir('polyline='+encodeURIComponent(codificar(pts))+'&distance=0.4&distanceunit=KM&maxresults=250',45000); if(j) arr=parsear(j); }
+      if(!arr) arr=pois.slice();                      /* sin red o sin respuesta: lo que ya hay descargado cerca */
+      rutaCache={ref:R,s0,t:Date.now(),arr,deRuta:!!arr&&arr!==pois};
+    }
+    const out=[], kx=111320*Math.cos(P[0]*Math.PI/180), ky=110540;
+    for(const p of rutaCache.arr){
+      if(cfg[tier(p)]===false) continue;
+      const px=p.ll[1]*kx, py=p.ll[0]*ky; let best=1e18, bs=0;
+      for(let i=i0;i<i1;i++){
+        const ax=R[i][1]*kx, ay=R[i][0]*ky, bx=R[i+1][1]*kx, by=R[i+1][0]*ky, dx=bx-ax, dy=by-ay, L2=dx*dx+dy*dy;
+        let t=L2?((px-ax)*dx+(py-ay)*dy)/L2:0; t=t<0?0:t>1?1:t; const ex=ax+t*dx-px, ey=ay+t*dy-py, d2=ex*ex+ey*ey;
+        if(d2<best){ best=d2; bs=D[i]+t*(D[i+1]-D[i]); } }
+      const off=Math.sqrt(best); if(off>CORR_M||bs<s0-30||bs>sEnd) continue;
+      out.push({p,d:Math.max(0,bs-s0),off});
+    }
+    out.sort((a,b)=>a.d-b.d); return out;
+  }
+  function rutaActiva(){ try{ return !!(routeCoordsLL&&routeCoordsLL.length>1); }catch(e){ return false; } }
+  return { estado:()=>({n:pois.length,cfg,ruta:{n:rutaCache.arr?rutaCache.arr.length:0,deRuta:!!rutaCache.deRuta}}), ponerPois:(a)=>{ pois=a; dibujar(); }, tier, cercanos, enRuta, rutaActiva, asegurar, posicion, teslaCPs, COLOR, abrir };
 })();
 </script>
 <script>
@@ -8231,7 +8271,9 @@ window.__apLista=(function(){
   const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const en3d=()=>!!(window.__autopista&&window.__autopista.activo);
   const fmtD=d=>d<1000?(Math.round(d/10)*10)+' m':(d/1000).toFixed(1).replace('.',',')+' km';
-  let modo=null, items=[], pend=0, ult='', tmr=null;
+  let modo=null, items=[], pend=0, ult='', tmr=null, rutaItems=null, rutaBusy=false, rutaErr='';
+  const rutaOn=()=>{ try{ return window.__carg.rutaActiva(); }catch(e){ return false; } };
+  async function refrescarRuta(){ if(rutaBusy) return; rutaBusy=true; try{ rutaItems=await window.__carg.enRuta(); rutaErr=''; }catch(e){ rutaErr=String(e&&e.message||e); } rutaBusy=false; render(); }
   function pos(){ try{ if(typeof lastFix!=='undefined'&&lastFix&&isFinite(lastFix.lat)) return [lastFix.lat,lastFix.lon]; }catch(e){} try{ return window.__carg.posicion(); }catch(e){ return null; } }
   function render(){
     const box=$('apLista'); if(!box||!modo) return;
@@ -8239,12 +8281,14 @@ window.__apLista=(function(){
     if(!P){ html='<div class="apT">'+(modo==='c'?'⚡ Cargadores':'🅿️ Parkings')+'</div><div class="apV">Sin posición GPS todavía…</div>'; items=[]; }
     else{
       try{
-        if(modo==='c'){ const C=window.__carg; items=C.cercanos(P,12).map(({p,d})=>{ const t=C.tier(p); return {tipo:'c',p,ll:p.ll,nombre:p.name,col:C.COLOR[t],chip:p.kw?p.kw+' kW':(t==='tesla'?'Tesla':'?'),desc:[p.op,(p.socks||[]).slice(0,2).join(' · '),p.pts?p.pts+' puntos':''].filter(Boolean).join(' · '),d}; }); }
+        if(modo==='c'&&rutaOn()){ const C=window.__carg; items=(rutaItems||[]).slice(0,15).map(({p,d,off})=>{ const t=C.tier(p); return {tipo:'c',ruta:1,p,ll:p.ll,nombre:p.name,col:C.COLOR[t],chip:p.kw?p.kw+' kW':(t==='tesla'?'Tesla':'?'),desc:['a '+Math.round(off/10)*10+' m de la ruta',p.op,(p.socks||[]).slice(0,2).join(' · ')].filter(Boolean).join(' · '),d}; }); }
+        else if(modo==='c'){ const C=window.__carg; items=C.cercanos(P,12).map(({p,d})=>{ const t=C.tier(p); return {tipo:'c',p,ll:p.ll,nombre:p.name,col:C.COLOR[t],chip:p.kw?p.kw+' kW':(t==='tesla'?'Tesla':'?'),desc:[p.op,(p.socks||[]).slice(0,2).join(' · '),p.pts?p.pts+' puntos':''].filter(Boolean).join(' · '),d}; }); }
         else{ const K=window.__park; items=K.cercanos(P,12).map(({p,d})=>{ const g=p[2]==='g', x=p[5]||{}; return {tipo:'p',p,ll:[p[0],p[1]],nombre:p[3]||(g?'Parking gratuito':'Parking subterráneo'),col:g?'#1f9d55':'#1565c0',chip:K.corto(p),desc:[p[4]?p[4]+' plazas':'',g?'Superficie':'Subterráneo',x.h?x.h.slice(0,22):''].filter(Boolean).join(' · '),d}; }); }
       }catch(e){ items=[]; }
-      html='<div class="apT">'+(modo==='c'?'⚡ Cargadores cerca':'🅿️ Parkings cerca')+(items.length?' · '+items.length:'')+'</div>';
-      if(!items.length) html+='<div class="apV">'+(pend>0||(modo==='c'&&!window.__carg.estado().n)?'Buscando…':'Nada cerca con los filtros de Ajustes.')+'</div>';
-      else html+=items.map((it,i)=>'<div class="apIt" style="border-left-color:'+it.col+'"><div class="f1"><span class="n">'+esc(it.nombre)+'</span><span class="chip" style="background:'+it.col+'">'+esc(it.chip)+'</span></div><div class="f2"><span>'+esc(it.desc||'—')+'</span><b>📍 '+fmtD(it.d)+'</b></div><div class="bt"><button data-a="ir" data-k="'+i+'">🏁 Ir</button><button data-a="info" data-k="'+i+'">ℹ️ Info</button></div></div>').join('')+(pend>0?'<div class="apV">⏳ buscando más…</div>':'');
+      const enR=(modo==='c'&&rutaOn());
+      html='<div class="apT">'+(modo==='c'?(enR?'⚡ En tu ruta, por orden':'⚡ Cargadores cerca'):'🅿️ Parkings cerca')+(items.length?' · '+items.length:'')+'</div>';
+      if(!items.length) html+='<div class="apV">'+(enR?(rutaErr?'No pude buscar a lo largo de la ruta: '+esc(rutaErr):(rutaItems===null||rutaBusy&&!rutaItems?'Buscando en tu ruta…':'Ningún cargador a menos de 300 m de tu ruta en los próximos 120 km (con los filtros de Ajustes).')):(pend>0||(modo==='c'&&!window.__carg.estado().n)?'Buscando…':'Nada cerca con los filtros de Ajustes.'))+'</div>';
+      else html+=items.map((it,i)=>'<div class="apIt" style="border-left-color:'+it.col+'"><div class="f1"><span class="n">'+esc(it.nombre)+'</span><span class="chip" style="background:'+it.col+'">'+esc(it.chip)+'</span></div><div class="f2"><span>'+esc(it.desc||'—')+'</span><b>'+(it.ruta?'🛣️ en '+fmtD(it.d):'📍 '+fmtD(it.d))+'</b></div><div class="bt"><button data-a="ir" data-k="'+i+'">'+(it.ruta?'🏁 Ir (nuevo destino)':'🏁 Ir')+'</button><button data-a="info" data-k="'+i+'">ℹ️ Info</button></div></div>').join('')+(pend>0?'<div class="apV">⏳ buscando más…</div>':'');
     }
     if(html!==ult){ const y=box.scrollTop; box.innerHTML=html; box.scrollTop=y; ult=html; }
   }
@@ -8254,8 +8298,9 @@ window.__apLista=(function(){
   function abrir(m){
     if(modo===m){ cerrar(); return; }
     const pp=$('popupCargador'); if(pp) pp.classList.remove('on');
-    modo=m; ult=''; pend=0; $('apLista').classList.add('on'); marcar(); render();
-    clearInterval(tmr); tmr=setInterval(render,3000);
+    modo=m; ult=''; pend=0; rutaItems=null; rutaErr=''; $('apLista').classList.add('on'); marcar(); render();
+    clearInterval(tmr); tmr=setInterval(()=>{ render(); if(modo==='c'&&rutaOn()) refrescarRuta(); },3000);
+    if(m==='c'&&rutaOn()) refrescarRuta();
     const P=pos(); if(!P) return;
     if(m==='c'){ try{ if(!window.__carg.estado().n) window.__carg.asegurar(P).then(render).catch(()=>{}); }catch(e){} }
     else{ try{ const K=window.__park, falta=K.faltan(P); pend=falta.length; for(const c of falta){ K.pedir((c[0]+.5)*0.02,(c[1]+.5)*0.02,true).catch(()=>{}).then(()=>{ pend--; render(); }); } }catch(e){} }
@@ -8264,7 +8309,7 @@ window.__apLista=(function(){
     /* en autopista 3D, ⚡ y 🅿️ abren la lista en vez de poner/quitar iconos */
     document.addEventListener('click',e=>{
       const t=e.target&&e.target.closest?e.target.closest('#btnCarg,#btnParkMapa'):null; if(!t) return;
-      if(t.id==='btnCarg'){ if(en3d()){ e.stopImmediatePropagation(); e.preventDefault(); abrir('c'); } }
+      if(t.id==='btnCarg'){ if(en3d()||rutaOn()||modo==='c'){ e.stopImmediatePropagation(); e.preventDefault(); abrir('c'); } }
       else{ e.stopImmediatePropagation(); e.preventDefault(); if(en3d()) abrir('p'); else { const o=$('btnParkOn'); if(o) o.click(); } }
     },true);
     $('apLista').addEventListener('click',e=>{
@@ -8275,7 +8320,7 @@ window.__apLista=(function(){
     });
     /* tocar fuera de la lista o de la ficha cierra */
     document.addEventListener('pointerdown',e=>{
-      if(!en3d()) return; const t=e.target; if(!t||!t.closest) return;
+      if(!en3d()&&!(modo==='c'&&rutaOn())) return; const t=e.target; if(!t||!t.closest) return;
       if(t.closest('#apLista,#popupCargador,#btnCarg,#btnParkMapa')) return;
       const pp=$('popupCargador'); if(modo||(pp&&pp.classList.contains('on'))) cerrarTodo();
     },true);
@@ -8285,7 +8330,7 @@ window.__apLista=(function(){
       const p=$('btnParkMapa'); if(p){ let v=false; try{ v=!!window.__park.cfg().on; }catch(e){} p.classList.toggle('on',v&&!a); }
       /* en 3D los iconos del mapa no sirven: se ocultan (y se restauran al salir) */
       for(const id of ['cargadores-next','cargadores-sc','parking-next']){ if(!map.getLayer(id)) continue; const w=a?'none':'visible'; if(map.getLayoutProperty(id,'visibility')!==w) map.setLayoutProperty(id,'visibility',w); }
-      if(!a&&(modo)) cerrar();
+      if(!a&&modo&&!(modo==='c'&&rutaOn())) cerrar();
     }catch(e){} },400);
   }
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',()=>setTimeout(iniciar,600)); else setTimeout(iniciar,600);
