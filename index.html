@@ -617,7 +617,7 @@ body.noche #radEd .chip{background:#2d353d;border-color:#3a434c;color:#e8edf2} b
   <button class="ajuste" id="btnFluidez" style="background:#27384a">📊 Medir fluidez al conducir (60 s)</button>
   <div id="fluDiag" style="font-size:11px;opacity:.9;padding:2px 14px;white-space:pre-wrap"></div>
   <button class="ajuste on" id="btnWake">💡 Pantalla siempre encendida: ON</button>
-  <div class="seccion">Versión v275 · AUTOPISTA (app única, 3D apagado por defecto)</div>
+  <div class="seccion">Versión v276 · AUTOPISTA (app única, 3D apagado por defecto)</div>
   <div class="info" style="font-size:10px;opacity:.6;padding:2px 14px 8px">Modelo 3D Tesla Supercharger: «Tesla Charging Station» de Sketcher (Sketchfab), licencia CC BY 4.0.</div>
 </div>
 
@@ -8466,6 +8466,91 @@ async function retEvaluar(){
   if(c) c.onclick=(ev)=>{ if(ev.target===x) return; try{ abrirPanelAlt(); if(!alts.length) buscarAlternativas(); }catch(e){} };
   if(x) x.onclick=(ev)=>{ ev.stopPropagation(); if(RET.aviso) RET.descartado=RET.aviso.key; retOcultar(); };
   setInterval(retEvaluar,RET.cadaMs); setInterval(()=>{ try{ if(RET.aviso){ retPintar(); retDecir(); } }catch(e){} },2000); }
+</script>
+<script>
+/* v276 LABORATORIO DE FLUIDEZ — solo existe con ?lab=1 en la URL; sin ese parámetro este bloque no hace NADA.
+   Mide fotogramas y deja apagar grupos de capas / bajar resolución EN VIVO para ver qué cuesta de verdad. */
+(function(){
+  if(new URLSearchParams(location.search).get('lab')!=='1') return;
+  const esperar=setInterval(()=>{ if(typeof map!=='undefined' && map && map.getStyle && map.isStyleLoaded && map.isStyleLoaded()){ clearInterval(esperar); try{ iniciar(); }catch(e){ try{ registrarError('lab',e.message); }catch(_){} } } },500);
+  function iniciar(){
+    const guardado=Object.create(null);           /* id de capa → visibilidad original, solo de las que hemos apagado */
+    const cfg={ ext:true, etiq:true, res:1 };
+    const dt=[]; let ultRes=null, ult=0, t0=performance.now();
+    const GR={ ext:l=>l.type==='fill-extrusion', etiq:l=>l.type==='symbol' && !!l['source-layer'] };
+    function capas(){ try{ return map.getStyle().layers||[]; }catch(e){ return []; } }
+    function aplicar(){
+      for(const l of capas()){
+        for(const k in GR){
+          if(!GR[k](l)) continue;
+          const apagar=!cfg[k];
+          if(apagar){ if(!(l.id in guardado)) guardado[l.id]=(l.layout&&l.layout.visibility)||'visible'; if(((l.layout&&l.layout.visibility)||'visible')!=='none') map.setLayoutProperty(l.id,'visibility','none'); }
+          else if(l.id in guardado){ map.setLayoutProperty(l.id,'visibility',guardado[l.id]); delete guardado[l.id]; }
+        }
+      }
+      try{
+        const z=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--uiz'))||1;
+        map.setPixelRatio((window.devicePixelRatio||1)*z*cfg.res);
+      }catch(e){}
+    }
+    setInterval(()=>{ if(!cfg.ext||!cfg.etiq) aplicar(); },1500);   /* capas que la app añada más tarde */
+
+    /* medidor */
+    function bucle(ts){ requestAnimationFrame(bucle); if(ult){ dt.push(ts-ult); } ult=ts; }
+    requestAnimationFrame(bucle);
+    function stats(){
+      const d=dt.splice(0); if(d.length<3) return null;
+      const s=d.slice().sort((a,b)=>a-b), n=s.length, med=s.reduce((a,b)=>a+b,0)/n;
+      return { fps:1000/med, med:med, p95:s[Math.min(n-1,Math.floor(n*0.95))], max:s[n-1], lentos:s.filter(x=>x>33).length, n:n };
+    }
+
+    /* panel */
+    const p=document.createElement('div');
+    p.style.cssText='position:fixed;left:8px;top:64px;z-index:80;width:300px;background:rgba(10,13,16,.92);color:#e6edf3;font:12px/1.4 ui-monospace,monospace;padding:8px 10px;border-radius:10px;border:1px solid #2d3a46';
+    p.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center"><b>🧪 Laboratorio de fluidez</b><span id="labMin" style="cursor:pointer;padding:0 6px">–</span></div>'
+      +'<div id="labCuerpo"><pre id="labLive" style="margin:6px 0;white-space:pre-wrap;color:#9ae6b4"></pre>'
+      +'<div id="labBtns" style="display:flex;flex-wrap:wrap;gap:6px"></div>'
+      +'<div style="margin:8px 0 2px;color:#8b98a5">Prueba A/B: 7 configuraciones × 10 s. Conduce (o usa la simulación) con la misma ruta mientras corre.</div>'
+      +'<button id="labAB" style="width:100%;padding:8px;border-radius:8px;border:0;background:#1f6feb;color:#fff;font:inherit">▶ Prueba A/B automática (70 s)</button>'
+      +'<pre id="labRes" style="margin:6px 0 0;white-space:pre-wrap;color:#f2cc60"></pre>'
+      +'<button id="labCopy" style="width:100%;margin-top:4px;padding:6px;border-radius:8px;border:1px solid #2d3a46;background:transparent;color:#e6edf3;font:inherit">Copiar resultados</button></div>';
+    document.body.appendChild(p);
+    const $=id=>p.querySelector('#'+id);
+    $('labMin').onclick=()=>{ const c=$('labCuerpo'); c.style.display=c.style.display==='none'?'':'none'; };
+    function boton(txt,fn){ const b=document.createElement('button'); b.style.cssText='padding:6px 8px;border-radius:8px;border:1px solid #2d3a46;background:#161d24;color:#e6edf3;font:inherit'; b.onclick=()=>{ fn(); pintarBotones(); aplicar(); }; b.textContent=txt; return b; }
+    function pintarBotones(){
+      const c=$('labBtns'); c.innerHTML='';
+      c.appendChild(boton('3D: '+(cfg.ext?'ON':'OFF'),()=>{ cfg.ext=!cfg.ext; }));
+      c.appendChild(boton('Etiquetas: '+(cfg.etiq?'ON':'OFF'),()=>{ cfg.etiq=!cfg.etiq; }));
+      c.appendChild(boton('Resolución: '+Math.round(cfg.res*100)+'%',()=>{ cfg.res=cfg.res===1?0.75:(cfg.res===0.75?0.5:1); }));
+    }
+    pintarBotones();
+    setInterval(()=>{
+      const s=stats(); if(s) ultRes=s; const r=ultRes; const cv=map.getCanvas();
+      const ext=capas().filter(l=>l.type==='fill-extrusion').length, sim=capas().filter(l=>l.type==='symbol'&&l['source-layer']).length;
+      $('labLive').textContent=(r?r.fps.toFixed(0)+' fps · medio '+r.med.toFixed(1)+' ms · p95 '+r.p95.toFixed(0)+' ms · máx '+r.max.toFixed(0)+' ms · >33 ms: '+r.lentos:'midiendo…')
+        +'\ncanvas '+cv.width+'×'+cv.height+' · capas 3D '+ext+' · etiquetas '+sim+' · total '+capas().length
+        +'\ntiles cargados: '+(map.areTilesLoaded()?'sí':'NO (cargando)')+' · zoom '+map.getZoom().toFixed(1)+' · pitch '+map.getPitch().toFixed(0)+'°';
+    },1000);
+
+    /* A/B automático */
+    const PRUEBAS=[['Todo ON',{ext:true,etiq:true,res:1}],['Sin 3D',{ext:false,etiq:true,res:1}],['Sin etiquetas',{ext:true,etiq:false,res:1}],['Sin 3D ni etiq.',{ext:false,etiq:false,res:1}],['Res 75 %',{ext:true,etiq:true,res:0.75}],['Res 50 %',{ext:true,etiq:true,res:0.5}],['Mínimo (todo OFF, 75 %)',{ext:false,etiq:false,res:0.75}]];
+    let corriendo=false;
+    $('labAB').onclick=async()=>{
+      if(corriendo) return; corriendo=true; const ini={...cfg}; const filas=[]; const btn=$('labAB');
+      for(let i=0;i<PRUEBAS.length;i++){
+        Object.assign(cfg,PRUEBAS[i][1]); aplicar(); pintarBotones();
+        for(let s=10;s>0;s--){ btn.textContent='⏳ '+PRUEBAS[i][0]+' ('+s+' s) '+(i+1)+'/'+PRUEBAS.length; if(s===10) dt.length=0; await new Promise(r=>setTimeout(r,1000)); }
+        const all=dt.splice(0).sort((a,b)=>a-b); if(all.length>3){ const m=all.reduce((a,b)=>a+b,0)/all.length; filas.push(PRUEBAS[i][0].padEnd(24)+(1000/m).toFixed(0).padStart(3)+' fps  p95 '+all[Math.floor(all.length*0.95)].toFixed(0).padStart(3)+' ms  >33ms '+all.filter(x=>x>33).length); } else filas.push(PRUEBAS[i][0].padEnd(24)+'sin datos (pestaña oculta?)');
+      }
+      Object.assign(cfg,ini); aplicar(); pintarBotones(); btn.textContent='▶ Prueba A/B automática (70 s)'; corriendo=false;
+      const txt='Prueba '+new Date().toLocaleString('es-ES')+' · zoom '+map.getZoom().toFixed(1)+' · pitch '+map.getPitch().toFixed(0)+'°\n'+filas.join('\n');
+      $('labRes').textContent=txt; try{ localStorage.setItem('lab_res',txt); }catch(e){}
+    };
+    try{ const g=localStorage.getItem('lab_res'); if(g) $('labRes').textContent=g; }catch(e){}
+    $('labCopy').onclick=()=>{ try{ navigator.clipboard.writeText($('labRes').textContent); $('labCopy').textContent='Copiado'; setTimeout(()=>$('labCopy').textContent='Copiar resultados',1500); }catch(e){} };
+  }
+})();
 </script>
 <script type="module">
 /* ============ MODO AUTOPISTA (provisional) ============
