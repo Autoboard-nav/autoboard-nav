@@ -617,7 +617,7 @@ body.noche #radEd .chip{background:#2d353d;border-color:#3a434c;color:#e8edf2} b
   <button class="ajuste" id="btnFluidez" style="background:#27384a">📊 Medir fluidez al conducir (60 s)</button>
   <div id="fluDiag" style="font-size:11px;opacity:.9;padding:2px 14px;white-space:pre-wrap"></div>
   <button class="ajuste on" id="btnWake">💡 Pantalla siempre encendida: ON</button>
-  <div class="seccion">Versión v279 · AUTOPISTA (app única, 3D apagado por defecto)</div>
+  <div class="seccion">Versión v280 · AUTOPISTA (app única, 3D apagado por defecto)</div>
   <div class="info" style="font-size:10px;opacity:.6;padding:2px 14px 8px">Modelo 3D Tesla Supercharger: «Tesla Charging Station» de Sketcher (Sketchfab), licencia CC BY 4.0.</div>
 </div>
 
@@ -1048,6 +1048,7 @@ const CAM = {
   MAN_HOLD_M:25,            /* mantener zoom tras pasar la maniobra... */
   ROT_HOLD_M:55,            /* ...(rotondas: más) */
   MAN_RELEASE_M:70,         /* ...y soltarlo durante estos metros */
+  ZOOM_PARADO_EXTRA:(function(){ const v=parseFloat(new URLSearchParams(location.search).get('zq')); return Number.isFinite(v)?Math.min(2,Math.max(0,v)):0.8; })(),   /* v280: ?zq=0.8 */
   PITCH_MAN_DELTA:(function(){ const v=parseFloat(new URLSearchParams(location.search).get('mp')); return Number.isFinite(v)?v:-6; })(),        /* v278: maniobra: pitch 74 → 68° (antes -26 → 48°, casi cenital). Se puede probar con ?mp=-6 */
   /* --- modo "perspectiva" (autopista / carretera general con la próxima maniobra lejos) --- */
   PITCH_AUTOPISTA:50,       /* menos inclinado: se ve más ruta por delante */
@@ -3248,6 +3249,7 @@ function bucleSeguimiento(ts){
   fDenso+=(fDensoObj-fDenso)*camK(fDensoObj>fDenso?CAM_DENSO.TAU_SUBE:CAM_DENSO.TAU_BAJA,dt);
   const fDn=camDensoOn?fDenso*(1-fAut):0;   /* no en autopista/perspectiva */
   if(fDn>0&&zObj>CAM_DENSO.ZOOM_MAX) zObj-=(zObj-CAM_DENSO.ZOOM_MAX)*fDn;   /* ciudad densa: el zoom de maniobra no pasa de ZOOM_MAX */
+  { const vk=vSuave*3.6, tq=camClamp((vk-3)/7,0,1), fPar=1-tq*tq*(3-2*tq); zObj+=CAM.ZOOM_PARADO_EXTRA*fPar*(1-fAut); }   /* v280: parado o casi: la cámara se acerca (calles y edificios más grandes, como codriver) */
   window.__manPeso=mn.peso;
   const pCiudad=Math.min(PITCH_NAV_BASE+CAM.PITCH_MAN_DELTA*mn.peso, PITCH_NAV_BASE+(CAM_DENSO.PITCH-PITCH_NAV_BASE)*fDn);
   const pObj=pitchOn ? pCiudad+(CAM.PITCH_AUTOPISTA-pCiudad)*fAut : 0;   /* respeta el botón 📐 Pitch de Ajustes */
@@ -5701,7 +5703,7 @@ const COLORES = [['orig',null,'Original'],['#f2f4f6','#f2f4f6','Blanco'],['#c4ca
 const LARGO_PX = 110, FOV = 28;
 /* v279: factor de tamaño del coche 3D respecto al ancho de la ruta (1 = como antes): ×2 en marcha y ×3 parado o a muy poca velocidad (entre 4 y 14 km/h se mezcla). La ruta se ensancha en proporción (coche × 1,15). */
 const COCHE_K = (function(){ const v=parseFloat(new URLSearchParams(location.search).get('cs')); return Number.isFinite(v)?Math.min(4,Math.max(0.5,v)):2; })();            /* en marcha: ?cs=2 */
-const COCHE_K_PARADO = (function(){ const v=parseFloat(new URLSearchParams(location.search).get('cp')); return Number.isFinite(v)?Math.min(4,Math.max(0.5,v)):3; })();   /* parado / muy despacio: ?cp=3 */
+const COCHE_K_PARADO = (function(){ const v=parseFloat(new URLSearchParams(location.search).get('cp')); return Number.isFinite(v)?Math.min(4,Math.max(0.5,v)):2.2; })();   /* parado / muy despacio: ?cp=2.2 (la cámara se acerca +0,8 de zoom al parar, ver ?zq) */
 const $ = id => document.getElementById(id);
 const gs = k => { try{ return localStorage.getItem(k); }catch(e){ return null; } };
 const ss = (k,v) => { try{ localStorage.setItem(k,v); }catch(e){} };
@@ -5719,7 +5721,7 @@ api.color = hex => {
   render();
 };
 /* tamaño: el coche mide de ancho lo mismo que la línea azul de la ruta (1,9 m de coche -> largo = ancho_ruta × 4,8/1,9) */
-function anchoRutaPx(z){ const P=[[14,10],[16,16],[18,22],[20,30]]; if(z<=P[0][0]) return P[0][1]; for(let i=1;i<P.length;i++){ if(z<=P[i][0]){ const t=(z-P[i-1][0])/(P[i][0]-P[i-1][0]); return P[i-1][1]+t*(P[i][1]-P[i-1][1]); } } return P[P.length-1][1]; }
+function anchoRutaPx(z){ const P=[[14,10],[16,16],[18,22],[20,30],[21,60],[22,120]];   /* v280: más allá de z20 crece con el mundo (escala real) */ if(z<=P[0][0]) return P[0][1]; for(let i=1;i<P.length;i++){ if(z<=P[i][0]){ const t=(z-P[i-1][0])/(P[i][0]-P[i-1][0]); return P[i-1][1]+t*(P[i][1]-P[i-1][1]); } } return P[P.length-1][1]; }
 /* Al acercarse la cámara para una maniobra (zoom 19,4 → 21,2) el coche se va haciendo más pequeño hasta caber dentro del carril / de la línea de ruta (55 % del ancho);
    al terminar la maniobra el zoom vuelve a bajar y el coche recupera su tamaño. Así la maniobra parece aún más ampliada. */
 const COCHE_ENCOGE={ Z0:19.4, Z1:21.2, MIN:0.55 };
@@ -5733,8 +5735,8 @@ function kCocheAhora(){
   return COCHE_K_PARADO+(COCHE_K-COCHE_K_PARADO)*e;
 }
 /* la ruta va en proporción con el coche: un poco más ancha que él (el ancho del coche en pantalla = ancho de ruta original × k) */
-const RUTA_HOLGURA=1.15, RUTA_Z=[14,16,18,20];
-const RUTA_W={ 'ruta-hecha':[10,16,22,30], 'ruta-base':[10,16,22,30], 'ruta-1':[10,16,22,30], 'ruta-2':[10,16,22,30], 'ruta-3':[10,16,22,30], 'ruta-halo':[18,26,34,44] };
+const RUTA_HOLGURA=1.15, RUTA_Z=[14,16,18,20,21,22];
+const RUTA_W={ 'ruta-hecha':[10,16,22,30,60,120], 'ruta-base':[10,16,22,30,60,120], 'ruta-1':[10,16,22,30,60,120], 'ruta-2':[10,16,22,30,60,120], 'ruta-3':[10,16,22,30,60,120], 'ruta-halo':[18,26,34,44,74,134] };
 let fRutaAct=1, fRutaAplic=1;
 function exprRutaAncho(id,f){ const w=RUTA_W[id]; const e=['interpolate',['linear'],['zoom']]; RUTA_Z.forEach((z,i)=>e.push(z,+(w[i]*f).toFixed(2))); return e; }
 window.__rutaAnchoExpr=(id)=>exprRutaAncho(id,fRutaAct);
@@ -5749,6 +5751,18 @@ function aplicarAnchoRuta(kk){
     fRutaAplic=f;
   }catch(e){}
 }
+let tiltAplic=NaN;
+/* v280: parado el coche se ve tan 'plano' como el mapa (inclinación = pitch del mapa, tope 76°); al arrancar vuelve suavemente a la inclinación elegida */
+function ajustarInclinacion(){
+  if(!api.activo||!camera||typeof map==='undefined') return;
+  let v=0; try{ v=(typeof vSuave==='number'&&isFinite(vSuave)?vSuave:0)*3.6; }catch(e){}
+  const t=Math.min(1,Math.max(0,(v-4)/10)), e=t*t*(3-2*t);
+  const parado=Math.max(tiltCoche,Math.min(76,map.getPitch()));
+  const ang=parado+(tiltCoche-parado)*e;
+  if(Math.abs(ang-tiltAplic)<0.4) return;
+  tiltAplic=ang; posCamara(ang); render();
+}
+setInterval(ajustarInclinacion,100);
 function ajustarTamano(){
   if(typeof map==='undefined'||!map.getZoom) return;
   const kk=kCocheAhora(); aplicarAnchoRuta(kk);
@@ -5758,8 +5772,8 @@ function ajustarTamano(){
   escalaAplicada=esc; $('coche3D').style.transform='translate(-50%,-50%) scale('+esc.toFixed(3)+')';
 }
 setInterval(ajustarTamano,300);
-function posCamara(){
-  const tilt = tiltCoche;
+function posCamara(tiltOv){
+  const tilt = (typeof tiltOv==='number') ? tiltOv : tiltCoche;
   const el = (90-tilt)*Math.PI/180;
   const dist = (4.8*220/LARGO_PX)/(2*Math.tan(FOV/2*Math.PI/180));
   camera.position.set(0, Math.sin(el)*dist, Math.cos(el)*dist);
