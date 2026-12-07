@@ -617,7 +617,7 @@ body.noche #radEd .chip{background:#2d353d;border-color:#3a434c;color:#e8edf2} b
   <button class="ajuste" id="btnFluidez" style="background:#27384a">📊 Medir fluidez al conducir (60 s)</button>
   <div id="fluDiag" style="font-size:11px;opacity:.9;padding:2px 14px;white-space:pre-wrap"></div>
   <button class="ajuste on" id="btnWake">💡 Pantalla siempre encendida: ON</button>
-  <div class="seccion">Versión v284 · AUTOPISTA (app única, 3D apagado por defecto)</div>
+  <div class="seccion">Versión v285 · AUTOPISTA (app única, 3D apagado por defecto)</div>
   <div class="info" style="font-size:10px;opacity:.6;padding:2px 14px 8px">Modelo 3D Tesla Supercharger: «Tesla Charging Station» de Sketcher (Sketchfab), licencia CC BY 4.0.</div>
 </div>
 
@@ -5776,6 +5776,8 @@ const ss = (k,v) => { try{ localStorage.setItem(k,v); }catch(e){} };
 const api = { activo:false, cargando:false, listo:false, yaw(){}, color(){} };
 window.__coche3D = api;
 let THREE, renderer, scene, camera, yawActual=0;
+/* v285: inclinación del coche en x2 (arrancando): punto intermedio entre la de parado (x3) y la de marcha (x1). ?cm=0.5 → mitad del camino; 0 = como en marcha, 1 = como parado */
+const COCHE_TILT_MEDIA = (function(){ const v=parseFloat(new URLSearchParams(location.search).get('cm')); return Number.isFinite(v)?Math.min(1,Math.max(0,v)):0.5; })();
 const TILTS=[52,60,68];       /* inclinación de la cámara del coche 3D (grados desde la vertical); la flecha sigue usando CAM.FLECHA_TILT */
 let tiltCoche = (function(){ const v=parseInt((function(){ try{ return localStorage.getItem('coche3d_tilt'); }catch(e){ return null; } })(),10); return TILTS.indexOf(v)>=0 ? v : 60; })();
 
@@ -5822,7 +5824,8 @@ function ajustarInclinacion(){
   if(!api.activo||!camera||typeof map==='undefined') return;
   let v=0; try{ v=(typeof vSuave==='number'&&isFinite(vSuave)?vSuave:0)*3.6; }catch(e){}
   const parado=Math.max(tiltCoche,Math.min(80,map.getPitch()+COCHE_TILT_EXTRA));
-  const ang=curvaVel(v,[[3,parado],[10,tiltCoche]]);   /* parado más plano (como el mapa) → inclinación elegida desde ~10 km/h, y ahí se queda también a más velocidad */
+  const media=tiltCoche+(parado-tiltCoche)*COCHE_TILT_MEDIA;
+  const ang=curvaVel(v,[[3,parado],[10,media],[16,media],[24,tiltCoche]]);   /* v285: x3 parado (plano) → x2 intermedio (3–16 km/h) → x1 la elegida desde ~24 km/h; antes pasaba de parado a la elegida ya a 10 km/h, en pleno x2 */
   if(Math.abs(ang-tiltAplic)<0.4) return;
   tiltAplic=ang; posCamara(ang); render();
 }
