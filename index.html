@@ -529,7 +529,7 @@ body.noche #radEd .chip{background:#2d353d;border-color:#3a434c;color:#e8edf2} b
   <button class="ajuste on" id="btnCargTe">🔴 Tesla Supercharger: ON</button>
   <button class="ajuste" id="btnParkOn">🅿️ Parkings en el mapa: OFF</button>
   <button class="ajuste on" id="btnParkGra">🟢 P verde: gratuitos: ON</button>
-  <button class="ajuste on" id="btnParkSub">🔵 P azul: subterráneos (privados o de pago): ON</button>
+  <button class="ajuste on" id="btnParkSub">🔵 P azul: subterráneos (de pago): ON</button>
   <button class="ajuste" id="btnListaParking">🅿️ Ver los 10 parkings más cercanos</button>
   <div id="parkDiag" style="font-size:11px;opacity:.7;padding:2px 14px"></div>
   <div class="seccion">Fútbol</div>
@@ -6897,17 +6897,21 @@ window.__park=(function(){
   const rd=(k,d)=>{ try{ const v=localStorage.getItem(k); return v===null?d:v; }catch(e){ return d; } };
   const wr=(k,v)=>{ try{ localStorage.setItem(k,v); }catch(e){} };
   let cfg={on:false,gratis:true,sub:true}; try{ Object.assign(cfg,JSON.parse(rd('park_cfg','{}'))||{}); }catch(e){}
-  const CELDA=0.02, CK='park_cache_v2', DIAS=30*86400000, MAXC=6;   /* v212: v2 guarda además las características (tarifa, acceso, horario…) para la ficha */
+  const CELDA=0.02, CK='park_cache_v3', DIAS=30*86400000, MAXC=6;   /* v212: v2 guarda además las características (tarifa, acceso, horario…) para la ficha */
   const EP=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
+  try{ localStorage.removeItem('park_cache_v2'); }catch(e){}
   let cache={}; try{ cache=JSON.parse(rd(CK,'{}'))||{}; }catch(e){}
+  const COL={g:'#1f9d55',b:'#1565c0',y:'#e0a800'}, colP=p=>COL[p[2]]||COL.b;   /* v283 */
   let fallos={}, enVuelo=false, tmr=null, ok=false, nVis=0, LUT=[];
   const key=(la,lo)=>Math.floor(la/CELDA)+'_'+Math.floor(lo/CELDA);
   function guardar(){ try{ const ks=Object.keys(cache); if(ks.length>40){ ks.sort((a,b)=>cache[a].t-cache[b].t); for(const k of ks.slice(0,ks.length-40)) delete cache[k]; } wr(CK,JSON.stringify(cache)); }catch(e){} }
   function clasificar(t){
-    const acc=t.access||'', priv=/^(private|customers|permit|residents|no|delivery)$/.test(acc);
-    const sub=t.parking==='underground'||t.location==='underground'||(parseInt(t.layer,10)<0);
-    if(t.fee==='no'&&!priv) return 'g';
-    if(sub) return 'b';
+    /* v283: privados (private/permit/residents/no/delivery) fuera de todo; 'customers' = amarillo "Solo clientes" */
+    const acc=t.access||'';
+    if(/^(private|permit|residents|no|delivery)$/.test(acc)) return '';
+    const cli=acc==='customers', sub=t.parking==='underground'||t.location==='underground'||(parseInt(t.layer,10)<0);
+    if(t.fee==='no') return cli?'y':'g';
+    if(sub) return cli?'y':'b';
     return '';
   }
   async function pedir(la,lo,prio){
@@ -6928,23 +6932,24 @@ window.__park=(function(){
     }catch(e){} }
     fallos[k]=Date.now();
   }
-  function imagen(col){
+  function imagen(col,txt){
     const W=44,H=44,c=document.createElement('canvas'); c.width=W; c.height=H; const x=c.getContext('2d');
     x.shadowColor='rgba(0,0,0,.4)'; x.shadowBlur=4; x.shadowOffsetY=1.5;
     x.beginPath(); x.roundRect?x.roundRect(4,3,36,36,9):x.rect(4,3,36,36); x.fillStyle=col; x.fill(); x.shadowColor='transparent';
     x.lineWidth=2.5; x.strokeStyle='#fff'; x.stroke();
-    x.fillStyle='#fff'; x.font='800 26px system-ui,Arial,sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText('P',22,22);
+    x.fillStyle=txt||'#fff'; x.font='800 26px system-ui,Arial,sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText('P',22,22);
     return x.getImageData(0,0,W,H);
   }
   function capa(){
     try{
       if(!map.hasImage('pk-g')) map.addImage('pk-g',imagen('#1f9d55'),{pixelRatio:2});
       if(!map.hasImage('pk-b')) map.addImage('pk-b',imagen('#1565c0'),{pixelRatio:2});
+      if(!map.hasImage('pk-y')) map.addImage('pk-y',imagen('#f2b01e','#2a1f00'),{pixelRatio:2});
       if(!map.getSource('parking-next')) map.addSource('parking-next',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
       if(!map.getLayer('parking-next')){
         const antes=map.getLayer('cargadores-next')?'cargadores-next':(map.getLayer('giro-pos')?'giro-pos':undefined);
         map.addLayer({id:'parking-next',type:'symbol',source:'parking-next',minzoom:14.5,
-          layout:{'icon-image':['concat','pk-',['get','t']],'icon-size':['interpolate',['linear'],['zoom'],14.5,0.75,17,1,19,1.3],'icon-allow-overlap':false,'icon-padding':3,'icon-pitch-alignment':'viewport','icon-rotation-alignment':'viewport','symbol-sort-key':['case',['==',['get','t'],'g'],0,1]}},antes);
+          layout:{'icon-image':['concat','pk-',['get','t']],'icon-size':['interpolate',['linear'],['zoom'],14.5,0.75,17,1,19,1.3],'icon-allow-overlap':false,'icon-padding':3,'icon-pitch-alignment':'viewport','icon-rotation-alignment':'viewport','symbol-sort-key':['match',['get','t'],'g',0,'y',1,2]}},antes);
       }
       ok=true;
     }catch(e){ ok=false; }
@@ -6968,7 +6973,7 @@ window.__park=(function(){
     enVuelo=false; dibujar();
   }
   function programar(){ clearTimeout(tmr); tmr=setTimeout(refrescar,700); }
-  const BTN={btnParkOn:['on','🅿️ Parkings en el mapa'],btnParkGra:['gratis','🟢 P verde: gratuitos'],btnParkSub:['sub','🔵 P azul: subterráneos (privados o de pago)']};
+  const BTN={btnParkOn:['on','🅿️ Parkings en el mapa'],btnParkGra:['gratis','🟢 P verde: gratuitos'],btnParkSub:['sub','🔵 P azul: subterráneos (de pago)']};
   function texto(){ for(const id in BTN){ const b=document.getElementById(id); if(!b) continue; const v=!!cfg[BTN[id][0]]; b.textContent=BTN[id][1]+': '+(v?'ON':'OFF'); b.classList.toggle('on',v); }
     const d=document.getElementById('parkDiag'); if(d) d.textContent=cfg.on?(map.getZoom()<14.5?'Acércate (zoom ≥ 14,5) para ver los parkings':(enVuelo?'Buscando parkings en la zona…':nVis+' parkings a la vista')):''; }
   /* ---- ficha del parking (v212): características de OpenStreetMap + botón de ruta ---- */
@@ -6976,13 +6981,13 @@ window.__park=(function(){
   const ACC={yes:'Público',public:'Público',customers:'Solo clientes',private:'Privado',permit:'Con permiso',residents:'Residentes',delivery:'Reparto',no:'Prohibido'};
   const TIPO={underground:'Subterráneo','multi-storey':'Varias plantas',surface:'En superficie',rooftop:'En azotea',street_side:'En la calle',lane:'En la calle'};
   function ficha(p){
-    const pop=document.getElementById('popupCargador'); if(!pop) return; const x=p[5]||{}, g=p[2]==='g';
-    const nombre=p[3]||(g?'Parking gratuito':'Parking subterráneo');
+    const pop=document.getElementById('popupCargador'); if(!pop) return; const x=p[5]||{}, g=p[2]==='g', y=p[2]==='y';
+    const nombre=p[3]||(g?'Parking gratuito':(y?'Parking solo clientes':'Parking subterráneo'));
     const pr=x.ch?x.ch:(x.f==='no'?'Gratuito':(x.f==='yes'?'De pago (la tarifa no figura en OpenStreetMap)':(g?'Gratuito':'No indicado')));
-    pop.innerHTML='<h3><span style="display:inline-block;width:14px;height:14px;border-radius:4px;background:'+(g?'#1f9d55':'#1565c0')+';margin-right:8px;vertical-align:-1px"></span>'+esc(nombre)+'</h3>'
+    pop.innerHTML='<h3><span style="display:inline-block;width:14px;height:14px;border-radius:4px;background:'+colP(p)+';margin-right:8px;vertical-align:-1px"></span>'+esc(nombre)+'</h3>'
       +'<div class="info"><b>Precio:</b> '+esc(pr)+'</div>'
       +(p[4]?'<div class="info"><b>Plazas:</b> '+p[4]+(x.dc?' · PMR '+esc(x.dc):'')+(x.ev?' · carga EV '+esc(x.ev):'')+'</div>':'')
-      +(x.s?'<div class="info"><b>Tipo:</b> '+esc(TIPO[x.s]||x.s)+'</div>':(!g?'<div class="info"><b>Tipo:</b> Subterráneo</div>':''))
+      +(x.s?'<div class="info"><b>Tipo:</b> '+esc(TIPO[x.s]||x.s)+'</div>':(!g&&!y?'<div class="info"><b>Tipo:</b> Subterráneo</div>':''))
       +(x.a?'<div class="info"><b>Acceso:</b> '+esc(ACC[x.a]||x.a)+'</div>':'')
       +(x.h?'<div class="info"><b>Horario:</b> '+esc(x.h)+'</div>':'')
       +(x.m?'<div class="info"><b>Estancia máx.:</b> '+esc(x.m)+'</div>':'')
@@ -6995,7 +7000,7 @@ window.__park=(function(){
     document.getElementById('btnNavPark').onclick=()=>{ pop.classList.remove('on'); navegarA(p[0],p[1],nombre,'parking'); };
   }
   /* ---- lista de los más cercanos (v212): usa el mismo panel que los cargadores ---- */
-  const corto=p=>{ const x=p[5]||{}; return x.ch?x.ch.slice(0,18):(x.f==='no'||p[2]==='g'?'Gratis':(x.f==='yes'?'De pago':'—')); };
+  const corto=p=>{ const x=p[5]||{}; if(p[2]==='y'&&!x.ch&&x.f!=='no') return 'Clientes'; return x.ch?x.ch.slice(0,18):(x.f==='no'||p[2]==='g'?'Gratis':(x.f==='yes'?'De pago':'—')); };
   const celdasDe=(pos)=>{ const ci=Math.floor(pos[0]/CELDA), cj=Math.floor(pos[1]/CELDA), L=[]; for(let i=-1;i<=1;i++) for(let j=-1;j<=1;j++) L.push([ci+i,cj+j,Math.abs(i)+Math.abs(j)]); L.sort((x,y)=>x[2]-y[2]); return L; };
   async function asegurar(pos){
     const ci=Math.floor(pos[0]/CELDA), cj=Math.floor(pos[1]/CELDA), L=[];
@@ -7021,10 +7026,10 @@ window.__park=(function(){
         :(falta.some(c=>fallos[c[0]+'_'+c[1]])?'<div style="color:#ffb454;padding:8px;text-align:center;font-size:10px">Overpass no responde en alguna zona: solo se muestran los parkings ya guardados.</div>':'');
       if(!lst.length){ cont.innerHTML=pend>0?'<div style="color:#8d99a5;padding:14px;text-align:center;font-size:11px">Buscando…</div>':'<div style="color:#ff8a8a;padding:14px;text-align:center;font-size:11px">Sin parkings cerca con los filtros actuales (Ajustes → Aparcamientos).</div>'+nota; return; }
       cont.innerHTML=lst.map(({p,d},k)=>{
-        const g=p[2]==='g', col=g?'#1f9d55':'#1565c0', x=p[5]||{}, dt=d<1000?Math.round(d)+' m':(d/1000).toFixed(1).replace('.',',')+' km';
-        const det=[p[4]?p[4]+' plazas':'', g?'': 'subterráneo', x.h?x.h.slice(0,22):''].filter(Boolean).join(' · ');
-        return '<div class="cargadorItem" data-k="'+k+'" style="border-left-color:'+col+'"><div class="fila1"><div class="titulo">'+esc(p[3]||(g?'Parking gratuito':'Parking subterráneo'))+'</div><div class="kw" style="background:'+col+'">'+esc(corto(p))+'</div></div>'
-          +'<div class="fila2"><div class="operador" style="color:'+col+'">'+esc(det||(g?'Gratuito':'Subterráneo'))+'</div><div class="dist">📍 '+dt+'</div></div></div>';
+        const g=p[2]==='g', y=p[2]==='y', col=colP(p), x=p[5]||{}, dt=d<1000?Math.round(d)+' m':(d/1000).toFixed(1).replace('.',',')+' km';
+        const det=[p[4]?p[4]+' plazas':'', g?'':(y?'Solo clientes':'subterráneo'), x.h?x.h.slice(0,22):''].filter(Boolean).join(' · ');
+        return '<div class="cargadorItem" data-k="'+k+'" style="border-left-color:'+col+'"><div class="fila1"><div class="titulo">'+esc(p[3]||(g?'Parking gratuito':(y?'Parking solo clientes':'Parking subterráneo')))+'</div><div class="kw" style="background:'+col+'">'+esc(corto(p))+'</div></div>'
+          +'<div class="fila2"><div class="operador" style="color:'+col+'">'+esc(det||(g?'Gratuito':(y?'Solo clientes':'Subterráneo')))+'</div><div class="dist">📍 '+dt+'</div></div></div>';
       }).join('')+nota;
       cont.querySelectorAll('.cargadorItem').forEach(el=>{ el.onclick=()=>{ const q=lst[+el.dataset.k].p; panel.classList.remove('on'); ficha(q); }; });
     }
@@ -7076,7 +7081,7 @@ window.__park=(function(){
         out.push({p,d:Math.max(0,bs-s0),off}); } }
     out.sort((a,b)=>a.d-b.d); out.pend=pendR+(falta.length>lanz?falta.length-lanz:0); return out;
   }
-  return {cfg:()=>cfg,cache:()=>cache,refrescar,dibujar,clasificar,cercanos,pedir,ficha,corto,enRuta,faltan:(pos)=>celdasDe(pos).filter(c=>{ const k=cache[c[0]+'_'+c[1]]; return !(k&&Date.now()-k.t<DIAS); }).slice(0,4)};
+  return {cfg:()=>cfg,cache:()=>cache,col:colP,refrescar,dibujar,clasificar,cercanos,pedir,ficha,corto,enRuta,faltan:(pos)=>celdasDe(pos).filter(c=>{ const k=cache[c[0]+'_'+c[1]]; return !(k&&Date.now()-k.t<DIAS); }).slice(0,4)};
 })();
 </script>
 <script>
@@ -8344,8 +8349,8 @@ window.__apLista=(function(){
       try{
         if(modo==='c'&&rutaOn()){ const C=window.__carg; items=(rutaItems||[]).slice(0,15).map(({p,d,off})=>{ const t=C.tier(p); return {tipo:'c',ruta:1,p,ll:p.ll,nombre:p.name,col:C.COLOR[t],chip:p.kw?p.kw+' kW':(t==='tesla'?'Tesla':'?'),desc:['a '+Math.round(off/10)*10+' m de la ruta',p.op,(p.socks||[]).slice(0,2).join(' · ')].filter(Boolean).join(' · '),d}; }); }
         else if(modo==='c'){ const C=window.__carg; items=C.cercanos(P,12).map(({p,d})=>{ const t=C.tier(p); return {tipo:'c',p,ll:p.ll,nombre:p.name,col:C.COLOR[t],chip:p.kw?p.kw+' kW':(t==='tesla'?'Tesla':'?'),desc:[p.op,(p.socks||[]).slice(0,2).join(' · '),p.pts?p.pts+' puntos':''].filter(Boolean).join(' · '),d}; }); }
-        else if(modo==='p'&&rutaOn()){ const K=window.__park; items=(rutaItems||[]).slice(0,15).map(({p,d,off})=>{ const g=p[2]==='g', x=p[5]||{}; return {tipo:'p',ruta:1,p,ll:[p[0],p[1]],nombre:p[3]||(g?'Parking gratuito':'Parking subterráneo'),col:g?'#1f9d55':'#1565c0',chip:K.corto(p),desc:['a '+Math.round(off/10)*10+' m de la ruta',p[4]?p[4]+' plazas':'',g?'Superficie':'Subterráneo',x.h?x.h.slice(0,22):''].filter(Boolean).join(' · '),d}; }); }
-        else{ const K=window.__park; items=K.cercanos(P,12).map(({p,d})=>{ const g=p[2]==='g', x=p[5]||{}; return {tipo:'p',p,ll:[p[0],p[1]],nombre:p[3]||(g?'Parking gratuito':'Parking subterráneo'),col:g?'#1f9d55':'#1565c0',chip:K.corto(p),desc:[p[4]?p[4]+' plazas':'',g?'Superficie':'Subterráneo',x.h?x.h.slice(0,22):''].filter(Boolean).join(' · '),d}; }); }
+        else if(modo==='p'&&rutaOn()){ const K=window.__park; items=(rutaItems||[]).slice(0,15).map(({p,d,off})=>{ const g=p[2]==='g', y=p[2]==='y', x=p[5]||{}; return {tipo:'p',ruta:1,p,ll:[p[0],p[1]],nombre:p[3]||(g?'Parking gratuito':(y?'Parking solo clientes':'Parking subterráneo')),col:K.col(p),chip:K.corto(p),desc:['a '+Math.round(off/10)*10+' m de la ruta',p[4]?p[4]+' plazas':'',g?'Superficie':(y?'Solo clientes':'Subterráneo'),x.h?x.h.slice(0,22):''].filter(Boolean).join(' · '),d}; }); }
+        else{ const K=window.__park; items=K.cercanos(P,12).map(({p,d})=>{ const g=p[2]==='g', y=p[2]==='y', x=p[5]||{}; return {tipo:'p',p,ll:[p[0],p[1]],nombre:p[3]||(g?'Parking gratuito':(y?'Parking solo clientes':'Parking subterráneo')),col:K.col(p),chip:K.corto(p),desc:[p[4]?p[4]+' plazas':'',g?'Superficie':(y?'Solo clientes':'Subterráneo'),x.h?x.h.slice(0,22):''].filter(Boolean).join(' · '),d}; }); }
       }catch(e){ items=[]; }
       const enR=((modo==='c'||modo==='p')&&rutaOn());
       const cabPar=(enR&&paradasVia.length)?'<div class="apV" style="text-align:left;padding:6px 14px;border-bottom:1px solid #eef1f4">➕ Parada: <b>'+esc(paradasVia.map(v=>v[2]).join(' → '))+'</b> <button data-a="quitar" style="margin-left:6px;padding:3px 8px;border-radius:8px;border:1px solid #c9d1d9;background:#fff">✕ Quitar</button></div>':'';
