@@ -2968,6 +2968,8 @@ const camDiag = { frames:0, lentos:0, muyLentos:0, maxDt:0, sumDt:0, jumps:0, t0
 
 function camClamp(x,a,b){ return x<a ? a : (x>b ? b : x); }
 function camK(tau,dt){ return 1-Math.exp(-dt/tau); }
+/* v280: curva por velocidad (km/h) con puntos [[v,valor],...]: constante fuera de rango y suave (smoothstep) entre puntos */
+function curvaVel(v,p){ if(v<=p[0][0]) return p[0][1]; for(let i=1;i<p.length;i++){ if(v<=p[i][0]){ const t=(v-p[i-1][0])/(p[i][0]-p[i-1][0]), e=t*t*(3-2*t); return p[i-1][1]+(p[i][1]-p[i-1][1])*e; } } return p[p.length-1][1]; }
 function camSmooth(e){ return e*e*(3-2*e); }
 /* Interpolación angular correcta (camino corto, 359→0 y 0→359) con límite de velocidad angular */
 function suavizarAngulo(a,b,k,maxPaso){
@@ -3249,7 +3251,7 @@ function bucleSeguimiento(ts){
   fDenso+=(fDensoObj-fDenso)*camK(fDensoObj>fDenso?CAM_DENSO.TAU_SUBE:CAM_DENSO.TAU_BAJA,dt);
   const fDn=camDensoOn?fDenso*(1-fAut):0;   /* no en autopista/perspectiva */
   if(fDn>0&&zObj>CAM_DENSO.ZOOM_MAX) zObj-=(zObj-CAM_DENSO.ZOOM_MAX)*fDn;   /* ciudad densa: el zoom de maniobra no pasa de ZOOM_MAX */
-  { const vk=vSuave*3.6, tq=camClamp((vk-3)/7,0,1), fPar=1-tq*tq*(3-2*tq); zObj+=CAM.ZOOM_PARADO_EXTRA*fPar*(1-fAut); }   /* v280: parado o casi: la cámara se acerca (calles y edificios más grandes, como codriver) */
+  { const zq=CAM.ZOOM_PARADO_EXTRA; zObj+=curvaVel(vSuave*3.6,[[3,zq],[10,zq/2],[16,zq/2],[24,0]])*(1-fAut); }   /* v280: parado o casi: la cámara se acerca (calles y edificios más grandes, como codriver) */
   window.__manPeso=mn.peso;
   const pCiudad=Math.min(PITCH_NAV_BASE+CAM.PITCH_MAN_DELTA*mn.peso, PITCH_NAV_BASE+(CAM_DENSO.PITCH-PITCH_NAV_BASE)*fDn);
   const pObj=pitchOn ? pCiudad+(CAM.PITCH_AUTOPISTA-pCiudad)*fAut : 0;   /* respeta el botón 📐 Pitch de Ajustes */
@@ -5701,9 +5703,10 @@ const cacheModelos = {};      /* idx -> {grupo, mats, orig} */
 let actual = null;
 const COLORES = [['orig',null,'Original'],['#f2f4f6','#f2f4f6','Blanco'],['#c4cad1','#c4cad1','Plata'],['#8b949e','#8b949e','Gris'],['#6f8fb5','#6f8fb5','Azul grisáceo'],['#b5656b','#b5656b','Rojo apagado'],['#3a4047','#3a4047','Negro']];
 const LARGO_PX = 110, FOV = 28;
-/* v279: factor de tamaño del coche 3D respecto al ancho de la ruta (1 = como antes): ×2 en marcha y ×3 parado o a muy poca velocidad (entre 4 y 14 km/h se mezcla). La ruta se ensancha en proporción (coche × 1,15). */
+/* v280: tamaño del coche 3D (1 = escala real): ×3 parado, ×2 despacio, ×1 a partir de ~20 km/h, mezclado suave por velocidad. La ruta se ensancha en proporción (coche × 1,15). */
 const COCHE_K = (function(){ const v=parseFloat(new URLSearchParams(location.search).get('cs')); return Number.isFinite(v)?Math.min(4,Math.max(0.5,v)):2; })();            /* en marcha: ?cs=2 */
-const COCHE_K_PARADO = (function(){ const v=parseFloat(new URLSearchParams(location.search).get('cp')); return Number.isFinite(v)?Math.min(4,Math.max(0.5,v)):2.2; })();   /* parado / muy despacio: ?cp=2.2 (la cámara se acerca +0,8 de zoom al parar, ver ?zq) */
+const COCHE_K_PARADO = (function(){ const v=parseFloat(new URLSearchParams(location.search).get('cp')); return Number.isFinite(v)?Math.min(4,Math.max(0.5,v)):3; })();   /* parado: ?cp=3 */
+const COCHE_K_RAPIDO = (function(){ const v=parseFloat(new URLSearchParams(location.search).get('cr')); return Number.isFinite(v)?Math.min(4,Math.max(0.5,v)):1; })();   /* a partir de ~20 km/h: ?cr=1 */
 const $ = id => document.getElementById(id);
 const gs = k => { try{ return localStorage.getItem(k); }catch(e){ return null; } };
 const ss = (k,v) => { try{ localStorage.setItem(k,v); }catch(e){} };
@@ -5731,8 +5734,7 @@ let escalaAplicada=0;
 function kCocheAhora(){
   if(!api.activo) return 1;
   let v=0; try{ v=(typeof vSuave==='number'&&isFinite(vSuave)?vSuave:0)*3.6; }catch(e){}
-  const t=Math.min(1,Math.max(0,(v-4)/10)), e=t*t*(3-2*t);
-  return COCHE_K_PARADO+(COCHE_K-COCHE_K_PARADO)*e;
+  return curvaVel(v,[[3,COCHE_K_PARADO],[10,COCHE_K],[16,COCHE_K],[24,COCHE_K_RAPIDO]]);   /* parado ×3 → despacio ×2 (3–10 km/h) → ×1 a partir de ~20 (16–24 km/h) */
 }
 /* la ruta va en proporción con el coche: un poco más ancha que él (el ancho del coche en pantalla = ancho de ruta original × k) */
 const RUTA_HOLGURA=1.15, RUTA_Z=[14,16,18,20,21,22];
@@ -5756,9 +5758,8 @@ let tiltAplic=NaN;
 function ajustarInclinacion(){
   if(!api.activo||!camera||typeof map==='undefined') return;
   let v=0; try{ v=(typeof vSuave==='number'&&isFinite(vSuave)?vSuave:0)*3.6; }catch(e){}
-  const t=Math.min(1,Math.max(0,(v-4)/10)), e=t*t*(3-2*t);
   const parado=Math.max(tiltCoche,Math.min(76,map.getPitch()));
-  const ang=parado+(tiltCoche-parado)*e;
+  const ang=curvaVel(v,[[3,parado],[10,tiltCoche]]);   /* parado más plano (como el mapa) → inclinación elegida desde ~10 km/h, y ahí se queda también a más velocidad */
   if(Math.abs(ang-tiltAplic)<0.4) return;
   tiltAplic=ang; posCamara(ang); render();
 }
