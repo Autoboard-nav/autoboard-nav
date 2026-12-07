@@ -617,7 +617,7 @@ body.noche #radEd .chip{background:#2d353d;border-color:#3a434c;color:#e8edf2} b
   <button class="ajuste" id="btnFluidez" style="background:#27384a">📊 Medir fluidez al conducir (60 s)</button>
   <div id="fluDiag" style="font-size:11px;opacity:.9;padding:2px 14px;white-space:pre-wrap"></div>
   <button class="ajuste on" id="btnWake">💡 Pantalla siempre encendida: ON</button>
-  <div class="seccion">Versión v277 · AUTOPISTA (app única, 3D apagado por defecto)</div>
+  <div class="seccion">Versión v278 · AUTOPISTA (app única, 3D apagado por defecto)</div>
   <div class="info" style="font-size:10px;opacity:.6;padding:2px 14px 8px">Modelo 3D Tesla Supercharger: «Tesla Charging Station» de Sketcher (Sketchfab), licencia CC BY 4.0.</div>
 </div>
 
@@ -976,7 +976,7 @@ function colorPotencia(kw){if(kw>72) return '#d32f2f';if(kw>=50) return '#ff6f00
 /* ========== CONSTANTES v77 ========== */
 const ZOOM_CIUDAD = 19.2;
 const ZOOM_CARRETERA = 18.0;
-const ZOOM_MANIOBRA = 20.8;   /* zoom máximo en un giro (antes 20.5). Rango útil probado en mapa: 20.5–21.0 */
+const ZOOM_MANIOBRA = (function(){ const v=parseFloat(new URLSearchParams(location.search).get('mz')); return Number.isFinite(v)?v:19.6; })();   /* v278: zoom máximo en un giro (antes 20.8: el cruce se salía de la pantalla). Se puede probar con ?mz=19.6 */
 const ZOOM_VEL_BAJA = 25;
 const ZOOM_VEL_ALTA = 90;
 const PITCH_NAV_BASE = 74;   /* circulando por ciudad (referencia codriver.io). Con el coche al 65 %, el horizonte asoma desde ~67°; a 74° el cielo ocupa ~20 % */
@@ -1036,8 +1036,8 @@ const CAM = {
   HEADING_WINDOW_MS:3500, HEADING_MAX_MUESTRAS:16,
   /* --- zoom de maniobra --- */
   ZOOM_GIRO:ZOOM_MANIOBRA,  /* izquierda/derecha/cerrado/cambio de sentido */
-  ZOOM_ROTONDA:20.4,        /* menos cerrado: hay que ver la rotonda entera */
-  ZOOM_SUAVE:20.0,          /* "mantente a la izq/der", bifurcaciones */
+  ZOOM_ROTONDA:Math.min(20.4,ZOOM_MANIOBRA-0.2),        /* menos cerrado: hay que ver la rotonda entera */
+  ZOOM_SUAVE:Math.min(20.0,ZOOM_MANIOBRA-0.2),          /* "mantente a la izq/der", bifurcaciones */
   MAN_T_APROX_S:14,         /* empieza a acercar ~10 s antes (a velocidad actual)... */
   MAN_D_MIN:160, MAN_D_MAX:420,   /* ...acotado entre estas distancias (m) */
   MAN_EXTRA_RONDA_M:40, MAN_EXTRA_CERRADO_M:20, MAN_EXTRA_CARRILES_M:20,
@@ -1048,7 +1048,7 @@ const CAM = {
   MAN_HOLD_M:25,            /* mantener zoom tras pasar la maniobra... */
   ROT_HOLD_M:55,            /* ...(rotondas: más) */
   MAN_RELEASE_M:70,         /* ...y soltarlo durante estos metros */
-  PITCH_MAN_DELTA:-26,        /* maniobra: pitch 74 → 48° (más vertical) para ver el cruce; negativo = menos inclinado */
+  PITCH_MAN_DELTA:(function(){ const v=parseFloat(new URLSearchParams(location.search).get('mp')); return Number.isFinite(v)?v:-6; })(),        /* v278: maniobra: pitch 74 → 68° (antes -26 → 48°, casi cenital). Se puede probar con ?mp=-6 */
   /* --- modo "perspectiva" (autopista / carretera general con la próxima maniobra lejos) --- */
   PITCH_AUTOPISTA:50,       /* menos inclinado: se ve más ruta por delante */
   ZOOM_AUTOPISTA_EXTRA:-1.6,/* y más alejado (zoom restado al de crucero) */
