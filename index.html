@@ -5109,19 +5109,20 @@ window.__barrio = (function(){
 
   /* ---- capas ---- */
   const IDS=['barrio-muro','barrio-vent','barrio-techo','barrio-sonda'];
-  /* v284: «aclarar» un edificio = feature-state oc (0..1) que baja su altura a ~1 m y lo deja como sombra plana. Sin estado = sin cambios. */
-  const OC=['coalesce',['feature-state','oc'],0], SOMBRA={dia:'#8a93a0',noche:'#222830'};
-  const haciaV=(e,a)=>['-',e,['*',['-',e,a],OC]];
-  const baseOC=['*',['coalesce',['get','mh'],0],['-',1,OC]];
+  /* v284: «aclarar» un edificio = feature-state oc (0..1) que baja su altura una fracción EF (por defecto la MITAD; ?ef=1 → hasta 0 m). Sin estado = sin cambios. */
+  let EF=0.5; try{ const q=new URLSearchParams(location.search).get('ef'); if(q!==null&&q!==''&&!isNaN(+q)){ EF=Math.min(1,Math.max(0,+q)); localStorage.setItem('edif_ef',String(EF)); } else { const g=localStorage.getItem('edif_ef'); if(g!==null&&!isNaN(+g)) EF=Math.min(1,Math.max(0,+g)); } }catch(e){}
+  const OC=['coalesce',['feature-state','oc'],0];
+  const bajar=e=>['*',e,['-',1,['*',EF,OC]]];
+  const baseOC=bajar(['coalesce',['get','mh'],0]);
   function capas(map,antes){
     if(!map.getSource('barrio')) map.addSource('barrio',{type:'geojson',data:{type:'FeatureCollection',features:[]},maxzoom:17});
     const base=baseOC;
     if(!map.getLayer('barrio-muro')) map.addLayer({id:'barrio-muro',type:'fill-extrusion',source:'barrio',minzoom:14,maxzoom:ZV,paint:{
-      'fill-extrusion-color':['case',['>',OC,0.5],SOMBRA.dia,['get','mc']],'fill-extrusion-height':haciaV(['get','hm'],1),'fill-extrusion-base':base,'fill-extrusion-opacity':0.96}},antes);
+      'fill-extrusion-color':['get','mc'],'fill-extrusion-height':bajar(['get','hm']),'fill-extrusion-base':base,'fill-extrusion-opacity':0.96}},antes);
     if(!map.getLayer('barrio-vent')) map.addLayer({id:'barrio-vent',type:'fill-extrusion',source:'barrio',minzoom:ZV,paint:{
-      'fill-extrusion-pattern':expPatron(false),'fill-extrusion-height':haciaV(['get','hm'],0.6),'fill-extrusion-base':base,'fill-extrusion-opacity':0.96}},antes);
+      'fill-extrusion-pattern':expPatron(false),'fill-extrusion-height':bajar(['get','hm']),'fill-extrusion-base':base,'fill-extrusion-opacity':0.96}},antes);
     if(!map.getLayer('barrio-techo')) map.addLayer({id:'barrio-techo',type:'fill-extrusion',source:'barrio',minzoom:14,paint:{
-      'fill-extrusion-color':['get','rc'],'fill-extrusion-height':haciaV(['get','h'],0.8),'fill-extrusion-base':haciaV(['get','hm'],0.8),'fill-extrusion-opacity':0.96}},antes);
+      'fill-extrusion-color':['get','rc'],'fill-extrusion-height':bajar(['get','h']),'fill-extrusion-base':bajar(['get','hm']),'fill-extrusion-opacity':0.96}},antes);
     /* sonda invisible (opacidad 0: no se dibuja) con la altura REAL: sirve para saber qué edificios tapan la ruta aunque ya estén aclarados */
     if(!map.getLayer('barrio-sonda')) map.addLayer({id:'barrio-sonda',type:'fill-extrusion',source:'barrio',minzoom:14,paint:{
       'fill-extrusion-color':'#000','fill-extrusion-height':['get','h'],'fill-extrusion-base':['coalesce',['get','mh'],0],'fill-extrusion-opacity':0}},antes);
@@ -5129,7 +5130,7 @@ window.__barrio = (function(){
   function noche(map,n){
     imagenes(map,n);
     try{
-      map.setPaintProperty('barrio-muro','fill-extrusion-color',['case',['>',OC,0.5],n?SOMBRA.noche:SOMBRA.dia,['get',n?'mn':'mc']]);
+      map.setPaintProperty('barrio-muro','fill-extrusion-color',['get',n?'mn':'mc']);
       map.setPaintProperty('barrio-vent','fill-extrusion-pattern',expPatron(n));
       map.setPaintProperty('barrio-techo','fill-extrusion-color',['get',n?'rn':'rc']);
     }catch(e){}
@@ -5144,12 +5145,12 @@ window.__barrio = (function(){
     });
     map.getSource('barrio').setData({type:'FeatureCollection',features:fs});
   }
-  return { atributos, capas, noche, visible, datos, imagenes, ZV, IDS, OSC_C, OSC_TC, oscurecerC };
+  return { atributos, capas, noche, visible, datos, imagenes, ZV, IDS, EF:()=>EF, OSC_C, OSC_TC, oscurecerC };
 })();
 
 /* ============ v284: EDIFICIOS QUE TAPAN LA RUTA SE ACLARAN ============
    Cada 300 ms se miran puntos de la ruta (de 8 m detrás a 120 m delante del coche). Si la capa-sonda (edificios con su altura real, invisible)
-   cubre ese punto en pantalla, ese edificio se «aclara»: baja a ~1 m y queda como sombra plana, con transición suave. Se recupera 1,5 s después
+   cubre ese punto en pantalla, ese edificio se «aclara»: baja a la MITAD de su altura (?ef=1: hasta 0 m), con transición suave. Se recupera 1,5 s después
    de dejar de taparla. Solo los que la tapan; el resto no se toca. Se activa con ?edif=1 (se recuerda) y se apaga con ?edif=0. */
 window.__edif = (function(){
   const Q=new URLSearchParams(location.search); let on=false;
@@ -5197,7 +5198,7 @@ window.__edif = (function(){
     if(ult.ms>16) saltar=2;   /* si el cálculo es caro, se espacia solo (menos tirones) */
   }
   setInterval(tick,TICK_MS);
-  return { on:()=>on, set:v=>{ on=!!v; try{ if(on) localStorage.setItem('edif_on','1'); else localStorage.removeItem('edif_on'); }catch(e){} if(!on) soltarTodo(); }, estado:()=>({on,aclarados:H.size,detectados:ult.det,consultas:ult.q,ms:ult.ms,saltos:ult.saltos}), tick, H };
+  return { on:()=>on, set:v=>{ on=!!v; try{ if(on) localStorage.setItem('edif_on','1'); else localStorage.removeItem('edif_on'); }catch(e){} if(!on) soltarTodo(); }, estado:()=>({on,ef:(window.__barrio&&window.__barrio.EF&&window.__barrio.EF()),aclarados:H.size,detectados:ult.det,consultas:ult.q,ms:ult.ms,saltos:ult.saltos}), tick, H };
 })();
 
 /* ============ ASPECTO SUAVE DEL MAPA: zonas verdes, borde de edificios, aceras ============
