@@ -6,6 +6,7 @@
 <title>Carriles · navegación solo carretera</title>
 <style>
 :root{--bg:#15181d;--card:#1d2127;--txt:#f2f5f8;--sub:#aab3bd;--azul:#2f7bff}
+body,.tarj,#ctl button,#ctl select,#ajustes button,#dest button,#dest input,#aviso,#osmTag{transition:background-color 2s,color 2s,border-color 2s,box-shadow 2s}
 body.dia{--bg:#e6ebf1;--card:#ffffff;--txt:#161a20;--sub:#4b5563}
 body.dia .tarj{background:rgba(255,255,255,.94);box-shadow:0 4px 18px rgba(30,40,55,.25)}
 body.dia #ctl button,body.dia #ctl select{background:rgba(255,255,255,.94);border-color:#c7cfd8}
@@ -337,7 +338,7 @@ function senalesRuta(p,sRef){
 /* ---------- frame ---------- */
 let sCoche=0, vel=30/3.6, pausa=false, hdgSuave=null, carHdg=null, dtF=0.016, ultT=0, verCruceDist=330;
 function frame(t){
-  const dt=Math.min(0.1,(t-(ultT||t))/1000); ultT=t; dtF=Math.max(0.004,dt);
+  const dt=Math.min(0.1,(t-(ultT||t))/1000); ultT=t; dtF=Math.max(0.004,dt); pasoTema(dt);
   if(esc){
     if(esc.real) actualizaReal(dt); else { if(!pausa) sCoche+=vel*dt; if(sCoche>=esc.ruta.len-2) sCoche=esc.rutaSInicio; }
     dibuja(); hud();
@@ -877,7 +878,12 @@ function esDeDia(){ const lat=fix?fix.lat:43.26, lon=fix?fix.lon:-2.93, ahora=ne
   if(t<sl.sale-12*36e5) sl=solHoy(lat,lon,new Date(t+864e5)); else if(t>sl.pone+12*36e5) sl=solHoy(lat,lon,new Date(t-864e5));
   const m=20*6e4;   /* 20 min de margen: el crepúsculo ya pide tema oscuro */
   return t>=sl.sale+m*0.25&&t<=sl.pone-m*0.5; }
-function aplicaTema(){ const modo=CFG.tema||'auto', dia=modo==='dia'||(modo==='auto'&&esDeDia()), t=dia?'dia':'noche'; if(t===temaAct) return; temaAct=t; Object.assign(COL,TEMAS[t]); document.body.classList.toggle('dia',dia);
+/* transición suave: la mezcla temaK (0 noche … 1 día) se acerca al objetivo en ~2 s; la primera vez (arranque) salta directa */
+let temaK=0, temaObj=0, temaIni=true;
+const mezHex=(a,b,k)=>{ const x=parseInt(a.slice(1),16), y=parseInt(b.slice(1),16), c=(sh)=>Math.round(((x>>sh)&255)*(1-k)+((y>>sh)&255)*k); return '#'+((1<<24)|(c(16)<<16)|(c(8)<<8)|c(0)).toString(16).slice(1); };
+function pintaTema(){ for(const k of Object.keys(TEMAS.noche)) COL[k]=mezHex(TEMAS.noche[k],TEMAS.dia[k],temaK); }
+function pasoTema(dt){ if(temaK===temaObj) return; const d=temaObj-temaK, st=dt/2; temaK=Math.abs(d)<=st?temaObj:temaK+Math.sign(d)*st; pintaTema(); }
+function aplicaTema(){ const modo=CFG.tema||'auto', dia=modo==='dia'||(modo==='auto'&&esDeDia()), t=dia?'dia':'noche'; if(t===temaAct) return; temaAct=t; temaObj=dia?1:0; if(temaIni){ temaK=temaObj; pintaTema(); temaIni=false; } document.body.classList.toggle('dia',dia);
   const m=document.querySelector('meta[name=theme-color]'); if(m) m.content=dia?'#e6ebf1':'#15181d'; }
 setInterval(aplicaTema,60000);
 const COLORES=['#eef1f5','#d8282f','#1f5fd6','#20252b','#9aa3ad','#3aa35c'], SUAVES=['Normal','Alta','Máxima'];
