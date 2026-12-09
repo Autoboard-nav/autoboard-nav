@@ -617,7 +617,7 @@ body.noche #radEd .chip{background:#2d353d;border-color:#3a434c;color:#e8edf2} b
   <button class="ajuste" id="btnFluidez" style="background:#27384a">📊 Medir fluidez al conducir (60 s)</button>
   <div id="fluDiag" style="font-size:11px;opacity:.9;padding:2px 14px;white-space:pre-wrap"></div>
   <button class="ajuste on" id="btnWake">💡 Pantalla siempre encendida: ON</button>
-  <div class="seccion">Versión v286 · AUTOPISTA (app única, 3D apagado por defecto)</div>
+  <div class="seccion">Versión v287 · AUTOPISTA (app única, 3D apagado por defecto)</div>
   <div class="info" style="font-size:10px;opacity:.6;padding:2px 14px 8px">Modelo 3D Tesla Supercharger: «Tesla Charging Station» de Sketcher (Sketchfab), licencia CC BY 4.0.</div>
 </div>
 
@@ -7445,9 +7445,9 @@ window.__estetica=(function(){
       if(cfg.vias){
         for(const l of capasVia()){
           const cas=/casing|outline|border/i.test(l.id);
-          const claseExpr=(auto,otro)=>['match',['get','class'],AUTOV,auto,otro];
-          if(cas) sp(l.id,'line-color',n?claseExpr('#4a3d27','#262d35'):claseExpr('#e0bd78','#a9b2be'));
-          else    sp(l.id,'line-color',n?claseExpr('#8a7448',NOCHE.via):claseExpr('#ffd98a',DIA.via));
+          /* v287: todas las carreteras en el mismo gris (antes autopista/autovía en amarillo, y a veces solo salía un trozo) */
+          if(cas) sp(l.id,'line-color',n?'#262d35':'#a9b2be');
+          else    sp(l.id,'line-color',n?NOCHE.via:DIA.via);
         }
       }
       const rel=map.getLayer('relieve');
