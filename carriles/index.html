@@ -180,8 +180,8 @@ function rangos(r,cx,cy,hdx,hdy){      /* índices de estaciones visibles agrupa
   if(ini>=0) out.push([Math.max(0,ini-1),r.st.length-1]); return out; }
 function bandas(r,tr,clave1,clave2,color){   /* polígono entre dos bordes (p.ej. L y R) */
   const [a,b]=tr; const P=[]; for(let i=a;i<=b;i++) P.push(r.st[i][clave1]); for(let i=b;i>=a;i--) P.push(r.st[i][clave2]); llenar(P,color); }
-function enJunc(x,y){ for(const j of esc.junc){ if(j.o){ const dx=x-j.o.x, dy=y-j.o.y, u=dx*j.o.hx+dy*j.o.hy, v=dx*j.o.hy-dy*j.o.hx; if(Math.abs(u)<j.o.a&&Math.abs(v)<j.o.b) return true; } else if(x>j.x0-0.01&&x<j.x1+0.01&&y>j.y0-0.01&&y<j.y1+0.01) return true; } return false; }
-function juncPoly(j){ if(!j.o) return [[j.x0,j.y0],[j.x1,j.y0],[j.x1,j.y1],[j.x0,j.y1]]; const o=j.o, f=(u,v)=>[o.x+o.hx*u+o.hy*v,o.y+o.hy*u-o.hx*v]; return [f(-o.a,-o.b),f(o.a,-o.b),f(o.a,o.b),f(-o.a,o.b)]; }
+function enJunc(x,y){ for(const j of esc.junc){ if(j.o){ const dx=x-j.o.x, dy=y-j.o.y, u=dx*j.o.hx+dy*j.o.hy, v=dx*j.o.hy-dy*j.o.hx; if(Math.abs(u)<j.o.a&&(j.o.v0!==undefined?(v>j.o.v0&&v<j.o.v1):Math.abs(v)<j.o.b)) return true; } else if(x>j.x0-0.01&&x<j.x1+0.01&&y>j.y0-0.01&&y<j.y1+0.01) return true; } return false; }
+function juncPoly(j){ if(!j.o) return [[j.x0,j.y0],[j.x1,j.y0],[j.x1,j.y1],[j.x0,j.y1]]; const o=j.o, f=(u,v)=>[o.x+o.hx*u+o.hy*v,o.y+o.hy*u-o.hx*v], v0=o.v0!==undefined?o.v0:-o.b, v1=o.v0!==undefined?o.v1:o.b; return [f(-o.a,v0),f(o.a,v0),f(o.a,v1),f(-o.a,v1)]; }
 
 function autoAt(s){ return esc.autoEn?esc.autoEn(s):(typeof esc.limite==='number'&&esc.limite>=90); }
 function cercaParada(r,s){ for(const x of esc.paradas) if(x.road===r&&s>=x.s-35&&s<=x.s) return true; return false; }
@@ -252,7 +252,7 @@ function escena(p,sRef,modo){
   for(const {r,tr} of R) for(const t of tr) dibujaCarretera(r,'acera',t);
   for(const {r,tr} of R) for(const t of tr) dibujaCarretera(r,'asfalto',t);
   for(const j of esc.junc) llenar(juncPoly(j),COL.asfalto);
-  for(const z of esc.zebras){ if(z.dir==='y'){ for(let x=z.x0+0.5;x<z.x1;x+=1.1) cuadrilatero([x-0.3,z.y0],[x+0.3,z.y0],[x+0.3,z.y1],[x-0.3,z.y1],'#e6e9ef',0.9); } }
+  for(const z of esc.zebras){ if(z.o){ const o=z.o; for(let v=o.v0+0.5;v<o.v1-0.2;v+=1.1) cuadrilatero(enO(o,-1.8,v-0.3),enO(o,-1.8,v+0.3),enO(o,1.8,v+0.3),enO(o,1.8,v-0.3),'#e6e9ef',0.92); continue; } if(z.dir==='y'){ for(let x=z.x0+0.5;x<z.x1;x+=1.1) cuadrilatero([x-0.3,z.y0],[x+0.3,z.y0],[x+0.3,z.y1],[x-0.3,z.y1],'#e6e9ef',0.9); } }
   for(const pa of esc.paradas){ if(pa.oculta) continue; const r=pa.road, pt=r.path.at(pa.s), pf=perfilEn(r,pa.s); const A=[pt.x+pt.hy*(pf.cx-pf.n*LW/2), pt.y-pt.hx*(pf.cx-pf.n*LW/2)], B=[pt.x+pt.hy*(pf.cx+pf.n*LW/2), pt.y-pt.hx*(pf.cx+pf.n*LW/2)]; trazo([A,B],0.5,COL.raya,0.95); }
   for(const {r,tr} of R) for(const t of tr) dibujaCarretera(r,'marcas',t);
   for(const is of (esc.islas||[])) llenar(is,'#2f3d34');
@@ -419,7 +419,7 @@ function escenarioReal(j){
     let tope=null;
     if(m.rot){ const A=anilloRotonda(ruta,m.s); if(A){ cruces.push(mkRoad({id:'ROT'+cruces.length,pts:A.pts,perfil:[{s:0,n:2,cx:0}]})); islas.push(A.isla); } tope=m.s-6; paradas.push({s:tope}); }
     if(turn){ const P=ruta.at(m.s), H=ruta.at(Math.max(0,m.s-8)), hxx=H.hx, hyy=H.hy, rx=hyy, ry=-hxx;
-      cruces.push(mkRoad({id:'X'+cruces.length,pts:lineaRecta([P.x-rx*70,P.y-ry*70],[P.x+rx*70,P.y+ry*70],PASO),perfil:[{s:0,n:2,cx:0}],centro:true}));
+      cruces.push(mkRoad({id:'X'+cruces.length,pts:lineaRecta([P.x-rx*70,P.y-ry*70],[P.x+rx*70,P.y+ry*70],PASO),perfil:[{s:0,n:2,cx:0}],centro:true,sTurn:m.s}));
       const nL=Math.max(2,m.lanes.length||2); juncs.push({o:{x:P.x,y:P.y,hx:hxx,hy:hyy,a:7.5,b:nL*LW/2+3.5}});
       tope=m.s-7; paradas.push({s:tope}); }
     else if(m.lanes.length>=2){ tope=m.s-2; paradas.push({s:tope,oculta:true}); }
@@ -433,8 +433,69 @@ function escenarioReal(j){
   const road=mkRoad({id:'RUTA',pts,perfil});
   paradas.forEach(p=>{ p.road=road; });
   const tt=(rt.summary&&rt.summary.travelTimeInSeconds)||ruta.len/12;
-  return {nombre:'REAL',real:true,origen:o,roads:[road,...cruces],junc:juncs,zebras:[],islas,paradas,ruta,rutaSInicio:0,limite:'–',limites,
+  return {nombre:'REAL',real:true,osm:{hasta:0,pend:false,fallos:0},origen:o,roads:[road,...cruces],junc:juncs,zebras:[],islas,paradas,ruta,rutaSInicio:0,limite:'–',limites,
     autoEn(s){ if(autoR.some(r=>s>=r.s0&&s<=r.s1)) return true; const l=this.limiteAt(s); return typeof l==='number'&&l>=90; },limiteAt(s){ for(const l of this.limites) if(s>=l.s0&&s<=l.s1) return l.v; return this._lv||this.limite; },tt,totalMin:Math.round(tt/60),totalKm:ruta.len/1000,maniobras:man};
+}
+/* =====================================================================
+   OpenStreetMap (Overpass): calles que salen de la ruta (cruces reales) y pasos de peatones.
+   Se pide por ventanas de ~2,5 km por delante y se añaden a la escena sin tocar el resto.
+   ===================================================================== */
+const OSM_EP=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
+const OSM_VIAS='motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link';
+function aLL(x,y,o){ return [o.lat+y/(DEG*ER), o.lon+x/(DEG*ER*Math.cos(o.lat*DEG))]; }
+function enO(o,u,v){ return [o.x+o.hx*u+o.hy*v,o.y+o.hy*u-o.hx*v]; }
+async function osmPide(q){
+  for(const ep of OSM_EP){ try{ const ac=new AbortController(), t=setTimeout(()=>ac.abort(),20000);
+    const r=await fetch(ep,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'},signal:ac.signal}); clearTimeout(t);
+    if(r.ok) return await r.json(); }catch(e){} }
+  return null;
+}
+async function osmVentana(){
+  const E=esc; if(!E||!E.real||!E.osm||E.osm.pend||E.osm.fallos>=3) return;
+  const sA=E.osm.hasta, sB=Math.min(E.ruta.len,Math.max(sA,sCoche)+2500); if(sB<=sA+20) return;
+  E.osm.pend=true; E.osm.t=performance.now();
+  const pl=[]; for(let s=Math.max(0,sA-30);s<=sB;s+=60){ const p=E.ruta.at(s), ll=aLL(p.x,p.y,E.origen); pl.push(ll[0].toFixed(6),ll[1].toFixed(6)); } { const p=E.ruta.at(sB), ll=aLL(p.x,p.y,E.origen); pl.push(ll[0].toFixed(6),ll[1].toFixed(6)); }
+  const line=pl.join(',');
+  const q='[out:json][timeout:20];(way["highway"~"^('+OSM_VIAS+')$"](around:10,'+line+');node["highway"="crossing"](around:8,'+line+'););out geom tags;';
+  const j=await osmPide(q);
+  if(E!==esc) return;
+  E.osm.pend=false;
+  if(!j||!Array.isArray(j.elements)){ E.osm.fallos++; return; }
+  try{ osmConstruye(E,j.elements,sA,sB); E.osm.hasta=sB; E.osm.ok=(E.osm.ok||0)+1; }catch(e){ E.osm.fallos++; console.log('osm',e); }
+}
+function osmConstruye(E,els,sA,sB){
+  const o=E.origen, pts=E.ruta.pts, cum=E.ruta.cum, i0=Math.max(0,Math.floor((sA-30)/PASO)-3), i1=Math.min(pts.length-1,Math.ceil(sB/PASO)+30);
+  const cerca=(x,y)=>{ let bd=1e9,bi=-1; for(let i=i0;i<=i1;i++){ const d=(pts[i][0]-x)*(pts[i][0]-x)+(pts[i][1]-y)*(pts[i][1]-y); if(d<bd){ bd=d; bi=i; } } return {d:Math.sqrt(bd),i:bi}; };
+  const main=E.roads[0], nuevas=[]; let k=E.roads.length;
+  const lado=(sAt)=>{ const pf=perfilEn(main,sAt); return Math.abs(pf.cx)+pf.n*LW/2+2.4; };
+  for(const el of els){
+    if(el.type==='node'){ if(!el.tags||el.tags.highway!=='crossing') continue; const [x,y]=aXY(el.lat,el.lon,o), c=cerca(x,y); if(c.d>4.5) continue; const sAt=cum[c.i]; if(sAt<=E.osm.hasta||sAt>sB||sAt<12) continue;
+      const P=E.ruta.at(sAt), pf=perfilEn(main,sAt), v0=pf.cx-pf.n*LW/2, v1=pf.cx+pf.n*LW/2;
+      if(E.zebras.some(z=>Math.abs(z.s-sAt)<8)) continue;
+      E.zebras.push({s:sAt,o:{x:P.x,y:P.y,hx:P.hx,hy:P.hy,v0,v1}}); E.junc.push({o:{x:P.x,y:P.y,hx:P.hx,hy:P.hy,a:2.2,v0:v0-0.4,v1:v1+0.4}}); continue; }
+    if(el.type!=='way'||!el.geometry||el.geometry.length<2) continue;
+    const t=el.tags||{}; if(t.highway==='service'&&/driveway|parking_aisle|drive-through/.test(t.service||'')) continue;
+    const xy=el.geometry.map(g=>aXY(g.lat,g.lon,o)), nd=xy.map(p=>cerca(p[0],p[1]));
+    const piezas=[]; const n=xy.length;
+    for(let a=0;a<n;){ if(nd[a].d<=7){ a++; continue; } let b=a; while(b+1<n&&nd[b+1].d>7) b++;
+      if(a>0) piezas.push({att:a-1,seq:xy.slice(a-1,b+1)});
+      if(b<n-1) piezas.push({att:b+1,seq:xy.slice(a,b+2).reverse()});
+      a=b+1; }
+    for(const pz of piezas){
+      const sAt=cum[nd[pz.att].i]; if(sAt<=E.osm.hasta||sAt>sB||sAt<12) continue;
+      let seq=pz.seq; const path=mkPath(seq); if(path.len<12) continue;
+      const L=Math.min(70,path.len), rs=[]; for(let s=0;s<=L;s+=PASO){ const q=path.at(s); rs.push([q.x,q.y]); }
+      const one=t.oneway==='yes', ln=parseInt(t.lanes)||0, nL=one?Math.max(1,Math.min(3,ln||1)):Math.max(2,Math.min(4,ln||2));
+      const road=mkRoad({id:'O'+(k++),pts:rs,perfil:[{s:0,n:nL,cx:0}],centro:!one&&nL%2===0,osm:true}); nuevas.push(road);
+      const P=E.ruta.at(sAt), d0=path.at(Math.min(8,path.len)), dx=d0.x-seq[0][0], dy=d0.y-seq[0][1], dl=Math.hypot(dx,dy)||1;
+      const dot=(dx*P.hy-dy*P.hx)/dl, sinT=Math.abs((dx*P.hy+dy*P.hx)/dl)||0, sinA=Math.abs(dx*P.hx+dy*P.hy)/dl;  /* dot: >0 sale por la derecha */
+      const side=dot>=0?1:-1, w=lado(sAt), aa=Math.min(14,(nL*LW/2+2.4)/Math.max(0.5,Math.abs(sinT)))+0.5;
+      E.junc.push({o:{x:P.x,y:P.y,hx:P.hx,hy:P.hy,a:aa,v0:side>0?0:-w,v1:side>0?w:0}});
+    }
+  }
+  E.roads.push(...nuevas);
+  E.roads=E.roads.filter(r=>!(r.sTurn!==undefined&&r.sTurn>=sA-5&&r.sTurn<=sB&&nuevas.length>0));
+  E.osm.vias=(E.osm.vias||0)+nuevas.length;
 }
 /* ---- estado real ---- */
 let real=false, gpsId=null, fix=null, tFix=0, sGPS=0, dest=null, pidiendo=false, fuera=0, ultRuta=-1e9, clave='';
@@ -448,7 +509,7 @@ async function pedirRuta(){
     const hd=Number.isFinite(fix.hd)&&fix.spd>1.5?'&vehicleHeading='+Math.round(((fix.hd%360)+360)%360):'';
     const u='https://api.tomtom.com/routing/1/calculateRoute/'+fix.lat.toFixed(6)+','+fix.lon.toFixed(6)+':'+dest.lat.toFixed(6)+','+dest.lon.toFixed(6)+'/json?key='+k+'&routeType=fastest&traffic=true&travelMode=car&instructionsType=text&language=es-ES&sectionType=traffic&sectionType=speedLimit&sectionType=lanes&sectionType=motorway'+hd;
     const r=await fetch(u); if(!r.ok) throw new Error('TomTom '+r.status); const sc=escenarioReal(await r.json()); if(!sc) throw new Error('ruta vacía');
-    esc=sc; sCoche=0; sGPS=0; hdgSuave=null; fuera=0; avisa('GPS real · '+(dest.nombre||'destino')); $('panel').style.display='';
+    esc=sc; sCoche=0; sGPS=0; hdgSuave=null; fuera=0; osmVentana(); avisa('GPS real · '+(dest.nombre||'destino')); $('panel').style.display='';
   }catch(e){ avisa('Error de ruta: '+e.message); }
   pidiendo=false;
 }
@@ -465,6 +526,7 @@ function onFix(p){
 function actualizaReal(dt){
   if(!fix) return; const obj=sGPS+fix.spd*(performance.now()-tFix)/1000;
   sCoche+=(obj-sCoche)*Math.min(1,dt*4); sCoche=Math.max(0,Math.min(esc.ruta.len,sCoche)); vel=fix.spd;
+  if(esc.osm&&!esc.osm.pend&&esc.osm.fallos<3&&esc.osm.hasta<esc.ruta.len&&sCoche>esc.osm.hasta-1200&&performance.now()-(esc.osm.t||0)>(esc.osm.fallos?15000:1000)) osmVentana();
   if(esc.ruta.len-sCoche<12&&!esc.llegado){ esc.llegado=true; avisa('Has llegado'); }
 }
 function arrancaReal(){
@@ -492,7 +554,7 @@ $('destQ').oninput=()=>{ clearTimeout(tBus); const q=$('destQ').value.trim(); if
     listaDest((r.results||[]).map(x=>({nombre:((x.poi&&x.poi.name)?x.poi.name+' · ':'')+((x.address&&x.address.freeformAddress)||''),lat:x.position.lat,lon:x.position.lon}))); }catch(e){ $('destL').textContent='Sin resultados'; } },400); };
 $('bMas').onclick=()=>document.body.classList.toggle('ctlAb'); $('destX').onclick=closeDest; $('bDest').onclick=()=>{ if(!real){ $('esc').value='R'; $('esc').onchange({target:$('esc')}); } else abreDest(); };
 const q=new URLSearchParams(location.search);
-window.CarrilesNav={escenarioReal,onFix,fijaDest,arrancaReal,cargar,escenarioA,escenarioB,mkRoad,mkPath,setS:s=>{ sCoche=s; },getS:()=>sCoche,pausa:v=>{ pausa=!!v; },estado:()=>({s:sCoche,v:vel*3.6})};
+window.CarrilesNav={osm:()=>esc&&esc.osm?{hasta:esc.osm.hasta,ok:esc.osm.ok,fallos:esc.osm.fallos,vias:esc.osm.vias,zebras:esc.zebras.length}:null,escenarioReal,onFix,fijaDest,arrancaReal,cargar,escenarioA,escenarioB,mkRoad,mkPath,setS:s=>{ sCoche=s; },getS:()=>sCoche,pausa:v=>{ pausa=!!v; },estado:()=>({s:sCoche,v:vel*3.6})};
 cargar(q.get('esc')==='B'?escenarioB():escenarioA()); if(q.get('esc')==='B') $('esc').value='B';
 try{ const d=q.get('dest'); if(d){ const [la,lo]=d.split(',').map(Number); if(isFinite(la)&&isFinite(lo)) dest={lat:la,lon:lo,nombre:'Destino'}; } else { const sd=JSON.parse(localStorage.getItem('carriles_dest')||'null'); if(sd&&q.get('real')==='1') dest=sd; } }catch(e){}
 if(q.get('real')==='1'){ $('esc').value='R'; arrancaReal(); }
