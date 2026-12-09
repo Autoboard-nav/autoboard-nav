@@ -39,6 +39,13 @@ body.real #bMas{display:inline-block}
 #ctl button,#ctl select{background:rgba(29,33,39,.94);color:var(--txt);border:1px solid #2b323a;border-radius:12px;padding:10px 14px;font:600 15px system-ui;min-width:46px}
 #ctl button.on{background:var(--azul);border-color:var(--azul)}
 #aviso{position:fixed;right:max(10px,env(safe-area-inset-right));top:max(10px,env(safe-area-inset-top));z-index:5;font-size:12px;color:var(--sub);background:rgba(29,33,39,.8);padding:6px 10px;border-radius:10px}
+#ajustes{position:fixed;right:max(10px,env(safe-area-inset-right));bottom:70px;width:min(340px,92vw);z-index:9;padding:12px;display:none}
+#ajustes .cab{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:16px}
+#ajustes .fila{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid #2b323a;font-size:15px}
+#ajustes button{background:#262c34;color:var(--txt);border:0;border-radius:10px;padding:9px 14px;font:600 14px system-ui;min-width:96px}
+#ajustes #aCol{display:flex;gap:8px}
+#ajustes #aCol i{width:30px;height:30px;border-radius:50%;border:3px solid transparent;display:block}
+#ajustes #aCol i.on{border-color:#5aa2ff}
 #dest{position:fixed;left:50%;top:max(10px,env(safe-area-inset-top));transform:translateX(-50%);width:min(480px,92vw);z-index:9;padding:10px;display:none}
 #dest input{flex:1;background:#101317;color:var(--txt);border:1px solid #2b323a;border-radius:10px;padding:11px 12px;font:600 16px system-ui}
 #dest button{background:#262c34;color:var(--txt);border:0;border-radius:10px;padding:11px 14px;font:600 15px system-ui}
@@ -60,9 +67,15 @@ body.real #bMas{display:inline-block}
 <div id="aviso">Simulación · datos de ejemplo</div>
 <div id="ctl">
   <select id="esc"><option value="A">Cruce urbano · giro dcha.</option><option value="B">Autopista · salida dcha.</option><option value="R">GPS real · TomTom</option></select>
-  <button id="bDest">📍</button><button id="bMas">⋯</button><button id="bPausa">⏸</button><button id="bVel">30 km/h</button><button id="bCam">Cámara</button><button id="bReinicia">⟲</button>
+  <button id="bAj" title="Ajustes">⚙</button><button id="bDest">📍</button><button id="bMas">⋯</button><button id="bPausa">⏸</button><button id="bVel">30 km/h</button><button id="bCam">Cámara</button><button id="bReinicia">⟲</button>
 </div>
 
+<div id="ajustes" class="tarj"><div class="cab"><b>Ajustes</b><button id="aCerrar">✕</button></div>
+  <div class="fila"><span>Carriles bus y bici</span><button id="aBB"></button></div>
+  <div class="fila"><span>Marcador</span><button id="aMar"></button></div>
+  <div class="fila"><span>Color</span><span id="aCol"></span></div>
+  <div class="fila"><span>Suavidad de cámara</span><button id="aSuave"></button></div>
+</div>
 <div id="dest" class="tarj"><div style="display:flex;gap:8px"><input id="destQ" placeholder="Buscar destino…" autocomplete="off"><button id="destX">✕</button></div><div id="destL"></div></div>
 <script>
 'use strict';
@@ -84,6 +97,8 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
+const CFG=Object.assign({bicibus:true,marcador:'coche',color:'#eef1f5',suave:1},(()=>{ try{ return JSON.parse(localStorage.getItem('carriles_cfg')||'{}'); }catch(e){ return {}; } })());
+function guardaCfg(){ try{ localStorage.setItem('carriles_cfg',JSON.stringify(CFG)); }catch(e){} }
 function mkPath(pts){
   const cum=[0]; for(let i=1;i<pts.length;i++) cum.push(cum[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
   return {pts,cum,len:cum[cum.length-1],
@@ -157,20 +172,28 @@ function ponCamara(px,py,hdx,hdy,c,carY,cxF){
   const dep=c.back*cosA+c.h*sinA, up=c.back*sinA-c.h*cosA;
   CX=VW*(cxF==null?(W>=H?0.62:0.52):cxF); CY=VH*(carY==null?0.78:carY)+FP*up/dep;
 }
-function aCam(x,y){ const rx=x-camX, ry=y-camY, df=rx*hx+ry*hy, dr=rx*hy-ry*hx;
-  return [dr, df*sinA-camH*cosA, df*cosA+camH*sinA]; }
+function aCam(x,y,z){ z=z||0; const rx=x-camX, ry=y-camY, df=rx*hx+ry*hy, dr=rx*hy-ry*hx, ch=camH-z;
+  return [dr, df*sinA-ch*cosA, df*cosA+ch*sinA]; }
 const NEAR=2.5;
 function clipNear(P){ const o=[]; for(let i=0;i<P.length;i++){ const a=P[i], b=P[(i+1)%P.length], ain=a[2]>=NEAR, bin=b[2]>=NEAR;
     if(ain) o.push(a);
     if(ain!==bin){ const t=(NEAR-a[2])/(b[2]-a[2]); o.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,NEAR]); } } return o; }
 function llenar(pts,color,alpha){      /* pts: [[x,y]] en el mundo */
-  if(pts.length<3) return; let P=pts.map(p=>aCam(p[0],p[1])); P=clipNear(P); if(P.length<3) return;
+  if(pts.length<3) return; let P=pts.map(p=>aCam(p[0],p[1],p[2])); P=clipNear(P); if(P.length<3) return;
   g.beginPath(); for(let i=0;i<P.length;i++){ const sx=CX+FP*P[i][0]/P[i][2], sy=CY-FP*P[i][1]/P[i][2]; if(i) g.lineTo(sx,sy); else g.moveTo(sx,sy); }
   g.closePath(); if(alpha!=null) g.globalAlpha=alpha; g.fillStyle=color; g.fill(); if(alpha!=null) g.globalAlpha=1; }
 function cuadrilatero(a,b,c,d,color,alpha){ llenar([a,b,c,d],color,alpha); }
-function trazo(pts,ancho,color,alpha){      /* línea gruesa en el mundo: ancho en metros */
-  for(let i=0;i<pts.length-1;i++){ const a=pts[i], b=pts[i+1]; const dx=b[0]-a[0], dy=b[1]-a[1], d=Math.hypot(dx,dy)||1, nx=-dy/d*ancho/2, ny=dx/d*ancho/2;
-    cuadrilatero([a[0]+nx,a[1]+ny],[b[0]+nx,b[1]+ny],[b[0]-nx,b[1]-ny],[a[0]-nx,a[1]-ny],color,alpha); } }
+function capRedonda(c,tx,ty,h){ const o=[]; const nx=-ty*h, ny=tx*h; for(let a=180;a>=0;a-=20){ const r=a*DEG0, ca=Math.cos(r), sa=Math.sin(r); o.push([c[0]+nx*ca-tx*h*sa,c[1]+ny*ca-ty*h*sa]); } return o; }
+const DEG0=Math.PI/180;
+function trazo(pts,ancho,color,alpha,capIni){      /* línea gruesa en el mundo, un solo polígono con uniones suaves (sin muescas en curvas) */
+  const n=pts.length; if(n<2) return; const h=ancho/2, L=[], R=[]; let t0=null;
+  for(let i=0;i<n;i++){ let dx=0,dy=0, sc=1;
+    if(i>0){ const a=pts[i-1],b=pts[i],d=Math.hypot(b[0]-a[0],b[1]-a[1])||1; dx+=(b[0]-a[0])/d; dy+=(b[1]-a[1])/d; }
+    if(i<n-1){ const a=pts[i],b=pts[i+1],d=Math.hypot(b[0]-a[0],b[1]-a[1])||1; dx+=(b[0]-a[0])/d; dy+=(b[1]-a[1])/d; }
+    const m=Math.hypot(dx,dy)||1; if(i>0&&i<n-1){ const c=m/2; sc=Math.min(2,1/Math.max(0.5,c)); } dx/=m; dy/=m; if(i===0) t0=[dx,dy];
+    const nx=-dy*h*sc, ny=dx*h*sc; L.push([pts[i][0]+nx,pts[i][1]+ny]); R.push([pts[i][0]-nx,pts[i][1]-ny]); }
+  const poly=[...L,...R.reverse()]; if(capIni) poly.push(...capRedonda(pts[0],t0[0],t0[1],h));
+  llenar(poly,color,alpha); }
 
 /* ---------- dibujo de una carretera ---------- */
 function rangos(r,cx,cy,hdx,hdy){      /* índices de estaciones visibles agrupados en tramos continuos */
@@ -192,6 +215,12 @@ function dibujaCarretera(r,fase,tr,carS){
   if(fase==='asfalto'){ bandas(r,tr,'L','R',COL.asfalto);
     const [a,b]=tr; for(let ln=1;ln<6;ln+=2){ for(let i=a;i<b;i++){ const p=r.st[i], q=r.st[i+1]; if(enJunc(p.x,p.y)||enJunc(q.x,q.y)) continue; const kp=Math.floor(p.n+0.001), kq=Math.floor(q.n+0.001); if(ln>=kp||ln>=kq) continue;
       const f=(z,l)=>[z.x+z.hy*l,z.y-z.hx*l]; llenar([f(p,p.izq+ln*LW),f(q,q.izq+ln*LW),f(q,q.izq+(ln+1)*LW),f(p,p.izq+(ln+1)*LW)],COL.asfaltoClaro,0.55); } }
+    if(CFG.bicibus&&r===esc.roads[0]&&esc.esp) for(const e of esc.esp){ if(e.s1<r.st[a].s||e.s0>r.st[b].s) continue;
+      const col=e.tipo==='bus'?'#2e9e5b':'#d2453b', al=e.tipo==='bus'?0.55:0.92, P=[],Q=[]; const vac=()=>{ if(P.length>1) llenar([...P,...Q.reverse()],col,al); P.length=0; Q.length=0; };
+      for(let i=a;i<=b;i++){ const z=r.st[i]; if(z.s<e.s0||z.s>e.s1||enJunc(z.x,z.y)){ vac(); continue; } const k=Math.floor(z.n+0.001); let l0,l1;
+        if(e.tipo==='bus'){ if(z.n<1.6) { vac(); continue; } if(e.lado==='d'){ l0=z.der-LW+0.15; l1=z.der-0.15; } else { l0=z.izq+0.15; l1=z.izq+LW-0.15; } }
+        else { if(e.lado==='d'){ l0=z.der+0.1; l1=z.der+1.8; } else { l0=z.izq-1.8; l1=z.izq-0.1; } }
+        P.push([z.x+z.hy*l0,z.y-z.hx*l0]); Q.push([z.x+z.hy*l1,z.y-z.hx*l1]); } vac(); }
     for(const lado of [1,-1]){ const P=[],Q=[]; const vac=()=>{ if(P.length>1) llenar([...P,...Q.reverse()],'#30343b'); P.length=0; Q.length=0; };
       for(let i=a;i<=b;i++){ const z=r.st[i]; if(!autoAt(z.s)||enJunc(z.x,z.y)){ vac(); continue; } const l0=lado>0?z.der:z.izq, l1=lado>0?z.der+1.9:z.izq-1.9; P.push([z.x+z.hy*l0,z.y-z.hx*l0]); Q.push([z.x+z.hy*l1,z.y-z.hx*l1]); } vac(); }
     return; }
@@ -213,21 +242,24 @@ function dibujaCarretera(r,fase,tr,carS){
 }
 
 /* flechas pintadas sobre el asfalto (en coordenadas locales u adelante, v derecha) */
-const FORMAS={straight:[[-2.4,0],[1.3,0]],right:[[-2.4,0],[0,0],[1.6,1.6]],left:[[-2.4,0],[0,0],[1.6,-1.6]],slight_right:[[-2.4,0],[0.2,0],[2.0,0.8]],slight_left:[[-2.4,0],[0.2,0],[2.0,-0.8]]};
-function flechaSuelo(r,s,carril,dirs,color,alpha,k){ k=k||1;
+const FORMAS={straight:[[-2.4,0],[1.2,0]],right:[[-2.4,0],[-0.2,0],[1.1,0.7]],left:[[-2.4,0],[-0.2,0],[1.1,-0.7]],slight_right:[[-2.4,0],[0,0],[1.7,0.45]],slight_left:[[-2.4,0],[0,0],[1.7,-0.45]]};
+function flechaSuelo(r,s,carril,dirs,color,alpha,k){ k=k||1; const kv=Math.min(k,1.12);
   const p=r.path.at(s), lat=latCarril(r,s,carril), nrx=p.hy, nry=-p.hx;
-  const W2=(u,v)=>[p.x+p.hx*u*k+nrx*(lat+v*k), p.y+p.hy*u*k+nry*(lat+v*k)];
-  for(const d of dirs){ const f=FORMAS[d]; if(!f) continue; const pts=f.map(q=>W2(q[0],q[1])); trazo(pts,0.42*k,color,alpha);
-    const a=f[f.length-2], b=f[f.length-1], ang=Math.atan2(b[1]-a[1],b[0]-a[0]), L=1.15, A=0.8;      /* cabeza */
-    const tip=[b[0]+Math.cos(ang)*0.9,b[1]+Math.sin(ang)*0.9];
-    const c1=[b[0]-Math.sin(ang)*A+0*0,b[1]+Math.cos(ang)*A], c2=[b[0]+Math.sin(ang)*A,b[1]-Math.cos(ang)*A];
-    llenar([W2(tip[0],tip[1]),W2(c1[0],c1[1]),W2(c2[0],c2[1])],color,alpha); }
+  const W2=(u,v,du,dv)=>[p.x+p.hx*(u*k+(du||0))+nrx*(lat+v*kv+(dv||0)), p.y+p.hy*(u*k+(du||0))+nry*(lat+v*kv+(dv||0))];
+  const pasada=(du,dv,col,al,ancho)=>{ for(const d of dirs){ const f=FORMAS[d]; if(!f) continue;
+      const pts=f.map(q=>W2(q[0],q[1],du,dv)); trazo(pts,ancho*k,col,al);
+      const a=f[f.length-2], b=f[f.length-1], ang=Math.atan2(b[1]-a[1],b[0]-a[0]), A=0.7;
+      const tip=[b[0]+Math.cos(ang)*0.95,b[1]+Math.sin(ang)*0.95], c1=[b[0]-Math.sin(ang)*A,b[1]+Math.cos(ang)*A], c2=[b[0]+Math.sin(ang)*A,b[1]-Math.cos(ang)*A];
+      llenar([W2(tip[0],tip[1],du,dv),W2(c1[0],c1[1],du,dv),W2(c2[0],c2[1],du,dv)],col,al); } };
+  pasada(-0.16,0.16,'#0c0e11',0.55*alpha,0.62);          /* sombra: da relieve */
+  pasada(0,0,color,alpha,0.62);                          /* cuerpo, más grueso */
+  pasada(0.05,-0.05,'#ffffff',0.22*alpha,0.2);           /* brillo del borde */
 }
 
 /* ---------- frame ---------- */
-let sCoche=0, vel=30/3.6, pausa=false, hdgSuave=null, ultT=0, verCruceDist=330;
+let sCoche=0, vel=30/3.6, pausa=false, hdgSuave=null, carHdg=null, dtF=0.016, ultT=0, verCruceDist=330;
 function frame(t){
-  const dt=Math.min(0.1,(t-(ultT||t))/1000); ultT=t;
+  const dt=Math.min(0.1,(t-(ultT||t))/1000); ultT=t; dtF=Math.max(0.004,dt);
   if(esc){
     if(esc.real) actualizaReal(dt); else { if(!pausa) sCoche+=vel*dt; if(sCoche>=esc.ruta.len-2) sCoche=esc.rutaSInicio; }
     dibuja(); hud();
@@ -238,8 +270,10 @@ function dibuja(){
   VW=cv.width; VH=cv.height; g=gMain;
   g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,VW,VH);
   g.fillStyle=COL.fondo; g.fillRect(0,0,VW,VH);
-  const p=esc.ruta.at(sCoche), q=esc.ruta.at(sCoche+14);
-  let ang=Math.atan2(q.hy*0.5+p.hy*0.5,q.hx*0.5+p.hx*0.5); if(hdgSuave===null||!isFinite(hdgSuave)) hdgSuave=ang; else { let d=ang-hdgSuave; while(d>Math.PI) d-=2*Math.PI; while(d<-Math.PI) d+=2*Math.PI; hdgSuave+=d*0.12; }
+  const p=esc.ruta.at(sCoche), q1=esc.ruta.at(sCoche+10), q2=esc.ruta.at(sCoche+22);
+  const ang=Math.atan2(p.hy+q1.hy+q2.hy,p.hx+q1.hx+q2.hx), angC=Math.atan2(p.hy+esc.ruta.at(sCoche+3).hy,p.hx+esc.ruta.at(sCoche+3).hx);
+  const suaviza1=(act,obj,tau)=>{ if(act===null||!isFinite(act)) return obj; let d=obj-act; while(d>Math.PI) d-=2*Math.PI; while(d<-Math.PI) d+=2*Math.PI; return act+d*(1-Math.exp(-dtF/tau)); };
+  hdgSuave=suaviza1(hdgSuave,ang,[0.3,0.55,0.9][CFG.suave]||0.55); carHdg=suaviza1(carHdg,angC,0.12);
   ponCamara(p.x,p.y,Math.cos(hdgSuave),Math.sin(hdgSuave),cam,0.54,null);
   escena(p,sCoche,'principal');
   coche(p);
@@ -260,27 +294,44 @@ function escena(p,sRef,modo){
   for(const {r} of R){ const seg=r.perfil.filter(x=>x.lanes); for(const sg of seg){
       const fin=(r.perfil[r.perfil.indexOf(sg)+1]||{s:r.path.len}).s, tope=(esc.paradas.find(x=>x.road===r)||{s:fin}).s;
       const sIni=Math.max(sg.s-2,0), sFin=Math.min(fin,tope);
-      const stRange=r.st.filter(z=>z.s>=sIni&&z.s<=sFin&&Math.hypot(z.x-p.x,z.y-p.y)<RAD);
+      let stRange=r.st.filter(z=>z.s>=sIni&&z.s<=sFin&&Math.hypot(z.x-p.x,z.y-p.y)<RAD), capIni=false;
+      if(modo!=='cruce'&&r===esc.roads[0]){ const s0=sRef+1.5; if(s0>=sIni&&s0<sFin){ const k0=Math.max(0,Math.min(r.st.length-2,Math.floor(s0/PASO))), a0=r.st[k0], b0=r.st[k0+1], tt=(s0-a0.s)/((b0.s-a0.s)||1), Lp=(u,v)=>u+(v-u)*tt, hx0=Lp(a0.hx,b0.hx), hy0=Lp(a0.hy,b0.hy), hl=Math.hypot(hx0,hy0)||1;
+          stRange=[{s:s0,x:Lp(a0.x,b0.x),y:Lp(a0.y,b0.y),hx:hx0/hl,hy:hy0/hl,izq:Lp(a0.izq,b0.izq)},...stRange.filter(z=>z.s>s0)]; capIni=true; } }
       if(stRange.length>1){
         sg.lanes.forEach((ln,i)=>{ if(!ln.follow) return; const P=[],Q=[]; for(const z of stRange){ const lI=z.izq+i*LW+0.15, lD=z.izq+(i+1)*LW-0.15; P.push([z.x+z.hy*lI,z.y-z.hx*lI]); Q.push([z.x+z.hy*lD,z.y-z.hx*lD]); }
-          llenar([...P,...Q.reverse()],COL.azul,grande?0.9:0.86); });
+          { const cap=capIni?capRedonda([(P[0][0]+Q[0][0])/2,(P[0][1]+Q[0][1])/2],stRange[0].hx,stRange[0].hy,Math.hypot(P[0][0]-Q[0][0],P[0][1]-Q[0][1])/2):[]; llenar([...P,...Q.reverse(),...cap],COL.azul,grande?0.9:0.86); } });
         const sepA=grande?[tope-10,tope-24,tope-38]:[tope-12,tope-30,tope-48];
         for(const sa of sepA) if(sa>sIni+4&&sa<sFin) sg.lanes.forEach((ln,i)=>flechaSuelo(r,sa,i,ln.dirs,ln.follow?'#ffffff':'#a9b2bd',ln.follow?0.97:0.85,grande?1.35:1)); }
   } }
-  const sa=sRef+(modo==='cruce'?0:3.2), sb=Math.min(esc.ruta.len,sRef+RAD), cinta=[];
+  const sa=sRef+(modo==='cruce'?0:1.5), sb=Math.min(esc.ruta.len,sRef+RAD), cinta=[];
   for(let s=sa;s<=sb;s+=2){ const z=esc.ruta.at(s); cinta.push([z.x,z.y]); }
   if(cinta.length>1){
     if(grande){ trazo(cinta,2.6,'#7a4a00',0.55); trazo(cinta,1.9,COL.naranja,0.97); trazo(cinta,0.7,'#ffd58a',0.95); }
-    else { trazo(cinta,1.9,COL.azul2,0.55); trazo(cinta,1.1,'#9cc4ff',0.75); }
+    else { trazo(cinta,1.9,COL.azul2,0.55,true); trazo(cinta,1.1,'#9cc4ff',0.75,true); }
   }
 }
+function mezcla(hex,f){ const n=parseInt(hex.slice(1),16), r=(n>>16)&255, g2=(n>>8)&255, b=n&255; const m=v=>Math.max(0,Math.min(255,Math.round(v*f))); return 'rgb('+m(r)+','+m(g2)+','+m(b)+')'; }
 function coche(p){
-  const h=[Math.cos(hdgSuave),Math.sin(hdgSuave)], r=[h[1],-h[0]];
-  const W2=(u,v)=>[p.x+h[0]*u+r[0]*v,p.y+h[1]*u+r[1]*v];
-  llenar([W2(4.4,0),W2(-2.8,-2.5),W2(-1.2,0),W2(-2.8,2.5)],'#7a1515',1);
-  llenar([W2(4.0,0),W2(-2.4,-2.1),W2(-0.8,0),W2(-2.4,2.1)],'#ee3b3b',1);
-  llenar([W2(4.0,0),W2(-0.8,0),W2(-2.4,2.1)],'#ff6a5e',1);
+  const yaw=carHdg!==null&&isFinite(carHdg)?carHdg:hdgSuave, h=[Math.cos(yaw),Math.sin(yaw)], r=[h[1],-h[0]];
+  const KC=CFG.marcador==='coche'?1.25:1, W2=(u,v,z)=>[p.x+h[0]*u*KC+r[0]*v*KC,p.y+h[1]*u*KC+r[1]*v*KC,(z||0)*KC];
+  if(CFG.marcador!=='coche'){ const c=CFG.color||'#ee3b3b'; llenar([W2(4.4,0),W2(-2.8,-2.5),W2(-1.2,0),W2(-2.8,2.5)],mezcla(c,0.5),1); llenar([W2(4.0,0),W2(-2.4,-2.1),W2(-0.8,0),W2(-2.4,2.1)],c,1); llenar([W2(4.0,0),W2(-0.8,0),W2(-2.4,2.1)],mezcla(c,1.12),1); return; }
+  /* Tesla Model 3 visto desde atrás y arriba: carrocería con volumen (paredes + techo), cristales y piloto trasero */
+  const col=CFG.color||'#eef1f5', oscuro=mezcla(col,0.55), medio=mezcla(col,0.78);
+  const C=[[2.75,-0.4],[2.6,-0.8],[2.2,-0.93],[0.9,-0.95],[-0.6,-0.95],[-1.6,-0.9],[-1.95,-0.65],[-2.0,0],[-1.95,0.65],[-1.6,0.9],[-0.6,0.95],[0.9,0.95],[2.2,0.93],[2.6,0.8],[2.75,0.4]];
+  const CB=[[0.95,-0.76],[-0.95,-0.82],[-1.55,-0.66],[-1.62,0],[-1.55,0.66],[-0.95,0.82],[0.95,0.76],[1.2,0]];
+  const sombra=C.map(q=>W2(q[0]*1.08,q[1]*1.18,0)); llenar(sombra,'#000000',0.35);
+  const muros=(P,z0,z1,colr,ordenar)=>{ const q=[]; for(let i=0;i<P.length;i++){ const a=P[i],b=P[(i+1)%P.length]; const A=W2(a[0],a[1],z0),B=W2(b[0],b[1],z0),B2=W2(b[0],b[1],z1),A2=W2(a[0],a[1],z1); const d=aCam((A[0]+B[0])/2,(A[1]+B[1])/2,(z0+z1)/2)[2]; q.push({d,poly:[A,B,B2,A2],lado:a[1]+b[1]}); }
+    q.sort((x,y)=>y.d-x.d); for(const w of q) llenar(w.poly,Math.abs(w.lado)>0.4?medio:colr,1); };
+  muros(C,0.12,0.78,oscuro);
+  llenar(C.map(q=>W2(q[0],q[1],0.78)),col,1);                                 /* capó y portón */
+  llenar([W2(2.55,-0.55,0.8),W2(2.7,0,0.8),W2(2.55,0.55,0.8),W2(2.35,0,0.8)],mezcla(col,1.08),1);
+  muros(CB,0.78,1.38,'#12171d');
+  llenar(CB.map(q=>W2(q[0],q[1],1.38)),'#1a2128',1);                          /* techo de cristal */
+  llenar([W2(0.7,-0.45,1.39),W2(-0.2,-0.5,1.39),W2(-0.2,0.5,1.39),W2(0.7,0.45,1.39)],'#2b3640',0.8);
+  trazo([W2(-1.99,-0.62,0.66),W2(-1.99,0.62,0.66)],0.16,'#ff3b30',1);          /* piloto trasero */
+  trazo([W2(-2.01,-0.5,0.5),W2(-2.01,0.5,0.5)],0.07,'#ffffff',0.7);
 }
+
 
 /* ---------- panel (HUD) ---------- */
 function iconoManiobra(ctx,w,tipo,color){
@@ -292,8 +343,8 @@ function iconoManiobra(ctx,w,tipo,color){
 function cabeza(ctx,x,y,ang,sz){ ctx.beginPath(); ctx.moveTo(x+Math.cos(ang)*sz*1.15,y+Math.sin(ang)*sz*1.15); ctx.lineTo(x+Math.cos(ang+2.45)*sz,y+Math.sin(ang+2.45)*sz); ctx.lineTo(x+Math.cos(ang-2.45)*sz,y+Math.sin(ang-2.45)*sz); ctx.closePath(); ctx.fill(); }
 /* flecha de carril (pantalla): tronco común + ramas curvas, cabeza triangular; glow opcional para los carriles recomendados */
 function flechaCarril(ctx,cx,cy,dirs,color,k,glow){
-  ctx.save(); ctx.translate(cx,cy); ctx.scale(k,k); ctx.strokeStyle=color; ctx.fillStyle=color; ctx.lineWidth=8; ctx.lineCap='round'; ctx.lineJoin='round';
-  if(glow){ ctx.shadowColor=glow; ctx.shadowBlur=16; }
+  ctx.save(); ctx.translate(cx,cy); ctx.scale(k,k); ctx.strokeStyle=color; ctx.fillStyle=color; ctx.lineWidth=11; ctx.lineCap='round'; ctx.lineJoin='round';
+  if(glow){ ctx.shadowColor=glow; ctx.shadowBlur=16; } else { ctx.shadowColor='rgba(0,0,0,.6)'; ctx.shadowBlur=0; ctx.shadowOffsetX=-2; ctx.shadowOffsetY=3; }
   const rec=dirs.includes('straight'); ctx.beginPath(); ctx.moveTo(0,32); ctx.lineTo(0,rec?-20:4); ctx.stroke();
   for(const d of dirs){
     if(d==='straight'){ cabeza(ctx,0,-24,-Math.PI/2,15); continue; }
@@ -341,7 +392,7 @@ function hud(){
 
 /* ---------- controles ---------- */
 const VELS=[20,30,50,90,120]; let iVel=1;
-function cargar(e){ esc=e; sCoche=e.rutaSInicio||0; hdgSuave=null; vel=VELS[iVel]/3.6; $('bVel').textContent=VELS[iVel]+' km/h'; }
+function cargar(e){ esc=e; sCoche=e.rutaSInicio||0; hdgSuave=null; carHdg=null; vel=VELS[iVel]/3.6; $('bVel').textContent=VELS[iVel]+' km/h'; }
 $('esc').onchange=ev=>{ const v=ev.target.value; if(v==='R'){ arrancaReal(); return; } if(real) paraReal(); cargar(v==='B'?escenarioB():escenarioA()); };
 $('bPausa').onclick=()=>{ pausa=!pausa; $('bPausa').textContent=pausa?'▶':'⏸'; };
 $('bVel').onclick=()=>{ iVel=(iVel+1)%VELS.length; vel=VELS[iVel]/3.6; $('bVel').textContent=VELS[iVel]+' km/h'; };
@@ -433,7 +484,7 @@ function escenarioReal(j){
   const road=mkRoad({id:'RUTA',pts,perfil});
   paradas.forEach(p=>{ p.road=road; });
   const tt=(rt.summary&&rt.summary.travelTimeInSeconds)||ruta.len/12;
-  return {nombre:'REAL',real:true,osm:{hasta:0,pend:false,fallos:0},origen:o,roads:[road,...cruces],junc:juncs,zebras:[],islas,paradas,ruta,rutaSInicio:0,limite:'–',limites,
+  return {nombre:'REAL',real:true,osm:{hasta:0,pend:false,fallos:0},esp:[],origen:o,roads:[road,...cruces],junc:juncs,zebras:[],islas,paradas,ruta,rutaSInicio:0,limite:'–',limites,
     autoEn(s){ if(autoR.some(r=>s>=r.s0&&s<=r.s1)) return true; const l=this.limiteAt(s); return typeof l==='number'&&l>=90; },limiteAt(s){ for(const l of this.limites) if(s>=l.s0&&s<=l.s1) return l.v; return this._lv||this.limite; },tt,totalMin:Math.round(tt/60),totalKm:ruta.len/1000,maniobras:man};
 }
 /* =====================================================================
@@ -463,6 +514,21 @@ async function osmVentana(){
   if(!j||!Array.isArray(j.elements)){ E.osm.fallos++; return; }
   try{ osmConstruye(E,j.elements,sA,sB); E.osm.hasta=sB; E.osm.ok=(E.osm.ok||0)+1; }catch(e){ E.osm.fallos++; console.log('osm',e); }
 }
+/* Carriles bus (verde) y bici (rojo) de la vía por la que va la ruta. mismo=true si la ruta recorre la vía en su sentido de dibujo en OSM. Devuelve [{tipo,lado:'d'|'i'}] en lados físicos. */
+function espDeVia(t,mismo){
+  const o=[], uno=t.oneway==='yes'||t.oneway==='1', dir=mismo?'forward':'backward';
+  const lst=(t['bus:lanes:'+dir]||t['bus:lanes']||'').split('|');
+  if(lst.length>0&&lst.includes('designated')){ const i=lst.lastIndexOf('designated'); if(i===lst.length-1) o.push({tipo:'bus',lado:'d'}); else if(i===0&&lst.length>1) o.push({tipo:'bus',lado:'i'}); }
+  else if(/^[1-9]/.test(t['lanes:bus:'+dir]||t['lanes:bus']||t['lanes:psv:'+dir]||t['lanes:psv']||'')) o.push({tipo:'bus',lado:'d'});
+  else if(t.busway==='lane'||t['busway:both']==='lane'||t['busway:right']==='lane') o.push({tipo:'bus',lado:'d'});
+  const cw=v=>v==='lane'||v==='track';
+  const base=t.cycleway, osmDer=t['cycleway:right']||t['cycleway:both']||base, osmIzq=t['cycleway:left']||t['cycleway:both']||base;
+  const der=mismo?osmDer:osmIzq, izq=mismo?osmIzq:osmDer;
+  if(cw(der)) o.push({tipo:'bici',lado:'d'});
+  if(uno&&cw(izq)) o.push({tipo:'bici',lado:'i'});
+  return o;
+}
+function dSeg(p,a,b){ const vx=b[0]-a[0], vy=b[1]-a[1], l2=vx*vx+vy*vy||1; let t=((p[0]-a[0])*vx+(p[1]-a[1])*vy)/l2; t=Math.max(0,Math.min(1,t)); return Math.hypot(p[0]-(a[0]+vx*t),p[1]-(a[1]+vy*t)); }
 function osmConstruye(E,els,sA,sB){
   const o=E.origen, pts=E.ruta.pts, cum=E.ruta.cum, i0=Math.max(0,Math.floor((sA-30)/PASO)-3), i1=Math.min(pts.length-1,Math.ceil(sB/PASO)+30);
   const cerca=(x,y)=>{ let bd=1e9,bi=-1; for(let i=i0;i<=i1;i++){ const d=(pts[i][0]-x)*(pts[i][0]-x)+(pts[i][1]-y)*(pts[i][1]-y); if(d<bd){ bd=d; bi=i; } } return {d:Math.sqrt(bd),i:bi}; };
@@ -477,6 +543,14 @@ function osmConstruye(E,els,sA,sB){
     const t=el.tags||{}; if(t.highway==='service'&&/driveway|parking_aisle|drive-through/.test(t.service||'')) continue;
     const xy=el.geometry.map(g=>aXY(g.lat,g.lon,o)), nd=xy.map(p=>cerca(p[0],p[1]));
     const piezas=[]; const n=xy.length;
+    for(let a=0;a<n;){ if(nd[a].d>4){ a++; continue; } let b=a; while(b+1<n&&nd[b+1].d<=4) b++;
+      if(b>a){ const sa=cum[nd[a].i], sb2=cum[nd[b].i]; let ia=nd[a].i, ib=nd[b].i;
+        const fw=sb2>sa, seg0=a>0?[xy[a-1],xy[a]]:null, seg1=b<n-1?[xy[b],xy[b+1]]:null;   /* la ruta puede seguir en la vía hasta el nodo siguiente */
+        if(fw){ if(seg1) while(ib+1<=i1&&dSeg(pts[ib+1],seg1[0],seg1[1])<=4) ib++; if(seg0) while(ia-1>=i0&&dSeg(pts[ia-1],seg0[0],seg0[1])<=4) ia--; }
+        else { if(seg1) while(ib-1>=i0&&dSeg(pts[ib-1],seg1[0],seg1[1])<=4) ib--; if(seg0) while(ia+1<=i1&&dSeg(pts[ia+1],seg0[0],seg0[1])<=4) ia++; }
+        const sa2=cum[ia], sb3=cum[ib], s0=Math.min(sa2,sb3), s1=Math.max(sa2,sb3);
+        if(s1-s0>=15&&s1>E.osm.hasta-1){ E.esp=E.esp||[]; for(const e of espDeVia(t,sb2>sa)){ const ex=E.esp.find(z=>z.tipo===e.tipo&&z.lado===e.lado&&z.s0<=s1+5&&z.s1>=s0-5); if(ex){ ex.s0=Math.min(ex.s0,s0); ex.s1=Math.max(ex.s1,s1); } else E.esp.push({tipo:e.tipo,lado:e.lado,s0,s1}); } } }
+      a=b+1; }
     for(let a=0;a<n;){ if(nd[a].d<=7){ a++; continue; } let b=a; while(b+1<n&&nd[b+1].d>7) b++;
       if(a>0) piezas.push({att:a-1,seq:xy.slice(a-1,b+1)});
       if(b<n-1) piezas.push({att:b+1,seq:xy.slice(a,b+2).reverse()});
@@ -509,7 +583,7 @@ async function pedirRuta(){
     const hd=Number.isFinite(fix.hd)&&fix.spd>1.5?'&vehicleHeading='+Math.round(((fix.hd%360)+360)%360):'';
     const u='https://api.tomtom.com/routing/1/calculateRoute/'+fix.lat.toFixed(6)+','+fix.lon.toFixed(6)+':'+dest.lat.toFixed(6)+','+dest.lon.toFixed(6)+'/json?key='+k+'&routeType=fastest&traffic=true&travelMode=car&instructionsType=text&language=es-ES&sectionType=traffic&sectionType=speedLimit&sectionType=lanes&sectionType=motorway'+hd;
     const r=await fetch(u); if(!r.ok) throw new Error('TomTom '+r.status); const sc=escenarioReal(await r.json()); if(!sc) throw new Error('ruta vacía');
-    esc=sc; sCoche=0; sGPS=0; hdgSuave=null; fuera=0; osmVentana(); avisa('GPS real · '+(dest.nombre||'destino')); $('panel').style.display='';
+    esc=sc; sCoche=0; sGPS=0; hdgSuave=null; carHdg=null; fuera=0; osmVentana(); avisa('GPS real · '+(dest.nombre||'destino')); $('panel').style.display='';
   }catch(e){ avisa('Error de ruta: '+e.message); }
   pidiendo=false;
 }
@@ -553,8 +627,16 @@ $('destQ').oninput=()=>{ clearTimeout(tBus); const q=$('destQ').value.trim(); if
     const r=await (await fetch('https://api.tomtom.com/search/2/search/'+encodeURIComponent(q)+'.json?key='+k+'&language=es-ES&limit=6'+bias)).json();
     listaDest((r.results||[]).map(x=>({nombre:((x.poi&&x.poi.name)?x.poi.name+' · ':'')+((x.address&&x.address.freeformAddress)||''),lat:x.position.lat,lon:x.position.lon}))); }catch(e){ $('destL').textContent='Sin resultados'; } },400); };
 $('bMas').onclick=()=>document.body.classList.toggle('ctlAb'); $('destX').onclick=closeDest; $('bDest').onclick=()=>{ if(!real){ $('esc').value='R'; $('esc').onchange({target:$('esc')}); } else abreDest(); };
+const COLORES=['#eef1f5','#d8282f','#1f5fd6','#20252b','#9aa3ad','#3aa35c'], SUAVES=['Normal','Alta','Máxima'];
+function refAj(){ $('aBB').textContent=CFG.bicibus?'Sí':'No'; $('aMar').textContent=CFG.marcador==='coche'?'Tesla Model 3':'Flecha'; $('aSuave').textContent=SUAVES[CFG.suave]||'Alta';
+  const c=$('aCol'); c.innerHTML=''; COLORES.forEach(col=>{ const i=document.createElement('i'); i.style.background=col; if(col===CFG.color) i.className='on'; i.onclick=()=>{ CFG.color=col; guardaCfg(); refAj(); }; c.appendChild(i); }); }
+$('bAj').onclick=()=>{ const a=$('ajustes'); a.style.display=a.style.display==='block'?'none':'block'; refAj(); };
+$('aCerrar').onclick=()=>{ $('ajustes').style.display='none'; };
+$('aBB').onclick=()=>{ CFG.bicibus=!CFG.bicibus; guardaCfg(); refAj(); };
+$('aMar').onclick=()=>{ CFG.marcador=CFG.marcador==='coche'?'flecha':'coche'; guardaCfg(); refAj(); };
+$('aSuave').onclick=()=>{ CFG.suave=((CFG.suave||0)+1)%3; guardaCfg(); refAj(); };
 const q=new URLSearchParams(location.search);
-window.CarrilesNav={osm:()=>esc&&esc.osm?{hasta:esc.osm.hasta,ok:esc.osm.ok,fallos:esc.osm.fallos,vias:esc.osm.vias,zebras:esc.zebras.length}:null,escenarioReal,onFix,fijaDest,arrancaReal,cargar,escenarioA,escenarioB,mkRoad,mkPath,setS:s=>{ sCoche=s; },getS:()=>sCoche,pausa:v=>{ pausa=!!v; },estado:()=>({s:sCoche,v:vel*3.6})};
+window.CarrilesNav={esp:()=>esc&&esc.esp,osm:()=>esc&&esc.osm?{hasta:esc.osm.hasta,ok:esc.osm.ok,fallos:esc.osm.fallos,vias:esc.osm.vias,zebras:esc.zebras.length}:null,escenarioReal,onFix,fijaDest,arrancaReal,cargar,escenarioA,escenarioB,mkRoad,mkPath,setS:s=>{ sCoche=s; },getS:()=>sCoche,pausa:v=>{ pausa=!!v; },estado:()=>({s:sCoche,v:vel*3.6})};
 cargar(q.get('esc')==='B'?escenarioB():escenarioA()); if(q.get('esc')==='B') $('esc').value='B';
 try{ const d=q.get('dest'); if(d){ const [la,lo]=d.split(',').map(Number); if(isFinite(la)&&isFinite(lo)) dest={lat:la,lon:lo,nombre:'Destino'}; } else { const sd=JSON.parse(localStorage.getItem('carriles_dest')||'null'); if(sd&&q.get('real')==='1') dest=sd; } }catch(e){}
 if(q.get('real')==='1'){ $('esc').value='R'; arrancaReal(); }
