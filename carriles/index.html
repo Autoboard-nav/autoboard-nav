@@ -178,8 +178,13 @@ function enJunc(x,y){ for(const j of esc.junc){ if(j.o){ const dx=x-j.o.x, dy=y-
 function juncPoly(j){ if(!j.o) return [[j.x0,j.y0],[j.x1,j.y0],[j.x1,j.y1],[j.x0,j.y1]]; const o=j.o, f=(u,v)=>[o.x+o.hx*u+o.hy*v,o.y+o.hy*u-o.hx*v]; return [f(-o.a,-o.b),f(o.a,-o.b),f(o.a,o.b),f(-o.a,o.b)]; }
 
 function dibujaCarretera(r,fase,tr,carS){
-  if(fase==='acera'){ bandas(r,tr,'Ls','Rs',COL.acera); return; }
-  if(fase==='asfalto'){ bandas(r,tr,'L','R',COL.asfalto); return; }
+  if(fase==='acera'){ bandas(r,tr,'Ls','Rs',COL.acera);
+    const [a,b]=tr; for(const clave of ['Ls','Rs']){ const P=[]; for(let i=a;i<=b;i++) P.push(r.st[i][clave]); if(P.length>1) trazo(P,0.3,'#6c7480',0.9); }
+    return; }
+  if(fase==='asfalto'){ bandas(r,tr,'L','R',COL.asfalto);
+    const [a,b]=tr; for(let ln=1;ln<6;ln+=2){ for(let i=a;i<b;i++){ const p=r.st[i], q=r.st[i+1]; if(enJunc(p.x,p.y)||enJunc(q.x,q.y)) continue; const kp=Math.floor(p.n+0.001), kq=Math.floor(q.n+0.001); if(ln>=kp||ln>=kq) continue;
+      const f=(z,l)=>[z.x+z.hy*l,z.y-z.hx*l]; llenar([f(p,p.izq+ln*LW),f(q,q.izq+ln*LW),f(q,q.izq+(ln+1)*LW),f(p,p.izq+(ln+1)*LW)],COL.asfaltoClaro,0.55); } }
+    return; }
   if(fase==='marcas'){
     const [a,b]=tr;
     for(let i=a;i<b;i++){ const p=r.st[i], q=r.st[i+1]; if(enJunc(p.x,p.y)||enJunc(q.x,q.y)) continue;
@@ -225,7 +230,7 @@ function dibuja(){
   g.fillStyle=COL.fondo; g.fillRect(0,0,VW,VH);
   const p=esc.ruta.at(sCoche), q=esc.ruta.at(sCoche+14);
   let ang=Math.atan2(q.hy*0.5+p.hy*0.5,q.hx*0.5+p.hx*0.5); if(hdgSuave===null||!isFinite(hdgSuave)) hdgSuave=ang; else { let d=ang-hdgSuave; while(d>Math.PI) d-=2*Math.PI; while(d<-Math.PI) d+=2*Math.PI; hdgSuave+=d*0.12; }
-  ponCamara(p.x,p.y,Math.cos(hdgSuave),Math.sin(hdgSuave),cam,0.78,null);
+  ponCamara(p.x,p.y,Math.cos(hdgSuave),Math.sin(hdgSuave),cam,0.62,null);
   escena(p,sCoche,'principal');
   coche(p);
   /* niebla de lejanía */
@@ -262,9 +267,9 @@ function escena(p,sRef,modo){
 function coche(p){
   const h=[Math.cos(hdgSuave),Math.sin(hdgSuave)], r=[h[1],-h[0]];
   const W2=(u,v)=>[p.x+h[0]*u+r[0]*v,p.y+h[1]*u+r[1]*v];
-  llenar([W2(3.4,0),W2(-2.2,-1.9),W2(-0.9,0),W2(-2.2,1.9)],'#7a1515',1);
-  llenar([W2(3.1,0),W2(-1.9,-1.6),W2(-0.6,0),W2(-1.9,1.6)],'#ee3b3b',1);
-  llenar([W2(3.1,0),W2(-0.6,0),W2(-1.9,1.6)],'#ff6a5e',1);
+  llenar([W2(4.4,0),W2(-2.8,-2.5),W2(-1.2,0),W2(-2.8,2.5)],'#7a1515',1);
+  llenar([W2(4.0,0),W2(-2.4,-2.1),W2(-0.8,0),W2(-2.4,2.1)],'#ee3b3b',1);
+  llenar([W2(4.0,0),W2(-0.8,0),W2(-2.4,2.1)],'#ff6a5e',1);
 }
 
 /* ---------- panel (HUD) ---------- */
@@ -372,7 +377,7 @@ function escenarioReal(j){
   const o={lat:raw[0].latitude,lon:raw[0].longitude}, xy=raw.map(p=>aXY(p.latitude,p.longitude,o));
   const cumR=[0]; for(let i=1;i<xy.length;i++) cumR.push(cumR[i-1]+Math.hypot(xy[i][0]-xy[i-1][0],xy[i][1]-xy[i-1][1]));
   const rawLen=cumR[cumR.length-1]; if(rawLen<20) return null;
-  const pts=suaviza(remuestrea(xy,PASO),6), ruta=mkPath(pts), kS=ruta.len/rawLen;
+  const pts=suaviza(remuestrea(xy,PASO),16), ruta=mkPath(pts), kS=ruta.len/rawLen;
   const sDe=i=>cumR[Math.max(0,Math.min(raw.length-1,i|0))]*kS;
   const secs=(rt.sections||[]);
   const secL=secs.filter(x=>String(x.sectionType).toUpperCase()==='LANES'&&Array.isArray(x.lanes)&&x.lanes.length>=2);
