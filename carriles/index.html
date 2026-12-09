@@ -119,16 +119,15 @@ function perfilEn(r,s){             /* n y cx con transición suave antes de cad
   if(sig){ const t=sm((s-(sig.s-TAPER))/TAPER); if(t>0){ n=n+(sig.n-n)*t; cx=cx+((sig.cx||0)-cx)*t; } }
   return {n,cx,seg:P[i]};
 }
-function mkRoad(o){
-  const path=mkPath(o.pts); const st=[];
+function llenaSt(r){ const path=r.path, st=[];
   for(let s=0;s<=path.len+0.01;s+=PASO){
-    const p=path.at(s), pf=perfilEn(o,s), nrx=p.hy, nry=-p.hx;          /* normal derecha */
+    const p=path.at(s), pf=perfilEn(r,s), nrx=p.hy, nry=-p.hx;          /* normal derecha */
     const izq=pf.cx-pf.n*LW/2, der=pf.cx+pf.n*LW/2;
     const e=(lat)=>[p.x+nrx*lat,p.y+nry*lat];
     st.push({s,x:p.x,y:p.y,hx:p.hx,hy:p.hy,n:pf.n,cx:pf.cx,seg:pf.seg,izq,der,L:e(izq),R:e(der),Ls:e(izq-2.4),Rs:e(der+2.4)});
   }
-  return Object.assign({path,st,centro:false},o);
-}
+  r.st=st; }
+function mkRoad(o){ const path=mkPath(o.pts), r=Object.assign({path,st:[],centro:false},o); llenaSt(r); return r; }
 function latCarril(r,s,i){ const pf=perfilEn(r,s); return pf.cx-pf.n*LW/2+(i+0.5)*LW; }   /* lateral del centro del carril i (desde la izquierda) */
 function rutaPorCarril(r,s0,s1,desdeDcha,paso){ const o=[]; for(let s=s0;s<=s1;s+=paso){ const p=r.path.at(s), pf=perfilEn(r,s), lat=pf.cx+pf.n*LW/2-(desdeDcha+0.5)*LW; o.push([p.x+p.hy*lat,p.y-p.hx*lat]); } return o; }
 
@@ -243,7 +242,7 @@ function dibujaCarretera(r,fase,tr,carS){
       const k=Math.floor(Math.min(p.n,q.n)+0.001);
       for(let j=1;j<k+ (Math.abs(p.n-Math.round(p.n))<0.02?0:0);j++){
         const lp=p.izq+j*LW, lq=q.izq+j*LW; if(lp>=p.der-0.2||lq>=q.der-0.2) continue;
-        const centro=r.centro&&j===k/2;
+        const centro=(r.centro&&j===k/2)||(p.seg&&p.seg.op&&Math.round(p.n)===p.seg.n&&j===p.seg.op);
         const A=[p.x+p.hy*lp,p.y-p.hx*lp], B=[q.x+q.hy*lq,q.y-q.hx*lq];
         if(!centro && !cercaParada(r,p.s) && (Math.floor(i)%4)>=(autoAt(p.s)?1:2)) continue;               /* discontinuas: 6 m sí, 6 m no */
         trazo([A,B],centro?0.34:0.22,centro?'#e8c25a':COL.raya,0.92);
@@ -330,7 +329,7 @@ function escena(p,sRef,modo){
   if(modo!=='cruce'&&esc.real) senalesRuta(p,sRef);
   const grande=modo==='cruce';
   for(const {r} of R){ const seg=r.perfil.filter(x=>x.lanes); for(const sg of seg){
-      const fin=(r.perfil[r.perfil.indexOf(sg)+1]||{s:r.path.len}).s, tope=(esc.paradas.find(x=>x.road===r)||{s:fin}).s;
+      const fin=(r.perfil[r.perfil.indexOf(sg)+1]||{s:r.path.len}).s, tope=Math.min(fin,Math.min(...esc.paradas.filter(x=>x.road===r&&x.s>=sg.s-2).map(x=>x.s),fin));
       const sIni=Math.max(sg.s-2,0), sFin=Math.min(fin,tope);
       let stRange=r.st.filter(z=>z.s>=sIni&&z.s<=sFin&&Math.hypot(z.x-p.x,z.y-p.y)<RAD), capIni=false;
       if(modo!=='cruce'&&r===esc.roads[0]){ const s0=sRef+1.5; if(s0>=sIni&&s0<sFin){ const k0=Math.max(0,Math.min(r.st.length-2,Math.floor(s0/PASO))), a0=r.st[k0], b0=r.st[k0+1], tt=(s0-a0.s)/((b0.s-a0.s)||1), Lp=(u,v)=>u+(v-u)*tt, hx0=Lp(a0.hx,b0.hx), hy0=Lp(a0.hy,b0.hy), hl=Math.hypot(hx0,hy0)||1;
@@ -501,7 +500,7 @@ function escenarioReal(j){
   if(!man.length||!man[man.length-1].arribo) man.push({s:ruta.len,tipo:'straight',calle:'Destino',lanes:[],arribo:true});
   man.sort((a,b)=>a.s-b.s);
   /* perfil de carriles + cruces */
-  const perfil=[{s:0,n:2,cx:-LW/2}], defN={n:2,cx:-LW/2}; let fin=0;
+  const bTT=[], defN={n:2,cx:-LW/2}; let fin=0;
   const juncs=[], paradas=[], cruces=[], islas=[];
   for(const m of man){ if(m.arribo) continue;
     const turn=(m.tipo==='left'||m.tipo==='right')&&!m.rot;
@@ -516,13 +515,13 @@ function escenarioReal(j){
       const a=Math.max(fin+TAPER+4,m.s-200), b=m.s+TAPER+12; if(m.s-a<45) continue;
       const L=m.lanes.length; let idx=m.lanes.map((l,i)=>l.follow?i:-1).filter(i=>i>=0); const li=idx.length?idx.reduce((p,c)=>p+c,0)/idx.length:(m.tipo==='left'?0:L-1);
       const cx=L*LW/2-(li+0.5)*LW;
-      perfil.push({s:a,n:L,cx,lanes:m.lanes}); perfil.push({s:b,n:defN.n,cx:defN.cx}); fin=b;
+      bTT.push({s0:a,s1:b,n:L,cx,lanes:m.lanes}); fin=b;
     }
   }
-  const road=mkRoad({id:'RUTA',pts,perfil});
+  const road=mkRoad({id:'RUTA',pts,perfil:armaPerfil(bTT,[],ruta.len)});
   paradas.forEach(p=>{ p.road=road; });
   const tt=(rt.summary&&rt.summary.travelTimeInSeconds)||ruta.len/12;
-  return {nombre:'REAL',real:true,osm:{hasta:0,pend:false,fallos:0},esp:[],origen:o,roads:[road,...cruces],junc:juncs,zebras:[],islas,paradas,ruta,rutaSInicio:0,limite:'–',limites,
+  return {nombre:'REAL',real:true,bTT,osmSegs:[],osm:{hasta:0,pend:false,fallos:0},esp:[],origen:o,roads:[road,...cruces],junc:juncs,zebras:[],islas,paradas,ruta,rutaSInicio:0,limite:'–',limites,
     autoEn(s){ if(autoR.some(r=>s>=r.s0&&s<=r.s1)) return true; const l=this.limiteAt(s); return typeof l==='number'&&l>=90; },limiteAt(s){ for(const l of this.limites) if(s>=l.s0&&s<=l.s1) return l.v; return this._lv||this.limite; },tt,totalMin:Math.round(tt/60),totalKm:ruta.len/1000,maniobras:man};
 }
 /* =====================================================================
@@ -550,7 +549,7 @@ async function osmVentana(){
   if(E!==esc) return;
   E.osm.pend=false;
   if(!j||!Array.isArray(j.elements)){ E.osm.fallos++; return; }
-  try{ osmConstruye(E,j.elements,sA,sB); E.osm.hasta=sB; E.osm.ok=(E.osm.ok||0)+1; }catch(e){ E.osm.fallos++; console.log('osm',e); }
+  try{ osmPerfil(E,j.elements,sA,sB); osmConstruye(E,j.elements,sA,sB); E.osm.hasta=sB; E.osm.ok=(E.osm.ok||0)+1; }catch(e){ E.osm.fallos++; console.log('osm',e); }
 }
 /* Carriles bus (verde) y bici (rojo) de la vía por la que va la ruta. mismo=true si la ruta recorre la vía en su sentido de dibujo en OSM. Devuelve [{tipo,lado:'d'|'i'}] en lados físicos. */
 function espDeVia(t,mismo){
@@ -567,6 +566,50 @@ function espDeVia(t,mismo){
   return o;
 }
 function dSeg(p,a,b){ const vx=b[0]-a[0], vy=b[1]-a[1], l2=vx*vx+vy*vy||1; let t=((p[0]-a[0])*vx+(p[1]-a[1])*vy)/l2; t=Math.max(0,Math.min(1,t)); return Math.hypot(p[0]-(a[0]+vx*t),p[1]-(a[1]+vy*t)); }
+/* ---- perfil de carriles de la vía de la ruta: TomTom (cerca de maniobras) + OSM (resto del recorrido) ---- */
+function armaPerfil(TT,OS,len){
+  const seg=TT.map(b=>Object.assign({},b));
+  for(const o of OS){ let pz=[[o.s0,o.s1]];
+    for(const t of TT){ const nx=[], lo=t.s0, hi=t.s1; for(const [a,b] of pz){ if(b<=lo||a>=hi) nx.push([a,b]); else { if(a<lo) nx.push([a,lo]); if(b>hi) nx.push([hi,b]); } } pz=nx; }
+    for(const [a,b] of pz) if(b-a>=10) seg.push({s0:a,s1:b,n:o.n,cx:o.cx,op:o.op,lanes:o.lanes&&b<o.s1?null:o.lanes}); }
+  seg.sort((x,y)=>x.s0-y.s0);
+  const DEF={n:2,cx:-LW/2}, P=[{s:0,n:DEF.n,cx:DEF.cx}]; let fin=0;
+  const push=e=>{ const l=P[P.length-1]; if(e.s<=l.s){ P[P.length-1]=e; return; } if(l.n===e.n&&Math.abs(l.cx-e.cx)<1e-6&&!l.lanes&&!e.lanes&&(l.op||0)===(e.op||0)) return; P.push(e); };
+  for(const b of seg){ const s0=Math.max(b.s0,fin); if(b.s1-s0<8) continue; if(s0>fin+3&&fin>0) push({s:fin,n:DEF.n,cx:DEF.cx}); push({s:s0,n:b.n,cx:b.cx,op:b.op,lanes:b.lanes}); fin=b.s1; }
+  if(fin>0&&fin<len-1) push({s:fin,n:DEF.n,cx:DEF.cx});
+  return P;
+}
+const TURN_OSM={left:'left',slight_left:'slight_left',sharp_left:'left',through:'straight',right:'right',slight_right:'slight_right',sharp_right:'right'};
+/* carriles de una vía OSM en el sentido de la ruta → {n,cx,lanes|null} o null si no hay datos */
+function lanesDeVia(t,mismo){
+  const hw=t.highway||'', uno=t.oneway==='yes'||t.oneway==='1'||t.oneway==='true'||hw==='motorway'||hw==='motorway_link'||t.junction==='roundabout';
+  const dir=mismo?'forward':'backward', opo=mismo?'backward':'forward', tot=parseInt(t.lanes)||0;
+  let nD=parseInt(t['lanes:'+dir])||0; if(!nD&&tot) nD=uno?tot:Math.max(1,Math.ceil(tot/2));
+  const turn=t['turn:lanes:'+dir]||(uno?t['turn:lanes']:'')||''; const arr=turn?turn.split('|'):null;
+  if(arr&&arr.length>=1&&arr.length<=7) nD=arr.length;
+  if(!nD){ if(hw==='motorway'||hw==='trunk') nD=uno?3:2; else return null; }
+  nD=Math.min(6,nD); let nOp=0; if(!uno){ nOp=parseInt(t['lanes:'+opo])||(tot?Math.max(1,tot-nD):1); nOp=Math.min(4,nOp); }
+  const n=nD+nOp, carL=n-1-(nD>=3?1:0), cx=n*LW/2-(carL+0.5)*LW;
+  let lanes=null;
+  if(arr&&arr.length===nD){ const L=arr.map(x=>{ const ds=[]; for(const k of x.split(';')){ const d=TURN_OSM[k.trim()]; if(d&&!ds.includes(d)) ds.push(d); } return {dirs:ds,follow:0}; });
+    if(L.some(l=>l.dirs.some(d=>d!=='straight'))) lanes=[...Array(nOp).fill(0).map(()=>({dirs:[],follow:0})),...L]; }
+  return {n,cx,lanes,op:nOp};
+}
+/* recorre las vías OSM que coinciden con la ruta y actualiza el perfil de la vía principal (antes de colocar cruces y pasos) */
+function osmPerfil(E,els,sA,sB){
+  const o=E.origen, pts=E.ruta.pts, cum=E.ruta.cum, i0=Math.max(0,Math.floor((sA-30)/PASO)-3), i1=Math.min(pts.length-1,Math.ceil(sB/PASO)+30);
+  const cerca=(x,y)=>{ let bd=1e9,bi=-1; for(let i=i0;i<=i1;i++){ const d=(pts[i][0]-x)*(pts[i][0]-x)+(pts[i][1]-y)*(pts[i][1]-y); if(d<bd){ bd=d; bi=i; } } return {d:Math.sqrt(bd),i:bi}; };
+  let cambio=false;
+  for(const el of els){ if(el.type!=='way'||!el.geometry||el.geometry.length<2) continue; const t=el.tags||{}; if(!/^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link)$/.test(t.highway||'')) continue;
+    const xy=el.geometry.map(g=>aXY(g.lat,g.lon,o)), mu=[];                        /* la vía se muestrea cada ≤4 m para no depender de que sus nodos caigan sobre la ruta suavizada */
+    for(let i=0;i+1<xy.length;i++){ const d=Math.hypot(xy[i+1][0]-xy[i][0],xy[i+1][1]-xy[i][1]), k=Math.max(1,Math.ceil(d/4)); for(let j=0;j<k;j++) mu.push([xy[i][0]+(xy[i+1][0]-xy[i][0])*j/k,xy[i][1]+(xy[i+1][1]-xy[i][1])*j/k]); }
+    mu.push(xy[xy.length-1]); const nd=mu.map(q=>cerca(q[0],q[1])), n=nd.length;
+    for(let a=0,run=0;a<n;){ if(nd[a].d>4){ a++; continue; } let b=a; while(b+1<n&&nd[b+1].d<=4) b++;
+      if(b>a){ const sa=cum[nd[a].i], sb=cum[nd[b].i], mismo=sb>sa, info=lanesDeVia(t,mismo), key=el.id+'#'+(run++);
+        if(info&&Math.abs(sb-sa)>=10){ const s0=Math.min(sa,sb), s1=Math.max(sa,sb); E.osmSegs=E.osmSegs.filter(x=>x.key!==key); E.osmSegs.push({key,s0,s1,n:info.n,cx:info.cx,lanes:info.lanes,op:info.op}); cambio=true; } }
+      a=b+1; } }
+  if(cambio){ const m=E.roads[0]; m.perfil=armaPerfil(E.bTT,E.osmSegs,E.ruta.len); llenaSt(m); }
+}
 function osmConstruye(E,els,sA,sB){
   const o=E.origen, pts=E.ruta.pts, cum=E.ruta.cum, i0=Math.max(0,Math.floor((sA-30)/PASO)-3), i1=Math.min(pts.length-1,Math.ceil(sB/PASO)+30);
   const cerca=(x,y)=>{ let bd=1e9,bi=-1; for(let i=i0;i<=i1;i++){ const d=(pts[i][0]-x)*(pts[i][0]-x)+(pts[i][1]-y)*(pts[i][1]-y); if(d<bd){ bd=d; bi=i; } } return {d:Math.sqrt(bd),i:bi}; };
