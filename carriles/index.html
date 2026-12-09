@@ -25,6 +25,9 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font-family
 #sigDist{color:var(--sub);font-size:clamp(13px,2vh,16px)}
 #limite{position:fixed;left:max(10px,env(safe-area-inset-left));bottom:max(64px,calc(env(safe-area-inset-bottom) + 56px));z-index:5;display:flex;align-items:center;gap:10px}
 #senal{width:58px;height:58px;border-radius:50%;background:#fff;border:6px solid #d32f2f;color:#111;font:800 24px/46px system-ui;text-align:center}
+@keyframes pulsoLim{0%{box-shadow:0 0 0 0 rgba(255,70,55,.85)}70%{box-shadow:0 0 0 14px rgba(255,70,55,0)}100%{box-shadow:0 0 0 0 rgba(255,70,55,0)}}
+#limite.sobre #senal{animation:pulsoLim 1s infinite}
+#limite.sobre #vel{color:#ff5a4d}
 #vel{font-size:44px;font-weight:700;line-height:1;text-shadow:0 2px 8px rgba(0,0,0,.6)}
 #vel small{font-size:14px;color:var(--sub);font-weight:500;margin-left:4px}
 #barra{position:fixed;left:max(10px,env(safe-area-inset-left));bottom:max(10px,env(safe-area-inset-bottom));z-index:5;padding:9px 16px;font-size:15px;display:flex;gap:16px}
@@ -76,6 +79,7 @@ body.real #bMas{display:inline-block}
 
 <div id="ajustes" class="tarj"><div class="cab"><b>Ajustes</b><button id="aCerrar">✕</button></div>
   <div class="fila"><span>Carriles bus y bici</span><button id="aBB"></button></div>
+  <div class="fila"><span>Aviso de exceso de velocidad</span><button id="aLim"></button></div>
   <div class="fila"><span>Marcador</span><button id="aMar"></button></div>
   <div class="fila"><span>Color</span><span id="aCol"></span></div>
   <div class="fila"><span>Suavidad de cámara</span><button id="aSuave"></button></div>
@@ -101,7 +105,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const CFG=Object.assign({bicibus:true,marcador:'coche',color:'#eef1f5',suave:1},(()=>{ try{ return JSON.parse(localStorage.getItem('carriles_cfg')||'{}'); }catch(e){ return {}; } })());
+const CFG=Object.assign({bicibus:true,avisoLim:true,marcador:'coche',color:'#eef1f5',suave:1},(()=>{ try{ return JSON.parse(localStorage.getItem('carriles_cfg')||'{}'); }catch(e){ return {}; } })());
 function guardaCfg(){ try{ localStorage.setItem('carriles_cfg',JSON.stringify(CFG)); }catch(e){} }
 function mkPath(pts){
   const cum=[0]; for(let i=1;i<pts.length;i++) cum.push(cum[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
@@ -440,7 +444,7 @@ function hud(){
   $('cruceBox').style.display=hayC?'block':'none'; $('carrilesBox').style.display=hayC?'block':'none';
   if(hayC){ dibujaCruce(m,m.lanes,d); dibujaTira(m.lanes); }
   $('sig').style.display=sg?'flex':'none'; if(sg){ $('sigCalle').textContent=sg.calle; $('sigDist').textContent=fmtDist(sg.s-sCoche); iconoManiobra($('sigIco').getContext('2d'),60,sg.tipo==='exit'?'straight':sg.tipo,'#cfd5dc'); }
-  $('vel').firstChild.nodeValue=Math.round(vel*3.6); $('senal').textContent=esc.limiteAt?esc.limiteAt(sCoche):esc.limite;
+  $('vel').firstChild.nodeValue=Math.round(vel*3.6); { const lm=esc.limiteAt?esc.limiteAt(sCoche):esc.limite; $('senal').textContent=lm; const nl=parseInt(lm); $('limite').classList.toggle('sobre',!!CFG.avisoLim&&isFinite(nl)&&vel*3.6>nl+3); }   /* aviso: >3 km/h sobre el límite → número rojo y señal que pulsa */
   const rest=Math.max(0,esc.ruta.len-sCoche); const mins=esc.real?Math.max(1,Math.round(esc.tt*(rest/esc.ruta.len)/60)):esc.totalMin, nw=new Date(); const f2=d=>String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); $('hora').textContent=f2(nw); $('llega').textContent=f2(new Date(nw.getTime()+mins*60000));
   if(esc.real){ $('eta').textContent=Math.max(1,Math.round(esc.tt*(rest/esc.ruta.len)/60))+' min'; $('restante').textContent=(rest/1000).toFixed(1).replace('.',',')+' km'; } else { $('eta').textContent=esc.totalMin+' min'; $('restante').textContent=esc.totalKm.toFixed(1).replace('.',',')+' km'; }
 }
@@ -736,11 +740,12 @@ $('destQ').oninput=()=>{ clearTimeout(tBus); const q=$('destQ').value.trim(); if
 function paraRuta(){ esc=null; dest=null; fuera=0; pidiendo=false; ultRuta=-1e9; document.body.classList.remove('conruta'); try{ localStorage.removeItem('carriles_dest'); }catch(e){} $('panel').style.display='none'; avisa('Ruta detenida · elige destino con 📍'); }
 $('bStop').onclick=paraRuta; $('bMas').onclick=()=>document.body.classList.toggle('ctlAb'); $('destX').onclick=closeDest; $('bDest').onclick=()=>{ if(!real){ $('esc').value='R'; $('esc').onchange({target:$('esc')}); } else abreDest(); };
 const COLORES=['#eef1f5','#d8282f','#1f5fd6','#20252b','#9aa3ad','#3aa35c'], SUAVES=['Normal','Alta','Máxima'];
-function refAj(){ $('aBB').textContent=CFG.bicibus?'Sí':'No'; $('aMar').textContent=CFG.marcador==='coche'?'Tesla Model 3':'Flecha'; $('aSuave').textContent=SUAVES[CFG.suave]||'Alta';
+function refAj(){ $('aBB').textContent=CFG.bicibus?'Sí':'No'; $('aLim').textContent=CFG.avisoLim?'Sí':'No'; $('aMar').textContent=CFG.marcador==='coche'?'Tesla Model 3':'Flecha'; $('aSuave').textContent=SUAVES[CFG.suave]||'Alta';
   const c=$('aCol'); c.innerHTML=''; COLORES.forEach(col=>{ const i=document.createElement('i'); i.style.background=col; if(col===CFG.color) i.className='on'; i.onclick=()=>{ CFG.color=col; guardaCfg(); refAj(); }; c.appendChild(i); }); }
 $('bAj').onclick=()=>{ const a=$('ajustes'); a.style.display=a.style.display==='block'?'none':'block'; refAj(); };
 $('aCerrar').onclick=()=>{ $('ajustes').style.display='none'; };
 $('aBB').onclick=()=>{ CFG.bicibus=!CFG.bicibus; guardaCfg(); refAj(); };
+$('aLim').onclick=()=>{ CFG.avisoLim=!CFG.avisoLim; guardaCfg(); refAj(); };
 $('aMar').onclick=()=>{ CFG.marcador=CFG.marcador==='coche'?'flecha':'coche'; guardaCfg(); refAj(); };
 $('aSuave').onclick=()=>{ CFG.suave=((CFG.suave||0)+1)%3; guardaCfg(); refAj(); };
 const q=new URLSearchParams(location.search);
