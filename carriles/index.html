@@ -240,6 +240,7 @@ function escena(p,sRef,modo){
   for(const z of esc.zebras){ if(z.dir==='y'){ for(let x=z.x0+0.5;x<z.x1;x+=1.1) cuadrilatero([x-0.3,z.y0],[x+0.3,z.y0],[x+0.3,z.y1],[x-0.3,z.y1],'#e6e9ef',0.9); } }
   for(const pa of esc.paradas){ if(pa.oculta) continue; const r=pa.road, pt=r.path.at(pa.s), pf=perfilEn(r,pa.s); const A=[pt.x+pt.hy*(pf.cx-pf.n*LW/2), pt.y-pt.hx*(pf.cx-pf.n*LW/2)], B=[pt.x+pt.hy*(pf.cx+pf.n*LW/2), pt.y-pt.hx*(pf.cx+pf.n*LW/2)]; trazo([A,B],0.5,COL.raya,0.95); }
   for(const {r,tr} of R) for(const t of tr) dibujaCarretera(r,'marcas',t);
+  for(const is of (esc.islas||[])) llenar(is,'#2f3d34');
   const grande=modo==='cruce';
   for(const {r} of R){ const seg=r.perfil.filter(x=>x.lanes); for(const sg of seg){
       const fin=(r.perfil[r.perfil.indexOf(sg)+1]||{s:r.path.len}).s, tope=(esc.paradas.find(x=>x.road===r)||{s:fin}).s;
@@ -350,6 +351,21 @@ function tipoMan(it){
   if(/SLIGHT|BEAR|KEEP/.test(m)) return izq?'slight_left':dch?'slight_right':'straight';
   if(izq) return 'left'; if(dch) return 'right'; return 'straight';
 }
+/* Rotonda: busca el tramo de la ruta con curvatura alta justo después de la entrada, estima radio y centro y devuelve un anillo + isla central. */
+function anilloRotonda(ruta,s0){
+  const ang=s=>{ const a=ruta.at(s),b=ruta.at(Math.min(ruta.len,s+3)); return Math.atan2(b.hy*.5+a.hy*.5,b.hx*.5+a.hx*.5); };
+  const dif=(a,b)=>{ let d=b-a; while(d>Math.PI) d-=2*Math.PI; while(d<-Math.PI) d+=2*Math.PI; return d; };
+  let sa=null,sb=null,last=-99;
+  for(let s=Math.max(0,s0-6);s<Math.min(ruta.len-6,s0+160);s+=3){ const rate=Math.abs(dif(ang(s),ang(s+6)))/6;
+    if(rate>0.02){ if(sa===null) sa=s; sb=s+6; last=s; } else if(sa!==null&&s-last>9) break; }
+  if(sa===null||sb-sa<8) return null;
+  const tot=dif(ang(sa),ang(sb)); if(Math.abs(tot)<0.5) return null;
+  const R=Math.max(9,Math.min(34,0.7*(sb-sa)/Math.abs(tot))), M=ruta.at((sa+sb)/2), sg=tot>0?1:-1;
+  const cx=M.x-M.hy*R*sg, cy=M.y+M.hx*R*sg, pts=[];
+  for(let a=0;a<=360;a+=10) pts.push([cx+R*Math.cos(a*DEG),cy+R*Math.sin(a*DEG)]);
+  const isla=[]; for(let a=0;a<360;a+=15) isla.push([cx+(R-4.6)*Math.cos(a*DEG),cy+(R-4.6)*Math.sin(a*DEG)]);
+  return {pts,isla};
+}
 function escenarioReal(j){
   const rt=j&&j.routes&&j.routes[0]; if(!rt||!rt.legs||!rt.legs[0]) return null;
   const raw=rt.legs[0].points||[]; if(raw.length<2) return null;
@@ -373,15 +389,17 @@ function escenarioReal(j){
   const ins=(rt.guidance&&rt.guidance.instructions)||[], man=[];
   ins.forEach((it,i)=>{ if(i===0) return; const tipo=tipoMan(it), fin=String(it.maneuver||'').toUpperCase().includes('ARRIVE');
     const s=fin?ruta.len:sDe(it.pointIndex); const calle=(it.street||(it.roadNumbers||[]).join(' · ')||String(it.message||'').replace(/<[^>]*>/g,'')||'').slice(0,60);
-    man.push({s,tipo,calle:fin?(calle||'Destino'):calle,lanes:fin?[]:lanesPara(it.pointIndex,tipo),arribo:fin,pi:it.pointIndex}); });
+    const rot=/ROUNDABOUT|ROTARY/.test(String(it.maneuver||'').toUpperCase()), ex=it.roundaboutExitNumber||0;
+    man.push({s,tipo,calle:fin?(calle||'Destino'):(rot&&ex?ex+'.ª salida'+(calle?' · '+calle:''):calle),lanes:fin?[]:lanesPara(it.pointIndex,tipo),arribo:fin,pi:it.pointIndex,rot}); });
   if(!man.length||!man[man.length-1].arribo) man.push({s:ruta.len,tipo:'straight',calle:'Destino',lanes:[],arribo:true});
   man.sort((a,b)=>a.s-b.s);
   /* perfil de carriles + cruces */
   const perfil=[{s:0,n:2,cx:-LW/2}], defN={n:2,cx:-LW/2}; let fin=0;
-  const juncs=[], paradas=[], cruces=[];
+  const juncs=[], paradas=[], cruces=[], islas=[];
   for(const m of man){ if(m.arribo) continue;
-    const turn=(m.tipo==='left'||m.tipo==='right');
+    const turn=(m.tipo==='left'||m.tipo==='right')&&!m.rot;
     let tope=null;
+    if(m.rot){ const A=anilloRotonda(ruta,m.s); if(A){ cruces.push(mkRoad({id:'ROT'+cruces.length,pts:A.pts,perfil:[{s:0,n:2,cx:0}]})); islas.push(A.isla); } tope=m.s-6; paradas.push({s:tope}); }
     if(turn){ const P=ruta.at(m.s), H=ruta.at(Math.max(0,m.s-8)), hxx=H.hx, hyy=H.hy, rx=hyy, ry=-hxx;
       cruces.push(mkRoad({id:'X'+cruces.length,pts:lineaRecta([P.x-rx*70,P.y-ry*70],[P.x+rx*70,P.y+ry*70],PASO),perfil:[{s:0,n:2,cx:0}],centro:true}));
       const nL=Math.max(2,m.lanes.length||2); juncs.push({o:{x:P.x,y:P.y,hx:hxx,hy:hyy,a:7.5,b:nL*LW/2+3.5}});
@@ -397,7 +415,7 @@ function escenarioReal(j){
   const road=mkRoad({id:'RUTA',pts,perfil});
   paradas.forEach(p=>{ p.road=road; });
   const tt=(rt.summary&&rt.summary.travelTimeInSeconds)||ruta.len/12;
-  return {nombre:'REAL',real:true,origen:o,roads:[road,...cruces],junc:juncs,zebras:[],paradas,ruta,rutaSInicio:0,limite:'–',limites,
+  return {nombre:'REAL',real:true,origen:o,roads:[road,...cruces],junc:juncs,zebras:[],islas,paradas,ruta,rutaSInicio:0,limite:'–',limites,
     limiteAt(s){ for(const l of this.limites) if(s>=l.s0&&s<=l.s1) return l.v; return this._lv||this.limite; },tt,totalMin:Math.round(tt/60),totalKm:ruta.len/1000,maniobras:man};
 }
 /* ---- estado real ---- */
