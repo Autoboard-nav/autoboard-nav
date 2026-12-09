@@ -208,6 +208,9 @@ function rangos(r,cx,cy,hdx,hdy){      /* índices de estaciones visibles agrupa
 function bandas(r,tr,clave1,clave2,color){   /* polígono entre dos bordes (p.ej. L y R) */
   const [a,b]=tr; const P=[]; for(let i=a;i<=b;i++) P.push(r.st[i][clave1]); for(let i=b;i>=a;i--) P.push(r.st[i][clave2]); llenar(P,color); }
 function enJunc(x,y){ for(const j of esc.junc){ if(j.o){ const dx=x-j.o.x, dy=y-j.o.y, u=dx*j.o.hx+dy*j.o.hy, v=dx*j.o.hy-dy*j.o.hx; if(Math.abs(u)<j.o.a&&(j.o.v0!==undefined?(v>j.o.v0&&v<j.o.v1):Math.abs(v)<j.o.b)) return true; } else if(x>j.x0-0.01&&x<j.x1+0.01&&y>j.y0-0.01&&y<j.y1+0.01) return true; } return false; }
+/* ¿este punto del borde de calzada cae en el tramo donde el acuerdo de una esquina ensancha el asfalto? (ahí la línea de borde no se pinta) */
+function enEsquina(x,y){ for(const j of esc.junc){ const o=j.o; if(!o||!o.corners) continue; const dx=x-o.x, dy=y-o.y; if(dx*dx+dy*dy>2500) continue; const u=dx*o.hx+dy*o.hy, v=dx*o.hy-dy*o.hx;
+    for(const c of o.corners){ const du=(u-c[0])*c[2]; if(du>-0.3&&du<c[4]+0.3&&Math.abs(v-c[1])<1.2) return true; } } return false; }
 function juncPoly(j){ if(!j.o) return [[j.x0,j.y0],[j.x1,j.y0],[j.x1,j.y1],[j.x0,j.y1]]; const o=j.o, f=(u,v)=>[o.x+o.hx*u+o.hy*v,o.y+o.hy*u-o.hx*v], v0=o.v0!==undefined?o.v0:-o.b, v1=o.v0!==undefined?o.v1:o.b; return [f(-o.a,v0),f(o.a,v0),f(o.a,v1),f(-o.a,v1)]; }
 
 function autoAt(s){ return esc.autoEn?esc.autoEn(s):(typeof esc.limite==='number'&&esc.limite>=90); }
@@ -251,7 +254,7 @@ function dibujaCarretera(r,fase,tr,carS){
         trazo([A,B],centro?0.34:0.22,centro?'#e8c25a':COL.raya,0.92);
       } }
     /* bordes continuos */
-    const borde=(clave)=>{ const P=[]; for(let i=a;i<=b;i++){ const p=r.st[i]; if(enJunc(p.x,p.y)){ if(P.length>1) trazo(P.splice(0),0.26,COL.raya,0.9); P.length=0; continue; } const lat=(clave==='izq'?p.izq+0.25:p.der-0.25); P.push([p.x+p.hy*lat,p.y-p.hx*lat]); } if(P.length>1) trazo(P,0.26,COL.raya,0.9); };
+    const borde=(clave)=>{ const P=[]; for(let i=a;i<=b;i++){ const p=r.st[i]; if(enJunc(p.x,p.y)){ if(P.length>1) trazo(P.splice(0),0.26,COL.raya,0.9); P.length=0; continue; } const lat=(clave==='izq'?p.izq+0.25:p.der-0.25), ex=p.x+p.hy*lat, ey=p.y-p.hx*lat; if(enEsquina(ex,ey)){ if(P.length>1) trazo(P.splice(0),0.26,COL.raya,0.9); P.length=0; continue; } P.push([ex,ey]); } if(P.length>1) trazo(P,0.26,COL.raya,0.9); };
     borde('izq'); borde('der');
   }
 }
