@@ -269,6 +269,28 @@ function flechaSuelo(r,s,carril,dirs,color,alpha,k){ k=k||1; const kv=Math.min(k
   pasada(0.05,-0.05,'#ffffff',0.22*alpha,0.2);           /* brillo del borde */
 }
 
+/* ---------- señales y carteles junto a la ruta (solo se pintan los datos que tenemos: límite TomTom, salidas) ---------- */
+function senalesRuta(p,sRef){
+  const r=esc.roads[0], L=[];
+  const lado=(s,extra)=>{ const k=Math.max(0,Math.min(r.st.length-1,Math.round(s/PASO))), z=r.st[k]; const lat=z.der+(autoAt(z.s)?2.3:1.25)+(extra||0); return {z,X:z.x+z.hy*lat,Y:z.y-z.hx*lat}; };
+  for(const l of (esc.limites||[])){ const paso=autoAt((l.s0+l.s1)/2)?500:350; for(let s=l.s0+12;s<l.s1-8;s+=paso) L.push({s,t:'vel',v:l.v}); }
+  for(const m of esc.maniobras) if(/exit|fork/.test(m.tipo)&&m.calle) for(const d of [300,120]) if(m.s-d>0) L.push({s:m.s-d,t:'salida',txt:m.calle,d});
+  L.sort((a,b)=>b.s-a.s);
+  for(const q of L){ if(q.s<sRef-2||q.s>sRef+RAD) continue; const {z,X,Y}=lado(q.s, q.t==='salida'?0.6:0); if(Math.hypot(z.x-p.x,z.y-p.y)>RAD) continue;
+    const alto=q.t==='vel'?2.6:4.0;
+    llenar([[X+z.hx*0.5,Y+z.hy*0.5,0],[X+z.hx*0.5+z.hy*0.4,Y+z.hy*0.5-z.hx*0.4,0],[X-z.hx*0.5,Y-z.hy*0.5,0]],'#000000',0.25);
+    llenar([[X-z.hy*0.05,Y+z.hx*0.05,0],[X+z.hy*0.05,Y-z.hx*0.05,0],[X+z.hy*0.05,Y-z.hx*0.05,alto],[X-z.hy*0.05,Y+z.hx*0.05,alto]],'#aab2bc',1);
+    const P=aCam(X,Y,alto+(q.t==='vel'?0.8:0.75)); if(P[2]<NEAR) continue; const sx=CX+FP*P[0]/P[2], sy=CY-FP*P[1]/P[2], u=FP/P[2];
+    if(q.t==='vel'){ const R=0.95*u; if(R<3) continue; g.save(); g.translate(sx,sy); g.scale(1,0.92);
+      g.beginPath(); g.arc(0,0,R*1.08,0,7); g.fillStyle='rgba(0,0,0,0.35)'; g.fill();
+      g.beginPath(); g.arc(0,0,R,0,7); g.fillStyle='#e43d30'; g.fill(); g.beginPath(); g.arc(0,0,R*0.76,0,7); g.fillStyle='#fff'; g.fill();
+      g.fillStyle='#111'; g.font='bold '+Math.round(R*(q.v>=100?0.78:0.92))+'px system-ui,sans-serif'; g.textAlign='center'; g.textBaseline='middle'; g.fillText(String(q.v),0,R*0.04); g.restore(); }
+    else { const w=3.6*u, h=1.6*u; if(w<20) continue; g.save(); g.translate(sx,sy); g.fillStyle='rgba(0,0,0,0.35)'; g.fillRect(-w/2-2,-h/2-2,w+4,h+4);
+      g.fillStyle='#0b7a4b'; g.fillRect(-w/2,-h/2,w,h); g.strokeStyle='#fff'; g.lineWidth=Math.max(1,u*0.04); g.strokeRect(-w/2+u*0.05,-h/2+u*0.05,w-u*0.1,h-u*0.1);
+      g.fillStyle='#fff'; g.textAlign='center'; g.textBaseline='middle'; const t=q.txt.length>22?q.txt.slice(0,21)+'…':q.txt; g.font='bold '+Math.max(7,Math.round(u*0.36))+'px system-ui,sans-serif'; g.fillText(t,0,-h*0.12);
+      g.font=Math.max(7,Math.round(u*0.3))+'px system-ui,sans-serif'; g.fillText(q.d+' m',0,h*0.26); g.restore(); } }
+}
+
 /* ---------- frame ---------- */
 let sCoche=0, vel=30/3.6, pausa=false, hdgSuave=null, carHdg=null, dtF=0.016, ultT=0, verCruceDist=330;
 function frame(t){
@@ -306,6 +328,7 @@ function escena(p,sRef,modo){
   for(const {r,tr} of R) for(const t of tr) dibujaCarretera(r,'marcas',t);
   for(const {r,tr} of R) for(const t of tr) dibujaCarretera(r,'postes',t);
   for(const is of (esc.islas||[])) llenar(is,'#2f3d34');
+  if(modo!=='cruce'&&esc.real) senalesRuta(p,sRef);
   const grande=modo==='cruce';
   for(const {r} of R){ const seg=r.perfil.filter(x=>x.lanes); for(const sg of seg){
       const fin=(r.perfil[r.perfil.indexOf(sg)+1]||{s:r.path.len}).s, tope=(esc.paradas.find(x=>x.road===r)||{s:fin}).s;
