@@ -25,6 +25,17 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font-family
 #sigDist{color:var(--sub);font-size:clamp(13px,2vh,16px)}
 #limite{position:fixed;left:max(10px,env(safe-area-inset-left));bottom:max(64px,calc(env(safe-area-inset-bottom) + 56px));z-index:5;display:flex;align-items:center;gap:10px}
 #senal{width:58px;height:58px;border-radius:50%;background:#fff;border:6px solid #d32f2f;color:#111;font:800 24px/46px system-ui;text-align:center}
+#halo{position:fixed;inset:0;pointer-events:none;z-index:8;opacity:0;box-shadow:inset 0 0 70px 26px rgba(255,35,25,.85),inset 0 0 170px 60px rgba(255,35,25,.35)}
+#halo.on{animation:haloRad 3.2s ease-in-out infinite}
+@keyframes haloRad{0%,100%{opacity:.06}50%{opacity:1}}
+#radarEd{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:12;width:min(320px,90vw);padding:16px;display:none}
+#radarEd input{width:100%;box-sizing:border-box;margin:8px 0 12px;padding:12px;font:700 22px system-ui;background:#262c34;color:var(--txt);border:0;border-radius:10px;text-align:center}
+#radarEd .bt{display:flex;gap:8px}#radarEd .bt button{flex:1;border:0;border-radius:10px;padding:12px 6px;font:600 15px system-ui;background:#262c34;color:var(--txt)}
+#radarEd #radDel{background:#7a2420}#radarEd #radOk{background:#1f63ee}
+#ajustes .step{display:flex;align-items:center;gap:8px}#ajustes .step button{min-width:44px;width:44px;padding:9px 0}#ajustes .step b{min-width:74px;text-align:center}
+@keyframes pulsoLim{0%{box-shadow:0 0 0 0 rgba(255,70,55,.85)}70%{box-shadow:0 0 0 14px rgba(255,70,55,0)}100%{box-shadow:0 0 0 0 rgba(255,70,55,0)}}
+#limite.sobre #senal{animation:pulsoLim 1s infinite}
+#limite.sobre #vel{color:#ff5a4d}
 #vel{font-size:44px;font-weight:700;line-height:1;text-shadow:0 2px 8px rgba(0,0,0,.6)}
 #vel small{font-size:14px;color:var(--sub);font-weight:500;margin-left:4px}
 #barra{position:fixed;left:max(10px,env(safe-area-inset-left));bottom:max(10px,env(safe-area-inset-bottom));z-index:5;padding:9px 16px;font-size:15px;display:flex;gap:16px}
@@ -74,8 +85,13 @@ body.real #bMas{display:inline-block}
   <button id="bStop" title="Detener la ruta">✕ Ruta</button><button id="bAj" title="Ajustes">⚙</button><button id="bDest">📍</button><button id="bMas">⋯</button><button id="bPausa">⏸</button><button id="bVel">30 km/h</button><button id="bCam">Cámara</button><button id="bReinicia">⟲</button>
 </div>
 
+<div id="halo"></div>
+<div id="radarEd" class="tarj"><b>Radar</b><div style="color:var(--sub);font-size:13px;margin-top:4px">Velocidad máxima (km/h). Vacío = la de la vía.</div><input id="radV" type="number" inputmode="numeric" min="10" max="150"><div class="bt"><button id="radOk">Guardar</button><button id="radDel">Borrar</button><button id="radNo">Cancelar</button></div></div>
 <div id="ajustes" class="tarj"><div class="cab"><b>Ajustes</b><button id="aCerrar">✕</button></div>
   <div class="fila"><span>Carriles bus y bici</span><button id="aBB"></button></div>
+  <div class="fila"><span>Aviso de exceso de velocidad</span><button id="aLim"></button></div>
+  <div class="fila"><span>Tolerancia (km/h sobre el límite)</span><span class="step"><button id="tolM">−</button><b id="tolV"></b><button id="tolP">+</button></span></div>
+  <div class="fila"><span>Radares borrados</span><button id="aRad"></button></div>
   <div class="fila"><span>Marcador</span><button id="aMar"></button></div>
   <div class="fila"><span>Color</span><span id="aCol"></span></div>
   <div class="fila"><span>Suavidad de cámara</span><button id="aSuave"></button></div>
@@ -101,7 +117,11 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const CFG=Object.assign({bicibus:true,marcador:'coche',color:'#eef1f5',suave:1},(()=>{ try{ return JSON.parse(localStorage.getItem('carriles_cfg')||'{}'); }catch(e){ return {}; } })());
+const CFG=Object.assign({bicibus:true,avisoLim:true,tol:3,marcador:'coche',color:'#eef1f5',suave:1},(()=>{ try{ return JSON.parse(localStorage.getItem('carriles_cfg')||'{}'); }catch(e){ return {}; } })());
+let RAD_ED={}; try{ RAD_ED=JSON.parse(localStorage.getItem('carriles_radares')||'{}')||{}; }catch(e){ RAD_ED={}; }
+function guardaRad(){ try{ localStorage.setItem('carriles_radares',JSON.stringify(RAD_ED)); }catch(e){} }
+function radEf(r){ const ed=RAD_ED[r.key]||{}; let v=ed.v!=null?ed.v:r.vTag; if(v==null||!isFinite(v)){ const l=parseInt(esc.limiteAt?esc.limiteAt(r.s):esc.limite); v=isFinite(l)?l:null; } return {del:!!ed.del,v,propia:ed.v!=null||r.vTag!=null}; }
+const radHit=[];
 function guardaCfg(){ try{ localStorage.setItem('carriles_cfg',JSON.stringify(CFG)); }catch(e){} }
 function mkPath(pts){
   const cum=[0]; for(let i=1;i<pts.length;i++) cum.push(cum[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
@@ -278,17 +298,23 @@ function senalesRuta(p,sRef){
   const r=esc.roads[0], L=[];
   const lado=(s,extra)=>{ const k=Math.max(0,Math.min(r.st.length-1,Math.round(s/PASO))), z=r.st[k]; const lat=z.der+(autoAt(z.s)?2.3:1.25)+(extra||0); return {z,X:z.x+z.hy*lat,Y:z.y-z.hx*lat}; };
   for(const l of (esc.limites||[])){ const paso=autoAt((l.s0+l.s1)/2)?500:350; for(let s=l.s0+12;s<l.s1-8;s+=paso) L.push({s,t:'vel',v:l.v}); }
+  for(const r of (esc.radares||[])) if(!radEf(r).del&&r.s>=sRef-2&&r.s<=sRef+RAD) L.push({s:r.s,t:'radar',r});
   for(const m of esc.maniobras) if(/exit|fork/.test(m.tipo)&&m.calle) for(const d of [300,120]) if(m.s-d>0) L.push({s:m.s-d,t:'salida',txt:m.calle,d});
-  L.sort((a,b)=>b.s-a.s);
+  L.sort((a,b)=>b.s-a.s); radHit.length=0;
   for(const q of L){ if(q.s<sRef-2||q.s>sRef+RAD) continue; const {z,X,Y}=lado(q.s, q.t==='salida'?0.6:0); if(Math.hypot(z.x-p.x,z.y-p.y)>RAD) continue;
-    const alto=q.t==='vel'?2.6:4.0;
+    const alto=q.t==='vel'?2.6:q.t==='radar'?2.8:4.0;
     llenar([[X+z.hx*0.5,Y+z.hy*0.5,0],[X+z.hx*0.5+z.hy*0.4,Y+z.hy*0.5-z.hx*0.4,0],[X-z.hx*0.5,Y-z.hy*0.5,0]],'#000000',0.25);
     llenar([[X-z.hy*0.05,Y+z.hx*0.05,0],[X+z.hy*0.05,Y-z.hx*0.05,0],[X+z.hy*0.05,Y-z.hx*0.05,alto],[X-z.hy*0.05,Y+z.hx*0.05,alto]],'#aab2bc',1);
-    const P=aCam(X,Y,alto+(q.t==='vel'?0.8:0.75)); if(P[2]<NEAR) continue; const sx=CX+FP*P[0]/P[2], sy=CY-FP*P[1]/P[2], u=FP/P[2];
+    const P=aCam(X,Y,alto+(q.t==='vel'?0.8:q.t==='radar'?0.9:0.75)); if(P[2]<NEAR) continue; const sx=CX+FP*P[0]/P[2], sy=CY-FP*P[1]/P[2], u=FP/P[2];
     if(q.t==='vel'){ const R=0.95*u; if(R<3) continue; g.save(); g.translate(sx,sy); g.scale(1,0.92);
       g.beginPath(); g.arc(0,0,R*1.08,0,7); g.fillStyle='rgba(0,0,0,0.35)'; g.fill();
       g.beginPath(); g.arc(0,0,R,0,7); g.fillStyle='#e43d30'; g.fill(); g.beginPath(); g.arc(0,0,R*0.76,0,7); g.fillStyle='#fff'; g.fill();
       g.fillStyle='#111'; g.font='bold '+Math.round(R*(q.v>=100?0.78:0.92))+'px system-ui,sans-serif'; g.textAlign='center'; g.textBaseline='middle'; g.fillText(String(q.v),0,R*0.04); g.restore(); }
+    else if(q.t==='radar'){ const w=2.6*u; if(w<14) continue; const ef=radEf(q.r); g.save(); g.translate(sx,sy);
+      g.fillStyle='rgba(0,0,0,0.35)'; g.fillRect(-w/2-2,-w/2-2,w+4,w+4); g.fillStyle='#1456c8'; g.fillRect(-w/2,-w/2,w,w); g.strokeStyle='#fff'; g.lineWidth=Math.max(1,w*0.05); g.strokeRect(-w/2+w*0.06,-w/2+w*0.06,w*0.88,w*0.88);
+      g.fillStyle='#fff'; g.fillRect(-w*0.3,-w*0.2,w*0.6,w*0.36); g.fillRect(-w*0.12,-w*0.28,w*0.24,w*0.1); g.fillStyle='#1456c8'; g.beginPath(); g.arc(0,-w*0.02,w*0.11,0,7); g.fill(); g.fillStyle='#fff'; g.beginPath(); g.arc(0,-w*0.02,w*0.05,0,7); g.fill();
+      if(ef.v!=null){ const R=w*0.3, cy=w/2+R*1.15; g.fillStyle='rgba(0,0,0,0.35)'; g.beginPath(); g.arc(0,cy,R*1.08,0,7); g.fill(); g.fillStyle='#e43d30'; g.beginPath(); g.arc(0,cy,R,0,7); g.fill(); g.fillStyle='#fff'; g.beginPath(); g.arc(0,cy,R*0.76,0,7); g.fill(); g.fillStyle='#111'; g.font='bold '+Math.round(R*(ef.v>=100?0.78:0.92))+'px system-ui,sans-serif'; g.textAlign='center'; g.textBaseline='middle'; g.fillText(String(ef.v),0,cy+R*0.04); }
+      g.restore(); radHit.push({r:q.r,x:sx,y:sy+w*0.25,rad:w*0.8}); }
     else { const w=3.6*u, h=1.6*u; if(w<20) continue; g.save(); g.translate(sx,sy); g.fillStyle='rgba(0,0,0,0.35)'; g.fillRect(-w/2-2,-h/2-2,w+4,h+4);
       g.fillStyle='#0b7a4b'; g.fillRect(-w/2,-h/2,w,h); g.strokeStyle='#fff'; g.lineWidth=Math.max(1,u*0.04); g.strokeRect(-w/2+u*0.05,-h/2+u*0.05,w-u*0.1,h-u*0.1);
       g.fillStyle='#fff'; g.textAlign='center'; g.textBaseline='middle'; const t=q.txt.length>22?q.txt.slice(0,21)+'…':q.txt; g.font='bold '+Math.max(7,Math.round(u*0.36))+'px system-ui,sans-serif'; g.fillText(t,0,-h*0.12);
@@ -440,7 +466,8 @@ function hud(){
   $('cruceBox').style.display=hayC?'block':'none'; $('carrilesBox').style.display=hayC?'block':'none';
   if(hayC){ dibujaCruce(m,m.lanes,d); dibujaTira(m.lanes); }
   $('sig').style.display=sg?'flex':'none'; if(sg){ $('sigCalle').textContent=sg.calle; $('sigDist').textContent=fmtDist(sg.s-sCoche); iconoManiobra($('sigIco').getContext('2d'),60,sg.tipo==='exit'?'straight':sg.tipo,'#cfd5dc'); }
-  $('vel').firstChild.nodeValue=Math.round(vel*3.6); $('senal').textContent=esc.limiteAt?esc.limiteAt(sCoche):esc.limite;
+  $('vel').firstChild.nodeValue=Math.round(vel*3.6); { const lm=esc.limiteAt?esc.limiteAt(sCoche):esc.limite; $('senal').textContent=lm; const nl=parseInt(lm); $('limite').classList.toggle('sobre',!!CFG.avisoLim&&isFinite(nl)&&vel*3.6>nl+(CFG.tol||0)); }   /* aviso: por encima del límite + tolerancia (ajustable, también negativa) → número rojo y señal que pulsa */
+  { let al=false; if(CFG.avisoLim&&esc.radares) for(const r of esc.radares){ const d=r.s-sCoche; if(d<-15||d>500) continue; const ef=radEf(r); if(ef.del||ef.v==null) continue; if(vel*3.6>ef.v+(CFG.tol||0)){ al=true; break; } } $('halo').classList.toggle('on',al); }   /* a <500 m de un radar y por encima de su velocidad: halo rojo que respira */
   const rest=Math.max(0,esc.ruta.len-sCoche); const mins=esc.real?Math.max(1,Math.round(esc.tt*(rest/esc.ruta.len)/60)):esc.totalMin, nw=new Date(); const f2=d=>String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); $('hora').textContent=f2(nw); $('llega').textContent=f2(new Date(nw.getTime()+mins*60000));
   if(esc.real){ $('eta').textContent=Math.max(1,Math.round(esc.tt*(rest/esc.ruta.len)/60))+' min'; $('restante').textContent=(rest/1000).toFixed(1).replace('.',',')+' km'; } else { $('eta').textContent=esc.totalMin+' min'; $('restante').textContent=esc.totalKm.toFixed(1).replace('.',',')+' km'; }
 }
@@ -568,7 +595,7 @@ async function osmVentana(){
   E.osm.pend=true; E.osm.t=performance.now(); osmTag();
   const pl=[]; for(let s=Math.max(0,sA-30);s<=sB;s+=60){ const p=E.ruta.at(s), ll=aLL(p.x,p.y,E.origen); pl.push(ll[0].toFixed(6),ll[1].toFixed(6)); } { const p=E.ruta.at(sB), ll=aLL(p.x,p.y,E.origen); pl.push(ll[0].toFixed(6),ll[1].toFixed(6)); }
   const line=pl.join(',');
-  const q='[out:json][timeout:20];(way["highway"~"^('+OSM_VIAS+')$"](around:10,'+line+');node["highway"="crossing"](around:8,'+line+'););out geom tags;';
+  const q='[out:json][timeout:20];(way["highway"~"^('+OSM_VIAS+')$"](around:10,'+line+');node["highway"="crossing"](around:8,'+line+');node["highway"="speed_camera"](around:25,'+line+'););out geom tags;';
   const j=await osmPide(q);
   if(E!==esc) return;
   E.osm.pend=false;
@@ -641,6 +668,10 @@ function osmConstruye(E,els,sA,sB){
   const main=E.roads[0], nuevas=[]; let k=E.roads.length;
   const lado=(sAt)=>{ const pf=perfilEn(main,sAt); return Math.abs(pf.cx)+pf.n*LW/2+2.4; };
   for(const el of els){
+    if(el.type==='node'&&el.tags&&el.tags.highway==='speed_camera'){ const [x,y]=aXY(el.lat,el.lon,o), c=cerca(x,y); if(c.d>25) continue; const sAt=cum[c.i]; if(sAt<=E.osm.hasta||sAt>sB) continue;
+      const key=el.lat.toFixed(5)+','+el.lon.toFixed(5); E.radares=E.radares||[]; if(E.radares.some(r=>r.key===key)) continue;
+      const dirT=parseFloat(el.tags.direction); if(isFinite(dirT)){ const h=E.ruta.at(sAt), br=Math.atan2(h.hx,h.hy)*180/Math.PI; let dd=Math.abs(((dirT-br+540)%360)-180); if(dd>100) continue; }   /* radar de sentido contrario → fuera */
+      const mv=parseInt(el.tags.maxspeed); E.radares.push({key,lat:el.lat,lon:el.lon,x,y,s:sAt,vTag:isFinite(mv)?mv:null}); continue; }
     if(el.type==='node'){ if(!el.tags||el.tags.highway!=='crossing') continue; const [x,y]=aXY(el.lat,el.lon,o), c=cerca(x,y); if(c.d>4.5) continue; const sAt=cum[c.i]; if(sAt<=E.osm.hasta||sAt>sB||sAt<12) continue;
       const P=E.ruta.at(sAt), pf=perfilEn(main,sAt), v0=pf.cx-pf.n*LW/2, v1=pf.cx+pf.n*LW/2;
       if(E.zebras.some(z=>Math.abs(z.s-sAt)<8)) continue;
@@ -736,11 +767,25 @@ $('destQ').oninput=()=>{ clearTimeout(tBus); const q=$('destQ').value.trim(); if
 function paraRuta(){ esc=null; dest=null; fuera=0; pidiendo=false; ultRuta=-1e9; document.body.classList.remove('conruta'); try{ localStorage.removeItem('carriles_dest'); }catch(e){} $('panel').style.display='none'; avisa('Ruta detenida · elige destino con 📍'); }
 $('bStop').onclick=paraRuta; $('bMas').onclick=()=>document.body.classList.toggle('ctlAb'); $('destX').onclick=closeDest; $('bDest').onclick=()=>{ if(!real){ $('esc').value='R'; $('esc').onchange({target:$('esc')}); } else abreDest(); };
 const COLORES=['#eef1f5','#d8282f','#1f5fd6','#20252b','#9aa3ad','#3aa35c'], SUAVES=['Normal','Alta','Máxima'];
-function refAj(){ $('aBB').textContent=CFG.bicibus?'Sí':'No'; $('aMar').textContent=CFG.marcador==='coche'?'Tesla Model 3':'Flecha'; $('aSuave').textContent=SUAVES[CFG.suave]||'Alta';
+function refAj(){ const tl=CFG.tol||0; $('tolV').textContent=(tl>0?'+':tl<0?'−':'')+Math.abs(tl)+' km/h'; const nb=Object.keys(RAD_ED).filter(k=>RAD_ED[k].del).length; $('aRad').textContent=nb?'Restaurar ('+nb+')':'Ninguno'; $('aBB').textContent=CFG.bicibus?'Sí':'No'; $('aLim').textContent=CFG.avisoLim?'Sí':'No'; $('aMar').textContent=CFG.marcador==='coche'?'Tesla Model 3':'Flecha'; $('aSuave').textContent=SUAVES[CFG.suave]||'Alta';
   const c=$('aCol'); c.innerHTML=''; COLORES.forEach(col=>{ const i=document.createElement('i'); i.style.background=col; if(col===CFG.color) i.className='on'; i.onclick=()=>{ CFG.color=col; guardaCfg(); refAj(); }; c.appendChild(i); }); }
 $('bAj').onclick=()=>{ const a=$('ajustes'); a.style.display=a.style.display==='block'?'none':'block'; refAj(); };
 $('aCerrar').onclick=()=>{ $('ajustes').style.display='none'; };
 $('aBB').onclick=()=>{ CFG.bicibus=!CFG.bicibus; guardaCfg(); refAj(); };
+$('tolM').onclick=()=>{ CFG.tol=Math.max(-30,(CFG.tol||0)-1); guardaCfg(); refAj(); };
+$('tolP').onclick=()=>{ CFG.tol=Math.min(40,(CFG.tol||0)+1); guardaCfg(); refAj(); };
+$('aRad').onclick=()=>{ for(const k of Object.keys(RAD_ED)){ if(RAD_ED[k].del){ delete RAD_ED[k].del; if(RAD_ED[k].v==null) delete RAD_ED[k]; } } guardaRad(); refAj(); };
+/* pulsación larga sobre la señal de un radar → editar velocidad o borrar */
+let radSel=null, radT=null, radP=null;
+function radCierra(){ $('radarEd').style.display='none'; radSel=null; }
+$('radOk').onclick=()=>{ if(!radSel) return; const v=parseInt($('radV').value); const e=RAD_ED[radSel.key]||(RAD_ED[radSel.key]={}); if(isFinite(v)&&v>=10&&v<=150) e.v=v; else delete e.v; if(!e.v&&!e.del) delete RAD_ED[radSel.key]; guardaRad(); refAj(); radCierra(); };
+$('radDel').onclick=()=>{ if(!radSel) return; (RAD_ED[radSel.key]||(RAD_ED[radSel.key]={})).del=true; guardaRad(); refAj(); radCierra(); };
+$('radNo').onclick=radCierra;
+const radStop=()=>{ clearTimeout(radT); radT=null; };
+cv.addEventListener('pointerdown',e=>{ radStop(); radP=[e.clientX,e.clientY]; radT=setTimeout(()=>{ radT=null; const k=cv.getBoundingClientRect(), sx=cv.width/k.width, sy=cv.height/k.height, px=(radP[0]-k.left)*sx, py=(radP[1]-k.top)*sy; let best=null,bd=1e9; for(const h of radHit){ const d=Math.hypot(px-h.x,py-h.y); if(d<h.rad+24*sx&&d<bd){ bd=d; best=h; } } if(best){ radSel=best.r; const ef=radEf(best.r); $('radV').value=ef.v!=null?ef.v:''; $('radarEd').style.display='block'; } },600); });
+cv.addEventListener('pointermove',e=>{ if(radT&&radP&&Math.hypot(e.clientX-radP[0],e.clientY-radP[1])>14) radStop(); });
+for(const ev of ['pointerup','pointercancel','pointerleave']) cv.addEventListener(ev,radStop);
+$('aLim').onclick=()=>{ CFG.avisoLim=!CFG.avisoLim; guardaCfg(); refAj(); };
 $('aMar').onclick=()=>{ CFG.marcador=CFG.marcador==='coche'?'flecha':'coche'; guardaCfg(); refAj(); };
 $('aSuave').onclick=()=>{ CFG.suave=((CFG.suave||0)+1)%3; guardaCfg(); refAj(); };
 const q=new URLSearchParams(location.search);
