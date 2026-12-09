@@ -40,6 +40,7 @@ body.real #bMas{display:inline-block}
 #ctl{position:fixed;right:max(10px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));z-index:6;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;max-width:70vw}
 #ctl button,#ctl select{background:rgba(29,33,39,.94);color:var(--txt);border:1px solid #2b323a;border-radius:12px;padding:10px 14px;font:600 15px system-ui;min-width:46px}
 #ctl button.on{background:var(--azul);border-color:var(--azul)}
+#osmTag{position:fixed;right:max(10px,env(safe-area-inset-right));top:calc(max(10px,env(safe-area-inset-top)) + 34px);z-index:5;font-size:11px;color:var(--sub);background:rgba(29,33,39,.8);padding:4px 9px;border-radius:9px}
 #aviso{position:fixed;right:max(10px,env(safe-area-inset-right));top:max(10px,env(safe-area-inset-top));z-index:5;font-size:12px;color:var(--sub);background:rgba(29,33,39,.8);padding:6px 10px;border-radius:10px}
 #ajustes{position:fixed;right:max(10px,env(safe-area-inset-right));bottom:70px;width:min(340px,92vw);z-index:9;padding:12px;display:none}
 #ajustes .cab{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:16px}
@@ -66,6 +67,7 @@ body.real #bMas{display:inline-block}
 </div>
 <div id="limite"><div id="senal">50</div><div id="vel">0<small>km/h</small></div></div>
 <div id="barra" class="tarj"><div class="dt"><b id="hora">--:--</b><small>HORA</small></div><div class="dt"><b id="llega">--:--</b><small>LLEGADA</small></div><div class="dt"><b id="eta">—</b><small>RESTANTE</small></div><div class="dt"><b id="restante"></b><small>DISTANCIA</small></div></div>
+<div id="osmTag" hidden></div>
 <div id="aviso">Simulación · datos de ejemplo</div>
 <div id="ctl">
   <select id="esc"><option value="A">Cruce urbano · giro dcha.</option><option value="B">Autopista · salida dcha.</option><option value="R">GPS real · TomTom</option></select>
@@ -533,24 +535,29 @@ const OSM_EP=['https://overpass-api.de/api/interpreter','https://overpass.kumi.s
 const OSM_VIAS='motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link';
 function aLL(x,y,o){ return [o.lat+y/(DEG*ER), o.lon+x/(DEG*ER*Math.cos(o.lat*DEG))]; }
 function enO(o,u,v){ return [o.x+o.hx*u+o.hy*v,o.y+o.hy*u-o.hx*v]; }
+let osmErr='';
+function osmTag(){ const E=esc, t=$('osmTag'); if(!t) return; if(!E||!E.real||!E.osm){ t.hidden=true; return; } t.hidden=false; const o=E.osm;
+  const txt=o.pend?'OSM · cargando…':(o.fallos?'OSM ✗ '+osmErr+' · reintento':(o.ok?'OSM ✓ '+(o.vias||0)+' vías':'OSM · …')); if(t.textContent!==txt) t.textContent=txt; t.style.color=o.fallos?'#ff8a7a':''; }
 async function osmPide(q){
   for(const ep of OSM_EP){ try{ const ac=new AbortController(), t=setTimeout(()=>ac.abort(),20000);
     const r=await fetch(ep,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'},signal:ac.signal}); clearTimeout(t);
-    if(r.ok) return await r.json(); }catch(e){} }
+    if(r.ok) return await r.json(); osmErr='HTTP '+r.status; }catch(e){ osmErr=(e&&e.name==='AbortError')?'tiempo':'red'; } }
   return null;
 }
 async function osmVentana(){
-  const E=esc; if(!E||!E.real||!E.osm||E.osm.pend||E.osm.fallos>=3) return;
+  const E=esc; if(!E||!E.real||!E.osm||E.osm.pend) return;
+  if(E.osm.fallos>=3){ if(performance.now()-(E.osm.t||0)<60000) return; E.osm.fallos=0; }       /* tras 3 fallos reintenta cada minuto en vez de rendirse */
   const sA=E.osm.hasta, sB=Math.min(E.ruta.len,Math.max(sA,sCoche)+2500); if(sB<=sA+20) return;
-  E.osm.pend=true; E.osm.t=performance.now();
+  E.osm.pend=true; E.osm.t=performance.now(); osmTag();
   const pl=[]; for(let s=Math.max(0,sA-30);s<=sB;s+=60){ const p=E.ruta.at(s), ll=aLL(p.x,p.y,E.origen); pl.push(ll[0].toFixed(6),ll[1].toFixed(6)); } { const p=E.ruta.at(sB), ll=aLL(p.x,p.y,E.origen); pl.push(ll[0].toFixed(6),ll[1].toFixed(6)); }
   const line=pl.join(',');
   const q='[out:json][timeout:20];(way["highway"~"^('+OSM_VIAS+')$"](around:10,'+line+');node["highway"="crossing"](around:8,'+line+'););out geom tags;';
   const j=await osmPide(q);
   if(E!==esc) return;
   E.osm.pend=false;
-  if(!j||!Array.isArray(j.elements)){ E.osm.fallos++; return; }
-  try{ osmPerfil(E,j.elements,sA,sB); osmConstruye(E,j.elements,sA,sB); E.osm.hasta=sB; E.osm.ok=(E.osm.ok||0)+1; }catch(e){ E.osm.fallos++; console.log('osm',e); }
+  if(!j||!Array.isArray(j.elements)){ E.osm.fallos++; osmTag(); return; }
+  try{ osmPerfil(E,j.elements,sA,sB); osmConstruye(E,j.elements,sA,sB); E.osm.hasta=sB; E.osm.ok=(E.osm.ok||0)+1; E.osm.fallos=0; }catch(e){ E.osm.fallos++; osmErr='datos'; console.log('osm',e); }
+  osmTag();
 }
 /* Carriles bus (verde) y bici (rojo) de la vía por la que va la ruta. mismo=true si la ruta recorre la vía en su sentido de dibujo en OSM. Devuelve [{tipo,lado:'d'|'i'}] en lados físicos. */
 function espDeVia(t,mismo){
@@ -682,7 +689,8 @@ function onFix(p){
 function actualizaReal(dt){
   if(!fix) return; const obj=sGPS+fix.spd*(performance.now()-tFix)/1000;
   sCoche+=(obj-sCoche)*Math.min(1,dt*4); sCoche=Math.max(0,Math.min(esc.ruta.len,sCoche)); vel=fix.spd;
-  if(esc.osm&&!esc.osm.pend&&esc.osm.fallos<3&&esc.osm.hasta<esc.ruta.len&&sCoche>esc.osm.hasta-1200&&performance.now()-(esc.osm.t||0)>(esc.osm.fallos?15000:1000)) osmVentana();
+  osmTag();
+  if(esc.osm&&!esc.osm.pend&&esc.osm.hasta<esc.ruta.len&&sCoche>esc.osm.hasta-1200&&performance.now()-(esc.osm.t||0)>(esc.osm.fallos?15000:1000)) osmVentana();
   if(esc.ruta.len-sCoche<12&&!esc.llegado){ esc.llegado=true; avisa('Has llegado'); }
 }
 function arrancaReal(){
