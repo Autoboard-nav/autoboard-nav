@@ -361,7 +361,8 @@ function escena(p,sRef,modo){
   for(let s=sa;s<=sb;s+=2){ const z=esc.ruta.at(s); cinta.push([z.x,z.y]); }
   if(cinta.length>1){
     if(grande){ trazo(cinta,2.6,'#7a4a00',0.55); trazo(cinta,1.9,COL.naranja,0.97); trazo(cinta,0.7,'#ffd58a',0.95); }
-    else { trazo(cinta,1.9,COL.azul2,0.55,true); trazo(cinta,1.1,'#9cc4ff',0.75,true); }
+    else { const N=cinta.length, K=6;       /* opaca junto al coche y se desvanece con la distancia */
+      for(let i=0;i<N-1;i+=K){ const seg=cinta.slice(i,Math.min(N,i+K+1)), f=Math.max(0,1-i/N*1.15), a1=0.28+0.62*f; trazo(seg,1.9,COL.azul2,a1*0.9,i===0); trazo(seg,1.1,'#9cc4ff',Math.min(0.95,a1),i===0); } }
   }
 }
 function mezcla(hex,f){ const n=parseInt(hex.slice(1),16), r=(n>>16)&255, g2=(n>>8)&255, b=n&255; const m=v=>Math.max(0,Math.min(255,Math.round(v*f))); return 'rgb('+m(r)+','+m(g2)+','+m(b)+')'; }
