@@ -119,8 +119,8 @@ function perfilEn(r,s){             /* n y cx con transición suave antes de cad
   if(sig){ const t=sm((s-(sig.s-TAPER))/TAPER); if(t>0){ n=n+(sig.n-n)*t; cx=cx+((sig.cx||0)-cx)*t; } }
   return {n,cx,seg:P[i]};
 }
-function llenaSt(r){ const path=r.path, st=[];
-  for(let s=0;s<=path.len+0.01;s+=PASO){
+function llenaSt(r){ const path=r.path, st=[], dp=r.paso||PASO;
+  for(let s=0;s<=path.len+0.01;s+=dp){
     const p=path.at(s), pf=perfilEn(r,s), nrx=p.hy, nry=-p.hx;          /* normal derecha */
     const izq=pf.cx-pf.n*LW/2, der=pf.cx+pf.n*LW/2;
     const e=(lat)=>[p.x+nrx*lat,p.y+nry*lat];
@@ -199,7 +199,8 @@ function trazo(pts,ancho,color,alpha,capIni){      /* línea gruesa en el mundo,
 /* ---------- dibujo de una carretera ---------- */
 function rangos(r,cx,cy,hdx,hdy){      /* índices de estaciones visibles agrupados en tramos continuos */
   const out=[]; let ini=-1;
-  for(let i=0;i<r.st.length;i++){ const p=r.st[i], dx=p.x-cx, dy=p.y-cy, f=dx*hdx+dy*hdy, ok=(f>-RAT&&f<RAD&&Math.abs(dx*hdy-dy*hdx)<RAD);
+  const rots=(esc.rots&&esc.roads[0]===r)?esc.rots:null;   /* la vía de la ruta no se pinta dentro de la glorieta: ahí manda el anillo */
+  for(let i=0;i<r.st.length;i++){ const p=r.st[i], dx=p.x-cx, dy=p.y-cy, f=dx*hdx+dy*hdy, ok=(f>-RAT&&f<RAD&&Math.abs(dx*hdy-dy*hdx)<RAD)&&!(rots&&rots.some(q=>(p.x-q.x)*(p.x-q.x)+(p.y-q.y)*(p.y-q.y)<q.R*q.R));
     if(ok){ if(ini<0) ini=i; } else if(ini>=0){ out.push([Math.max(0,ini-1),i]); ini=-1; } }
   if(ini>=0) out.push([Math.max(0,ini-1),r.st.length-1]); return out; }
 function bandas(r,tr,clave1,clave2,color){   /* polígono entre dos bordes (p.ej. L y R) */
@@ -216,7 +217,7 @@ function dibujaCarretera(r,fase,tr,carS){
     for(let i=a;i<=b;i++){ const z=r.st[i]; if(autoAt(z.s)||enJunc(z.x,z.y)) continue; trazo([z.R,z.Rs],0.07,'#474e58',0.55); trazo([z.L,z.Ls],0.07,'#474e58',0.55); }   /* juntas de loseta */
     return; }
   if(fase==='postes'){ const [a,b]=tr;
-    for(let i=a;i<=b;i++){ if(i%8!==0) continue; const z=r.st[i]; if(autoAt(z.s)||enJunc(z.x,z.y)||r.osm) continue; const lado=(Math.floor(i/8)%2)?1:-1, lat=lado>0?z.der+1.7:z.izq-1.7, nx=z.hy*lado, ny=-z.hx*lado;
+    for(let i=a;i<=b;i++){ if(i%8!==0) continue; const z=r.st[i]; if(autoAt(z.s)||enJunc(z.x,z.y)||r.osm||/^ROT/.test(r.id||'')) continue; const lado=(Math.floor(i/8)%2)?1:-1, lat=lado>0?z.der+1.7:z.izq-1.7, nx=z.hy*lado, ny=-z.hx*lado;
       const X=z.x+z.hy*lat, Y=z.y-z.hx*lat;
       llenar([[X+z.hx*0.5,Y+z.hy*0.5,0],[X+z.hx*0.5+z.hy*0.5,Y+z.hy*0.5-z.hx*0.5,0],[X-z.hx*0.5,Y-z.hy*0.5,0]],'#000000',0.28);          /* sombra */
       llenar([[X-z.hy*0.05,Y+z.hx*0.05,0],[X+z.hy*0.05,Y-z.hx*0.05,0],[X+z.hy*0.035,Y-z.hx*0.035,2.5],[X-z.hy*0.035,Y+z.hx*0.035,2.5]],'#aab2bc',1);   /* poste */
@@ -467,9 +468,9 @@ function anilloRotonda(ruta,s0){
   let R=16, sC=Math.max(0,s0);
   if(sa!==null&&sb-sa>=8){ const tot=dif(ang(sa),ang(sb)); if(tot>0.3){ R=Math.max(10,Math.min(32,0.75*(sb-sa)/tot)); sC=sa; } }
   const P=ruta.at(sC), H=ruta.at(Math.max(0,sC-2)), cx=P.x-H.hy*R, cy=P.y+H.hx*R, pts=[];
-  for(let a=0;a<=360;a+=10) pts.push([cx+R*Math.cos(a*DEG),cy+R*Math.sin(a*DEG)]);
-  const isla=[]; for(let a=0;a<360;a+=15) isla.push([cx+(R-4.6)*Math.cos(a*DEG),cy+(R-4.6)*Math.sin(a*DEG)]);
-  return {pts,isla};
+  for(let a=0;a<=372;a+=3) pts.push([cx+R*Math.cos(a*DEG),cy+R*Math.sin(a*DEG)]);
+  const isla=[]; for(let a=0;a<360;a+=5) isla.push([cx+(R-4.6)*Math.cos(a*DEG),cy+(R-4.6)*Math.sin(a*DEG)]);
+  return {pts,isla,cx,cy,R};
 }
 function escenarioReal(j){
   const rt=j&&j.routes&&j.routes[0]; if(!rt||!rt.legs||!rt.legs[0]) return null;
@@ -501,11 +502,11 @@ function escenarioReal(j){
   man.sort((a,b)=>a.s-b.s);
   /* perfil de carriles + cruces */
   const bTT=[], defN={n:2,cx:-LW/2}; let fin=0;
-  const juncs=[], paradas=[], cruces=[], islas=[];
+  const juncs=[], paradas=[], cruces=[], islas=[], rots=[];
   for(const m of man){ if(m.arribo) continue;
     const turn=(m.tipo==='left'||m.tipo==='right')&&!m.rot;
     let tope=null;
-    if(m.rot){ const A=anilloRotonda(ruta,m.s); if(A){ cruces.push(mkRoad({id:'ROT'+cruces.length,pts:A.pts,perfil:[{s:0,n:2,cx:0}]})); islas.push(A.isla); } tope=m.s-6; paradas.push({s:tope}); }
+    if(m.rot){ const A=anilloRotonda(ruta,m.s); if(A){ cruces.push(mkRoad({id:'ROT'+cruces.length,pts:A.pts,perfil:[{s:0,n:2,cx:0}],paso:1})); islas.push(A.isla); rots.push({x:A.cx,y:A.cy,R:A.R+LW+0.6}); } tope=m.s-6; paradas.push({s:tope,oculta:true}); }
     if(turn){ const P=ruta.at(m.s), H=ruta.at(Math.max(0,m.s-8)), hxx=H.hx, hyy=H.hy, rx=hyy, ry=-hxx;
       cruces.push(mkRoad({id:'X'+cruces.length,pts:lineaRecta([P.x-rx*70,P.y-ry*70],[P.x+rx*70,P.y+ry*70],PASO),perfil:[{s:0,n:2,cx:0}],centro:true,sTurn:m.s}));
       const nL=Math.max(2,m.lanes.length||2); juncs.push({o:{x:P.x,y:P.y,hx:hxx,hy:hyy,a:7.5,b:nL*LW/2+3.5}});
@@ -521,7 +522,7 @@ function escenarioReal(j){
   const road=mkRoad({id:'RUTA',pts,perfil:armaPerfil(bTT,[],ruta.len)});
   paradas.forEach(p=>{ p.road=road; });
   const tt=(rt.summary&&rt.summary.travelTimeInSeconds)||ruta.len/12;
-  return {nombre:'REAL',real:true,bTT,osmSegs:[],osm:{hasta:0,pend:false,fallos:0},esp:[],origen:o,roads:[road,...cruces],junc:juncs,zebras:[],islas,paradas,ruta,rutaSInicio:0,limite:'–',limites,
+  return {nombre:'REAL',real:true,rots,bTT,osmSegs:[],osm:{hasta:0,pend:false,fallos:0},esp:[],origen:o,roads:[road,...cruces],junc:juncs,zebras:[],islas,paradas,ruta,rutaSInicio:0,limite:'–',limites,
     autoEn(s){ if(autoR.some(r=>s>=r.s0&&s<=r.s1)) return true; const l=this.limiteAt(s); return typeof l==='number'&&l>=90; },limiteAt(s){ for(const l of this.limites) if(s>=l.s0&&s<=l.s1) return l.v; return this._lv||this.limite; },tt,totalMin:Math.round(tt/60),totalKm:ruta.len/1000,maniobras:man};
 }
 /* =====================================================================
