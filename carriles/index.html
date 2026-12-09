@@ -358,15 +358,16 @@ function tipoMan(it){
 }
 /* Rotonda: busca el tramo de la ruta con curvatura alta justo después de la entrada, estima radio y centro y devuelve un anillo + isla central. */
 function anilloRotonda(ruta,s0){
+  /* Circulación por la derecha: la glorieta se recorre SIEMPRE en sentido antihorario, así que su centro está a la IZQUIERDA de la entrada.
+     El radio se saca del primer tramo de la ruta que gira a la izquierda tras entrar; si no lo hay (1.ª salida muy directa), se usa 16 m. */
   const ang=s=>{ const a=ruta.at(s),b=ruta.at(Math.min(ruta.len,s+3)); return Math.atan2(b.hy*.5+a.hy*.5,b.hx*.5+a.hx*.5); };
   const dif=(a,b)=>{ let d=b-a; while(d>Math.PI) d-=2*Math.PI; while(d<-Math.PI) d+=2*Math.PI; return d; };
   let sa=null,sb=null,last=-99;
-  for(let s=Math.max(0,s0-6);s<Math.min(ruta.len-6,s0+160);s+=3){ const rate=Math.abs(dif(ang(s),ang(s+6)))/6;
-    if(rate>0.02){ if(sa===null) sa=s; sb=s+6; last=s; } else if(sa!==null&&s-last>9) break; }
-  if(sa===null||sb-sa<8) return null;
-  const tot=dif(ang(sa),ang(sb)); if(Math.abs(tot)<0.5) return null;
-  const R=Math.max(9,Math.min(34,0.7*(sb-sa)/Math.abs(tot))), M=ruta.at((sa+sb)/2), sg=tot>0?1:-1;
-  const cx=M.x-M.hy*R*sg, cy=M.y+M.hx*R*sg, pts=[];
+  for(let s=Math.max(0,s0-6);s<Math.min(ruta.len-6,s0+120);s+=3){ const rate=dif(ang(s),ang(s+6))/6;
+    if(rate>0.015){ if(sa===null) sa=s; sb=s+6; last=s; } else if(sa!==null&&s-last>6) break; }
+  let R=16, sC=Math.max(0,s0);
+  if(sa!==null&&sb-sa>=8){ const tot=dif(ang(sa),ang(sb)); if(tot>0.3){ R=Math.max(10,Math.min(32,0.75*(sb-sa)/tot)); sC=sa; } }
+  const P=ruta.at(sC), H=ruta.at(Math.max(0,sC-2)), cx=P.x-H.hy*R, cy=P.y+H.hx*R, pts=[];
   for(let a=0;a<=360;a+=10) pts.push([cx+R*Math.cos(a*DEG),cy+R*Math.sin(a*DEG)]);
   const isla=[]; for(let a=0;a<360;a+=15) isla.push([cx+(R-4.6)*Math.cos(a*DEG),cy+(R-4.6)*Math.sin(a*DEG)]);
   return {pts,isla};
