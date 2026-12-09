@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="es"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#15181d">
+<title>Carriles · navegación solo carretera</title>
+<style>
+:root{--bg:#15181d;--card:#1d2127;--txt:#f2f5f8;--sub:#aab3bd;--azul:#2f7bff}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+#escena{position:fixed;inset:0;display:block}
+#panel{position:fixed;left:max(10px,env(safe-area-inset-left));top:max(10px,env(safe-area-inset-top));width:clamp(250px,31vw,360px);display:flex;flex-direction:column;gap:8px;z-index:5}
+.tarj{background:rgba(29,33,39,.94);border-radius:14px;box-shadow:0 4px 18px rgba(0,0,0,.45)}
+#cruceBox{overflow:hidden;height:clamp(150px,27vh,250px);display:none;position:relative}
+#cruce{width:100%;height:100%;display:block}
+#man{display:flex;align-items:center;gap:12px;padding:10px 14px}
+#manIco{width:48px;height:48px;flex:none}
+#manDist{font-size:clamp(26px,4.2vh,36px);font-weight:750;line-height:1}
+#manCalle{font-size:clamp(13px,2vh,16px);color:var(--sub);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:230px}
+#carrilesBox{display:none;padding:6px 8px}
+#carrilesBox canvas{width:100%;height:clamp(46px,8vh,66px);display:block}
+#sig{display:flex;align-items:center;gap:12px;padding:8px 14px}
+#sigIco{width:30px;height:30px;flex:none}
+#sigCalle{flex:1;font-weight:650;font-size:clamp(13px,2vh,17px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sigDist{color:var(--sub);font-size:clamp(13px,2vh,16px)}
+#limite{position:fixed;left:max(10px,env(safe-area-inset-left));bottom:max(64px,calc(env(safe-area-inset-bottom) + 56px));z-index:5;display:flex;align-items:center;gap:10px}
+#senal{width:58px;height:58px;border-radius:50%;background:#fff;border:6px solid #d32f2f;color:#111;font:800 24px/46px system-ui;text-align:center}
+#vel{font-size:44px;font-weight:700;line-height:1;text-shadow:0 2px 8px rgba(0,0,0,.6)}
+#vel small{font-size:14px;color:var(--sub);font-weight:500;margin-left:4px}
+#barra{position:fixed;left:max(10px,env(safe-area-inset-left));bottom:max(10px,env(safe-area-inset-bottom));z-index:5;padding:9px 16px;font-size:15px;display:flex;gap:16px}
+#barra b{font-weight:700}
+#ctl{position:fixed;right:max(10px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));z-index:6;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;max-width:70vw}
+#ctl button,#ctl select{background:rgba(29,33,39,.94);color:var(--txt);border:1px solid #2b323a;border-radius:12px;padding:10px 14px;font:600 15px system-ui;min-width:46px}
+#ctl button.on{background:var(--azul);border-color:var(--azul)}
+#aviso{position:fixed;right:max(10px,env(safe-area-inset-right));top:max(10px,env(safe-area-inset-top));z-index:5;font-size:12px;color:var(--sub);background:rgba(29,33,39,.8);padding:6px 10px;border-radius:10px}
+@media (max-aspect-ratio:1/1){#panel{width:clamp(210px,46vw,300px)}}
+</style></head>
+<body>
+<canvas id="escena"></canvas>
+
+<div id="panel">
+  <div id="cruceBox" class="tarj"><canvas id="cruce"></canvas></div>
+  <div id="man" class="tarj"><canvas id="manIco" width="96" height="96"></canvas><div style="min-width:0"><div id="manDist">—</div><div id="manCalle"></div></div></div>
+  <div id="carrilesBox" class="tarj"><canvas id="carrilesStrip" width="640" height="120"></canvas></div>
+  <div id="sig" class="tarj"><canvas id="sigIco" width="60" height="60"></canvas><div id="sigCalle"></div><div id="sigDist"></div></div>
+</div>
+<div id="limite"><div id="senal">50</div><div id="vel">0<small>km/h</small></div></div>
+<div id="barra" class="tarj"><span><b id="eta">—</b></span><span id="restante"></span></div>
+<div id="aviso">Simulación · datos de ejemplo</div>
+<div id="ctl">
+  <select id="esc"><option value="A">Cruce urbano · giro dcha.</option><option value="B">Autopista · salida dcha.</option></select>
+  <button id="bPausa">⏸</button><button id="bVel">30 km/h</button><button id="bCam">Cámara</button><button id="bReinicia">⟲</button>
+</div>
+
+<script>
+'use strict';
+/* =====================================================================
+   NAVEGADOR DE CARRILES — solo carretera (v0, simulación)
+   Independiente de la app principal. Todo se dibuja en canvas 2D.
+   Entrada de datos: un «escenario» = carreteras con perfil de carriles
+   [{s, n, cx, lanes:[{dirs,follow}]}] + ruta + maniobras. Más adelante
+   se alimenta con TomTom (sectionType=lanes) sin cambiar el dibujo:
+   window.CarrilesNav.cargar(escenario).
+   ===================================================================== */
+const LW=3.5;                       /* ancho de carril (m) */
+const COL={fondo:'#171a1f',acera:'#59606b',asfalto:'#383c44',asfaltoClaro:'#40444d',raya:'#dfe3ea',azul:'#1f63ee',azul2:'#3b8bff',naranja:'#ffa31a'};
+const $=id=>document.getElementById(id);
+const cv=$('escena'), g=cv.getContext('2d');
+let W=0,H=0,DPR=1;
+function resize(){ DPR=Math.min(2,window.devicePixelRatio||1); W=innerWidth; H=innerHeight; cv.width=Math.round(W*DPR); cv.height=Math.round(H*DPR); }
+addEventListener('resize',resize); resize();
+
+/* ---------- utilidades geométricas ---------- */
+const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
+function mkPath(pts){
+  const cum=[0]; for(let i=1;i<pts.length;i++) cum.push(cum[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+  return {pts,cum,len:cum[cum.length-1],
+    at(s){ s=Math.max(0,Math.min(this.len,s)); let lo=0,hi=cum.length-2; while(lo<hi){ const m=(lo+hi+1)>>1; if(cum[m]<=s) lo=m; else hi=m-1; }
+      const a=pts[lo], b=pts[lo+1], d=(cum[lo+1]-cum[lo])||1, t=(s-cum[lo])/d; return {x:a[0]+(b[0]-a[0])*t,y:a[1]+(b[1]-a[1])*t,hx:(b[0]-a[0])/d,hy:(b[1]-a[1])/d}; }};
+}
+function chaikin(pts,it){ for(let k=0;k<it;k++){ const o=[pts[0]]; for(let i=0;i<pts.length-1;i++){ const a=pts[i],b=pts[i+1]; o.push([a[0]*.75+b[0]*.25,a[1]*.75+b[1]*.25],[a[0]*.25+b[0]*.75,a[1]*.25+b[1]*.75]); } o.push(pts[pts.length-1]); pts=o; } return pts; }
+function lineaRecta(a,b,paso){ const d=Math.hypot(b[0]-a[0],b[1]-a[1]), n=Math.max(1,Math.round(d/paso)), o=[]; for(let i=0;i<=n;i++) o.push([a[0]+(b[0]-a[0])*i/n,a[1]+(b[1]-a[1])*i/n]); return o; }
+
+/* ---------- carreteras ---------- */
+const PASO=3;                       /* m entre estaciones precalculadas */
+const TAPER=30;                     /* m que tarda en ensancharse/estrecharse */
+function perfilEn(r,s){             /* n y cx con transición suave antes de cada cambio */
+  const P=r.perfil; let i=0; while(i+1<P.length && P[i+1].s<=s) i++;
+  let n=P[i].n, cx=P[i].cx||0; const sig=P[i+1];
+  if(sig){ const t=sm((s-(sig.s-TAPER))/TAPER); if(t>0){ n=n+(sig.n-n)*t; cx=cx+((sig.cx||0)-cx)*t; } }
+  return {n,cx,seg:P[i]};
+}
+function mkRoad(o){
+  const path=mkPath(o.pts); const st=[];
+  for(let s=0;s<=path.len+0.01;s+=PASO){
+    const p=path.at(s), pf=perfilEn(o,s), nrx=p.hy, nry=-p.hx;          /* normal derecha */
+    const izq=pf.cx-pf.n*LW/2, der=pf.cx+pf.n*LW/2;
+    const e=(lat)=>[p.x+nrx*lat,p.y+nry*lat];
+    st.push({s,x:p.x,y:p.y,hx:p.hx,hy:p.hy,n:pf.n,cx:pf.cx,seg:pf.seg,izq,der,L:e(izq),R:e(der),Ls:e(izq-2.4),Rs:e(der+2.4)});
+  }
+  return Object.assign({path,st,centro:false},o);
+}
+function latCarril(r,s,i){ const pf=perfilEn(r,s); return pf.cx-pf.n*LW/2+(i+0.5)*LW; }   /* lateral del centro del carril i (desde la izquierda) */
+function rutaPorCarril(r,s0,s1,desdeDcha,paso){ const o=[]; for(let s=s0;s<=s1;s+=paso){ const p=r.path.at(s), pf=perfilEn(r,s), lat=pf.cx+pf.n*LW/2-(desdeDcha+0.5)*LW; o.push([p.x+p.hy*lat,p.y-p.hx*lat]); } return o; }
+
+/* ---------- ESCENARIOS ---------- */
+function escenarioA(){
+  const L5=[{dirs:['left'],follow:0},{dirs:['straight'],follow:0},{dirs:['straight'],follow:0},{dirs:['straight','right'],follow:1},{dirs:['right'],follow:1}];
+  const R1=mkRoad({id:'R1',pts:lineaRecta([0,-420],[0,0],PASO),perfil:[{s:0,n:3},{s:230,n:5,lanes:L5}]});
+  const R2=mkRoad({id:'R2',pts:lineaRecta([-260,7],[420,7],PASO),perfil:[{s:0,n:4}],centro:true});
+  const R3=mkRoad({id:'R3',pts:lineaRecta([0,14],[0,320],PASO),perfil:[{s:0,n:3}]});
+  const junc=[{x0:-8.8,x1:8.8,y0:0,y1:14}];
+  /* ruta: carril derecho de R1 → giro a la derecha (radio 8) → carril derecho de R2 hacia el este */
+  const pa=rutaPorCarril(R1,0,R1.path.len-6.25,0,PASO); const r=8, yc=-6.25, xc=7;
+  const arco=[]; for(let a=0;a<=90;a+=6){ const t=a*Math.PI/180; arco.push([xc+r-r*Math.cos(t), yc+r*Math.sin(t)]); }
+  const pb=lineaRecta([xc+r,1.75],[420,1.75],PASO).slice(1);
+  const ruta=mkPath([...pa,...arco,...pb]);
+  const sGiro=R1.path.len-6.25;
+  return {nombre:'A',roads:[R1,R2,R3],junc,zebras:[{x0:-8.75,x1:8.75,y0:-6.5,y1:-2.5,dir:'y'}],paradas:[{road:R1,s:R1.path.len-1.5}],
+    ruta, rutaSInicio:130, limite:50, totalMin:12, totalKm:6.4,
+    maniobras:[{s:sGiro,tipo:'right',calle:'Avenida del Puerto',lanes:L5},{s:ruta.len,tipo:'left',calle:'Calle Mayor',lanes:[]}]};
+}
+function escenarioB(){
+  const L3=[{dirs:['straight'],follow:0},{dirs:['straight'],follow:0},{dirs:['straight'],follow:0}];
+  const L4=[{dirs:['straight'],follow:0},{dirs:['straight'],follow:0},{dirs:['straight'],follow:0},{dirs:['slight_right'],follow:1}];
+  const Y0=0;                                   /* donde nace la rampa */
+  const main=mkRoad({id:'M',pts:lineaRecta([0,-900],[0,500],PASO),perfil:[{s:0,n:3},{s:900-300,n:4,cx:1.75,lanes:L4},{s:900+Y0,n:3}]});
+  /* la calzada principal con 3 carriles tras la salida; la rampa sale del 4.º carril */
+  const xr=latCarril(main,900-60,3);            /* lateral del 4.º carril antes de la salida */
+  const rampaPts=chaikin([[xr,Y0-40],[xr,Y0],[xr+10,Y0+60],[xr+34,Y0+140],[xr+80,Y0+215],[xr+150,Y0+260],[xr+230,Y0+285]],3);
+  const rampa=mkRoad({id:'RP',pts:rampaPts,perfil:[{s:0,n:1}]});
+  const pa=rutaPorCarril(main,0,900-40,0,PASO);
+  const ruta=mkPath([...pa,...rampaPts.slice(rampaPts.findIndex(p=>p[1]>=Y0-40)+0)]);
+  return {nombre:'B',roads:[main,rampa],junc:[],zebras:[],paradas:[],ruta,rutaSInicio:200,limite:120,totalMin:34,totalKm:48,
+    maniobras:[{s:900-15,tipo:'exit',calle:'Salida 12 · Bilbao Centro',lanes:L4},{s:ruta.len,tipo:'straight',calle:'BI-637',lanes:[]}]};
+}
+let esc=null;
+
+/* ---------- cámara ---------- */
+const cam={pitch:62,h:26,back:22,fov:0.74};
+let camX=0,camY=0,hx=0,hy=1,CX=0,CY=0,FP=1,sinA=0,cosA=1,pitchRad=0;
+function ponCamara(px,py,hdx,hdy){
+  hx=hdx; hy=hdy; pitchRad=cam.pitch*Math.PI/180; sinA=Math.sin(pitchRad); cosA=Math.cos(pitchRad);
+  camX=px-hx*cam.back; camY=py-hy*cam.back; FP=cam.fov*H*DPR;
+  const dep=cam.back*cosA+cam.h*sinA, up=cam.back*sinA-cam.h*cosA;
+  const ancho=W>=H, cx=ancho?0.62:0.52;
+  CX=W*DPR*cx; CY=H*DPR*0.78+FP*up/dep;
+}
+function aCam(x,y){ const rx=x-camX, ry=y-camY, df=rx*hx+ry*hy, dr=rx*hy-ry*hx;
+  return [dr, df*sinA-cam.h*cosA, df*cosA+cam.h*sinA]; }
+const NEAR=2.5;
+function clipNear(P){ const o=[]; for(let i=0;i<P.length;i++){ const a=P[i], b=P[(i+1)%P.length], ain=a[2]>=NEAR, bin=b[2]>=NEAR;
+    if(ain) o.push(a);
+    if(ain!==bin){ const t=(NEAR-a[2])/(b[2]-a[2]); o.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,NEAR]); } } return o; }
+function llenar(pts,color,alpha){      /* pts: [[x,y]] en el mundo */
+  if(pts.length<3) return; let P=pts.map(p=>aCam(p[0],p[1])); P=clipNear(P); if(P.length<3) return;
+  g.beginPath(); for(let i=0;i<P.length;i++){ const sx=CX+FP*P[i][0]/P[i][2], sy=CY-FP*P[i][1]/P[i][2]; if(i) g.lineTo(sx,sy); else g.moveTo(sx,sy); }
+  g.closePath(); if(alpha!=null) g.globalAlpha=alpha; g.fillStyle=color; g.fill(); if(alpha!=null) g.globalAlpha=1; }
+function cuadrilatero(a,b,c,d,color,alpha){ llenar([a,b,c,d],color,alpha); }
+function trazo(pts,ancho,color,alpha){      /* línea gruesa en el mundo: ancho en metros */
+  for(let i=0;i<pts.length-1;i++){ const a=pts[i], b=pts[i+1]; const dx=b[0]-a[0], dy=b[1]-a[1], d=Math.hypot(dx,dy)||1, nx=-dy/d*ancho/2, ny=dx/d*ancho/2;
+    cuadrilatero([a[0]+nx,a[1]+ny],[b[0]+nx,b[1]+ny],[b[0]-nx,b[1]-ny],[a[0]-nx,a[1]-ny],color,alpha); } }
+
+/* ---------- dibujo de una carretera ---------- */
+const RANGO_ATRAS=40, RANGO_ADELANTE=250;
+function rangos(r,cx,cy,hdx,hdy){      /* índices de estaciones visibles agrupados en tramos continuos */
+  const out=[]; let ini=-1;
+  for(let i=0;i<r.st.length;i++){ const p=r.st[i], dx=p.x-cx, dy=p.y-cy, f=dx*hdx+dy*hdy, ok=(f>-RANGO_ATRAS&&f<RANGO_ADELANTE&&Math.abs(dx*hdy-dy*hdx)<RANGO_ADELANTE);
+    if(ok){ if(ini<0) ini=i; } else if(ini>=0){ out.push([Math.max(0,ini-1),i]); ini=-1; } }
+  if(ini>=0) out.push([Math.max(0,ini-1),r.st.length-1]); return out; }
+function bandas(r,tr,clave1,clave2,color){   /* polígono entre dos bordes (p.ej. L y R) */
+  const [a,b]=tr; const P=[]; for(let i=a;i<=b;i++) P.push(r.st[i][clave1]); for(let i=b;i>=a;i--) P.push(r.st[i][clave2]); llenar(P,color); }
+function enJunc(x,y){ for(const j of esc.junc) if(x>j.x0-0.01&&x<j.x1+0.01&&y>j.y0-0.01&&y<j.y1+0.01) return true; return false; }
+
+function dibujaCarretera(r,fase,tr,carS){
+  if(fase==='acera'){ bandas(r,tr,'Ls','Rs',COL.acera); return; }
+  if(fase==='asfalto'){ bandas(r,tr,'L','R',COL.asfalto); return; }
+  if(fase==='marcas'){
+    const [a,b]=tr;
+    for(let i=a;i<b;i++){ const p=r.st[i], q=r.st[i+1]; if(enJunc(p.x,p.y)||enJunc(q.x,q.y)) continue;
+      const k=Math.floor(Math.min(p.n,q.n)+0.001);
+      for(let j=1;j<k+ (Math.abs(p.n-Math.round(p.n))<0.02?0:0);j++){
+        const lp=p.izq+j*LW, lq=q.izq+j*LW; if(lp>=p.der-0.2||lq>=q.der-0.2) continue;
+        const centro=r.centro&&j===k/2;
+        const A=[p.x+p.hy*lp,p.y-p.hx*lp], B=[q.x+q.hy*lq,q.y-q.hx*lq];
+        if(!centro && (Math.floor(i)%4)>=2) continue;               /* discontinuas: 6 m sí, 6 m no */
+        trazo([A,B],centro?0.34:0.22,centro?'#e8c25a':COL.raya,0.92);
+      } }
+    /* bordes continuos */
+    const borde=(clave)=>{ const P=[]; for(let i=a;i<=b;i++){ const p=r.st[i]; if(enJunc(p.x,p.y)){ if(P.length>1) trazo(P.splice(0),0.26,COL.raya,0.9); P.length=0; continue; } const lat=(clave==='izq'?p.izq+0.25:p.der-0.25); P.push([p.x+p.hy*lat,p.y-p.hx*lat]); } if(P.length>1) trazo(P,0.26,COL.raya,0.9); };
+    borde('izq'); borde('der');
+  }
+}
+
+/* flechas pintadas sobre el asfalto (en coordenadas locales u adelante, v derecha) */
+const FORMAS={straight:[[-2.4,0],[1.3,0]],right:[[-2.4,0],[0,0],[1.6,1.6]],left:[[-2.4,0],[0,0],[1.6,-1.6]],slight_right:[[-2.4,0],[0.2,0],[2.0,0.8]],slight_left:[[-2.4,0],[0.2,0],[2.0,-0.8]]};
+function flechaSuelo(r,s,carril,dirs,color,alpha){
+  const p=r.path.at(s), lat=latCarril(r,s,carril), nrx=p.hy, nry=-p.hx;
+  const W2=(u,v)=>[p.x+p.hx*u+nrx*(lat+v), p.y+p.hy*u+nry*(lat+v)];
+  for(const d of dirs){ const f=FORMAS[d]; if(!f) continue; const pts=f.map(q=>W2(q[0],q[1])); trazo(pts,0.38,color,alpha);
+    const a=f[f.length-2], b=f[f.length-1], ang=Math.atan2(b[1]-a[1],b[0]-a[0]), L=1.15, A=0.8;      /* cabeza */
+    const tip=[b[0]+Math.cos(ang)*0.9,b[1]+Math.sin(ang)*0.9];
+    const c1=[b[0]-Math.sin(ang)*A+0*0,b[1]+Math.cos(ang)*A], c2=[b[0]+Math.sin(ang)*A,b[1]-Math.cos(ang)*A];
+    llenar([W2(tip[0],tip[1]),W2(c1[0],c1[1]),W2(c2[0],c2[1])],color,alpha); }
+}
+
+/* ---------- frame ---------- */
+let sCoche=0, vel=30/3.6, pausa=false, hdgSuave=null, ultT=0, verCruceDist=330;
+function frame(t){
+  const dt=Math.min(0.1,(t-(ultT||t))/1000); ultT=t;
+  if(esc){
+    if(!pausa) sCoche+=vel*dt;
+    if(sCoche>=esc.ruta.len-2) sCoche=esc.rutaSInicio;
+    dibuja(); hud();
+  }
+  requestAnimationFrame(frame);
+}
+function dibuja(){
+  g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,cv.width,cv.height);
+  g.fillStyle=COL.fondo; g.fillRect(0,0,cv.width,cv.height);
+  const p=esc.ruta.at(sCoche), q=esc.ruta.at(sCoche+14);
+  let ang=Math.atan2(q.hy*0.5+p.hy*0.5,q.hx*0.5+p.hx*0.5); if(hdgSuave===null||!isFinite(hdgSuave)) hdgSuave=ang; else { let d=ang-hdgSuave; while(d>Math.PI) d-=2*Math.PI; while(d<-Math.PI) d+=2*Math.PI; hdgSuave+=d*0.12; }
+  ponCamara(p.x,p.y,Math.cos(hdgSuave),Math.sin(hdgSuave));
+  const R=esc.roads.map(r=>({r,tr:rangos(r,p.x,p.y,hx,hy)}));
+  for(const {r,tr} of R) for(const t of tr) dibujaCarretera(r,'acera',t);
+  for(const {r,tr} of R) for(const t of tr) dibujaCarretera(r,'asfalto',t);
+  for(const j of esc.junc) llenar([[j.x0,j.y0],[j.x1,j.y0],[j.x1,j.y1],[j.x0,j.y1]],COL.asfalto);
+  /* pasos de cebra y líneas de detención */
+  for(const z of esc.zebras){ if(z.dir==='y'){ for(let x=z.x0+0.5;x<z.x1;x+=1.1) cuadrilatero([x-0.3,z.y0],[x+0.3,z.y0],[x+0.3,z.y1],[x-0.3,z.y1],'#d8dce3',0.8); } }
+  for(const pa of esc.paradas){ const r=pa.road, pt=r.path.at(pa.s), pf=perfilEn(r,pa.s); const A=[pt.x+pt.hy*pf.cx-pt.hy*pf.n*LW/2, pt.y-pt.hx*(pf.cx-pf.n*LW/2)], B=[pt.x+pt.hy*(pf.cx+pf.n*LW/2), pt.y-pt.hx*(pf.cx+pf.n*LW/2)]; trazo([A,B],0.5,COL.raya,0.95); }
+  for(const {r,tr} of R) for(const t of tr) dibujaCarretera(r,'marcas',t);
+  /* flechas pintadas y carriles recomendados en azul (solo donde el perfil trae carriles) */
+  for(const {r} of R){ const seg=r.perfil.filter(x=>x.lanes); for(const sg of seg){
+      const fin=(r.perfil[r.perfil.indexOf(sg)+1]||{s:r.path.len}).s, tope=(esc.paradas.find(x=>x.road===r)||{s:fin}).s;
+      const sIni=Math.max(sg.s-2,0), sFin=Math.min(fin,tope);
+      const stRange=r.st.filter(z=>z.s>=sIni&&z.s<=sFin&&Math.hypot(z.x-p.x,z.y-p.y)<RANGO_ADELANTE);
+      if(stRange.length>1){
+        sg.lanes.forEach((ln,i)=>{ if(!ln.follow) return; const P=[],Q=[]; for(const z of stRange){ const lI=z.izq+i*LW+0.15, lD=z.izq+(i+1)*LW-0.15; P.push([z.x+z.hy*lI,z.y-z.hx*lI]); Q.push([z.x+z.hy*lD,z.y-z.hx*lD]); }
+          llenar([...P,...Q.reverse()],COL.azul,0.86); });
+        for(const sa of [tope-12,tope-30,tope-48]) if(sa>sIni+4&&sa<sFin) sg.lanes.forEach((ln,i)=>flechaSuelo(r,sa,i,ln.dirs,ln.follow?'#ffffff':'#9aa3ae',ln.follow?0.95:0.8)); }
+  } }
+  /* cinta azul de la ruta (empieza justo delante del coche) */
+  const sa=sCoche+3.2, sb=Math.min(esc.ruta.len,sCoche+RANGO_ADELANTE), cinta=[];
+  for(let s=sa;s<=sb;s+=2){ const z=esc.ruta.at(s); cinta.push([z.x,z.y]); }
+  if(cinta.length>1){ trazo(cinta,1.9,COL.azul2,0.55); trazo(cinta,1.1,'#9cc4ff',0.75); }
+  coche(p);
+  /* niebla de lejanía */
+  const gr=g.createLinearGradient(0,0,0,cv.height*0.46); gr.addColorStop(0,COL.fondo); gr.addColorStop(1,'rgba(23,26,31,0)'); g.fillStyle=gr; g.fillRect(0,0,cv.width,cv.height*0.46);
+}
+function coche(p){
+  const h=[Math.cos(hdgSuave),Math.sin(hdgSuave)], r=[h[1],-h[0]];
+  const W2=(u,v)=>[p.x+h[0]*u+r[0]*v,p.y+h[1]*u+r[1]*v];
+  llenar([W2(3.4,0),W2(-2.2,-1.9),W2(-0.9,0),W2(-2.2,1.9)],'#7a1515',1);
+  llenar([W2(3.1,0),W2(-1.9,-1.6),W2(-0.6,0),W2(-1.9,1.6)],'#ee3b3b',1);
+  llenar([W2(3.1,0),W2(-0.6,0),W2(-1.9,1.6)],'#ff6a5e',1);
+}
+
+/* ---------- panel (HUD) ---------- */
+function iconoManiobra(ctx,w,tipo,color){
+  ctx.clearRect(0,0,w,w); ctx.save(); ctx.translate(w/2,w/2); const k=w/96; ctx.scale(k,k); ctx.strokeStyle=color; ctx.fillStyle=color; ctx.lineWidth=9; ctx.lineCap='round'; ctx.lineJoin='round';
+  const dir={right:1,left:-1,exit:1,slight_right:0.5,slight_left:-0.5,straight:0}[tipo]||0;
+  ctx.beginPath(); ctx.moveTo(-6*dir,34); ctx.lineTo(-6*dir,4); if(dir===0){ ctx.lineTo(0,-24); } else { ctx.lineTo(-6*dir,-8); ctx.lineTo(26*dir,-8); }  ctx.stroke();
+  ctx.beginPath(); if(dir===0){ ctx.moveTo(-14,-14); ctx.lineTo(0,-32); ctx.lineTo(14,-14); } else if(Math.abs(dir)===1){ ctx.moveTo(18*dir,-24); ctx.lineTo(36*dir,-8); ctx.lineTo(18*dir,8); } else { ctx.moveTo(12*Math.sign(dir),-26); ctx.lineTo(28*Math.sign(dir),-8); ctx.lineTo(8*Math.sign(dir),-2); } ctx.stroke(); ctx.restore();
+}
+function flechaCarril(ctx,cx,cy,dirs,color,k){
+  ctx.save(); ctx.translate(cx,cy); ctx.scale(k,k); ctx.strokeStyle=color; ctx.fillStyle=color; ctx.lineWidth=7; ctx.lineCap='round'; ctx.lineJoin='round';
+  for(const d of dirs){ ctx.beginPath(); ctx.moveTo(0,26);
+    if(d==='straight'){ ctx.lineTo(0,-20); ctx.stroke(); ctx.beginPath(); ctx.moveTo(-13,-12); ctx.lineTo(0,-30); ctx.lineTo(13,-12); ctx.closePath(); ctx.fill(); }
+    else { const s=(d==='left'||d==='slight_left')?-1:1, sl=d.startsWith('slight'); ctx.lineTo(0,2); ctx.lineTo(s*(sl?14:22),sl?-14:-18); ctx.stroke(); ctx.beginPath(); const ex=s*(sl?14:22), ey=sl?-14:-18; ctx.moveTo(ex+s*2,ey-14); ctx.lineTo(ex+s*13,ey+2); ctx.lineTo(ex-s*6,ey+8); ctx.closePath(); ctx.fill(); } }
+  ctx.restore(); }
+function dibujaCruce(m,lanes,dist){
+  const c=$('cruce'), w=c.clientWidth, h=c.clientHeight; if(!w||!h) return; if(c.width!==Math.round(w*DPR)||c.height!==Math.round(h*DPR)){ c.width=Math.round(w*DPR); c.height=Math.round(h*DPR); }
+  const x=c.getContext('2d'); x.setTransform(DPR,0,0,DPR,0,0); x.clearRect(0,0,w,h); x.fillStyle='#2b2e35'; x.fillRect(0,0,w,h);
+  const n=lanes.length, LWp=Math.min(30,(w*0.52)/n), anch=n*LWp, rx=w/2-anch/2-w*0.05, yCruce=h*0.40, yBajo=h;
+  const giro=m.tipo==='left'||m.tipo==='slight_left'?-1:1, esSalida=m.tipo==='exit';
+  x.fillStyle='#5d616b'; x.fillRect(0,0,rx-6,yCruce-30); x.fillRect(rx+anch+6,0,w,yCruce-30); x.fillRect(0,yCruce+34,rx-6,h); x.fillRect(rx+anch+6,yCruce+34,w,h);
+  x.fillStyle='#454953'; x.fillRect(rx,yCruce-30,anch,h); if(!esSalida) x.fillRect(0,yCruce-30,w,64);
+  x.strokeStyle='#d9dce3'; x.lineWidth=1.6; x.setLineDash([9,8]); for(let i=1;i<n;i++){ x.beginPath(); x.moveTo(rx+i*LWp,yCruce+34); x.lineTo(rx+i*LWp,yBajo); x.stroke(); } x.setLineDash([]);
+  x.lineWidth=2.4; x.beginPath(); x.moveTo(rx,yCruce+34); x.lineTo(rx,yBajo); x.moveTo(rx+anch,yCruce+34); x.lineTo(rx+anch,yBajo); x.stroke();
+  x.fillStyle='rgba(47,123,255,.22)'; lanes.forEach((l,i)=>{ if(l.follow) x.fillRect(rx+i*LWp+1,yCruce+36,LWp-2,h); });
+  lanes.forEach((l,i)=>flechaCarril(x,rx+i*LWp+LWp/2,yCruce+34+(yBajo-yCruce-34)*0.45,l.dirs,l.follow?'#ffffff':'#8b909b',LWp/48*1.25));
+  const iF=lanes.findIndex(l=>!!l.follow), jF=lanes.map(l=>!!l.follow).lastIndexOf(true), cxR=rx+((giro>0?jF:iF)+0.5)*LWp;
+  x.strokeStyle=COL.naranja; x.fillStyle=COL.naranja; x.lineWidth=7; x.lineCap='round'; x.lineJoin='round'; x.beginPath(); x.moveTo(cxR,h+8); x.lineTo(cxR,yCruce+22);
+  if(esSalida){ x.quadraticCurveTo(cxR,yCruce-6,cxR+w*0.18,yCruce-h*0.34); x.stroke(); x.beginPath(); x.moveTo(cxR+w*0.18-12,yCruce-h*0.34+20); x.lineTo(cxR+w*0.18+6,yCruce-h*0.34-6); x.lineTo(cxR+w*0.18+16,yCruce-h*0.34+16); x.closePath(); x.fill(); }
+  else { const xe=giro>0?w+10:-10; x.quadraticCurveTo(cxR,yCruce+2,cxR+giro*34,yCruce+2); x.lineTo(xe,yCruce+2); x.stroke(); x.beginPath(); const ax=giro>0?w-26:26; x.moveTo(ax,yCruce-12); x.lineTo(ax+giro*20,yCruce+2); x.lineTo(ax,yCruce+16); x.closePath(); x.fill(); }
+}
+function dibujaTira(lanes){
+  const c=$('carrilesStrip'), x=c.getContext('2d'); x.clearRect(0,0,c.width,c.height); const n=lanes.length, paso=Math.min(110,(c.width-40)/n), x0=c.width/2-n*paso/2;
+  lanes.forEach((l,i)=>flechaCarril(x,x0+i*paso+paso/2,c.height*0.56,l.dirs,l.follow?'#ffffff':'#6f7782',1.25));
+}
+let ultHud=0, estHud='';
+function fmtDist(d){ if(d>=1000) return (d/1000).toFixed(1).replace('.',',')+' km'; return (d<100?Math.round(d/10)*10:Math.round(d/50)*50)+' m'; }
+function hud(){
+  const ahora=performance.now(); if(ahora-ultHud<100) return; ultHud=ahora;
+  const ms=esc.maniobras, i=ms.findIndex(m=>m.s>sCoche-4), m=ms[i]||ms[ms.length-1], sg=ms[i+1];
+  const d=Math.max(0,m.s-sCoche);
+  $('manDist').textContent=fmtDist(d); $('manCalle').textContent=m.calle;
+  iconoManiobra($('manIco').getContext('2d'),96,m.tipo,'#ffffff');
+  const hayC=m.lanes&&m.lanes.length>=2&&d<verCruceDist;
+  $('cruceBox').style.display=hayC?'block':'none'; $('carrilesBox').style.display=hayC?'block':'none';
+  if(hayC){ dibujaCruce(m,m.lanes,d); dibujaTira(m.lanes); }
+  $('sig').style.display=sg?'flex':'none'; if(sg){ $('sigCalle').textContent=sg.calle; $('sigDist').textContent=fmtDist(sg.s-sCoche); iconoManiobra($('sigIco').getContext('2d'),60,sg.tipo==='exit'?'straight':sg.tipo,'#cfd5dc'); }
+  $('vel').firstChild.nodeValue=Math.round(vel*3.6); $('senal').textContent=esc.limite;
+  const rest=Math.max(0,esc.ruta.len-sCoche); $('eta').textContent=esc.totalMin+' min'; $('restante').textContent=esc.totalKm.toFixed(1).replace('.',',')+' km';
+}
+
+/* ---------- controles ---------- */
+const VELS=[20,30,50,90,120]; let iVel=1;
+function cargar(e){ esc=e; sCoche=e.rutaSInicio||0; hdgSuave=null; vel=VELS[iVel]/3.6; $('bVel').textContent=VELS[iVel]+' km/h'; }
+$('esc').onchange=ev=>{ cargar(ev.target.value==='B'?escenarioB():escenarioA()); };
+$('bPausa').onclick=()=>{ pausa=!pausa; $('bPausa').textContent=pausa?'▶':'⏸'; };
+$('bVel').onclick=()=>{ iVel=(iVel+1)%VELS.length; vel=VELS[iVel]/3.6; $('bVel').textContent=VELS[iVel]+' km/h'; };
+$('bCam').onclick=()=>{ const ps=[[62,26,22],[70,34,26],[52,20,18]]; const i=(ps.findIndex(p=>p[0]===cam.pitch)+1)%ps.length; [cam.pitch,cam.h,cam.back]=ps[i]; };
+$('bReinicia').onclick=()=>{ sCoche=esc.rutaSInicio||0; };
+const q=new URLSearchParams(location.search);
+window.CarrilesNav={cargar,escenarioA,escenarioB,mkRoad,mkPath,setS:s=>{ sCoche=s; },getS:()=>sCoche,pausa:v=>{ pausa=!!v; },estado:()=>({s:sCoche,v:vel*3.6})};
+cargar(q.get('esc')==='B'?escenarioB():escenarioA()); if(q.get('esc')==='B') $('esc').value='B';
+if(q.get('s')) sCoche=parseFloat(q.get('s')); if(q.get('pausa')==='1'){ pausa=true; $('bPausa').textContent='▶'; }
+requestAnimationFrame(frame);
+</script>
+</body></html>
