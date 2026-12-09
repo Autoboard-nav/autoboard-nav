@@ -259,14 +259,13 @@ const FORMAS={straight:[[-2.4,0],[1.2,0]],right:[[-2.4,0],[-0.2,0],[1.1,0.7]],le
 function flechaSuelo(r,s,carril,dirs,color,alpha,k){ k=k||1; const kv=Math.min(k,1.12);
   const p=r.path.at(s), lat=latCarril(r,s,carril), nrx=p.hy, nry=-p.hx;
   const W2=(u,v,du,dv)=>[p.x+p.hx*(u*k+(du||0))+nrx*(lat+v*kv+(dv||0)), p.y+p.hy*(u*k+(du||0))+nry*(lat+v*kv+(dv||0))];
-  const pasada=(du,dv,col,al,ancho)=>{ for(const d of dirs){ const f=FORMAS[d]; if(!f) continue;
-      const pts=f.map(q=>W2(q[0],q[1],du,dv)); trazo(pts,ancho*k,col,al);
-      const a=f[f.length-2], b=f[f.length-1], ang=Math.atan2(b[1]-a[1],b[0]-a[0]), A=0.7;
-      const tip=[b[0]+Math.cos(ang)*0.95,b[1]+Math.sin(ang)*0.95], c1=[b[0]-Math.sin(ang)*A,b[1]+Math.cos(ang)*A], c2=[b[0]+Math.sin(ang)*A,b[1]-Math.cos(ang)*A];
-      llenar([W2(tip[0],tip[1],du,dv),W2(c1[0],c1[1],du,dv),W2(c2[0],c2[1],du,dv)],col,al); } };
-  pasada(-0.16,0.16,'#0c0e11',0.55*alpha,0.62);          /* sombra: da relieve */
-  pasada(0,0,color,alpha,0.62);                          /* cuerpo, más grueso */
-  pasada(0.05,-0.05,'#ffffff',0.22*alpha,0.2);           /* brillo del borde */
+  const pasada=(col,al,ancho,A,Lh)=>{ for(const d of dirs){ const f=FORMAS[d]; if(!f) continue;
+      const pts=f.map(q=>W2(q[0],q[1],0,0)); trazo(pts,ancho*k,col,al);
+      const a=f[f.length-2], b=f[f.length-1], ang=Math.atan2(b[1]-a[1],b[0]-a[0]);
+      const tip=[b[0]+Math.cos(ang)*Lh,b[1]+Math.sin(ang)*Lh], c1=[b[0]-Math.sin(ang)*A,b[1]+Math.cos(ang)*A], c2=[b[0]+Math.sin(ang)*A,b[1]-Math.cos(ang)*A];
+      llenar([W2(tip[0],tip[1],0,0),W2(c1[0],c1[1],0,0),W2(c2[0],c2[1],0,0)],col,al); } };
+  pasada('#0c0e11',0.7*alpha,0.98,0.95,1.1);             /* halo oscuro: separa la flecha del asfalto */
+  pasada(color,alpha,0.74,0.8,1.0);                      /* cuerpo plano grande */
 }
 
 /* ---------- frame ---------- */
