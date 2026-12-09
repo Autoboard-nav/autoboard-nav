@@ -139,7 +139,7 @@ function escenarioA(){
   const R1=mkRoad({id:'R1',pts:lineaRecta([0,-420],[0,0],PASO),perfil:[{s:0,n:3},{s:230,n:5,lanes:L5}]});
   const R2=mkRoad({id:'R2',pts:lineaRecta([-260,7],[420,7],PASO),perfil:[{s:0,n:4}],centro:true});
   const R3=mkRoad({id:'R3',pts:lineaRecta([0,14],[0,320],PASO),perfil:[{s:0,n:3}]});
-  const junc=[{x0:-8.8,x1:8.8,y0:0,y1:14}];
+  const junc=[{x0:-8.8,x1:8.8,y0:0,y1:14,R:6,wN:5.25}];
   /* ruta: carril derecho de R1 → giro a la derecha (radio 8) → carril derecho de R2 hacia el este */
   const pa=rutaPorCarril(R1,0,R1.path.len-6.25,0,PASO); const r=8, yc=-6.25, xc=7;
   const arco=[]; for(let a=0;a<=90;a+=6){ const t=a*Math.PI/180; arco.push([xc+r-r*Math.cos(t), yc+r*Math.sin(t)]); }
@@ -208,6 +208,9 @@ function rangos(r,cx,cy,hdx,hdy){      /* índices de estaciones visibles agrupa
 function bandas(r,tr,clave1,clave2,color){   /* polígono entre dos bordes (p.ej. L y R) */
   const [a,b]=tr; const P=[]; for(let i=a;i<=b;i++) P.push(r.st[i][clave1]); for(let i=b;i>=a;i--) P.push(r.st[i][clave2]); llenar(P,color); }
 function enJunc(x,y){ for(const j of esc.junc){ if(j.o){ const dx=x-j.o.x, dy=y-j.o.y, u=dx*j.o.hx+dy*j.o.hy, v=dx*j.o.hy-dy*j.o.hx; if(Math.abs(u)<j.o.a&&(j.o.v0!==undefined?(v>j.o.v0&&v<j.o.v1):Math.abs(v)<j.o.b)) return true; } else if(x>j.x0-0.01&&x<j.x1+0.01&&y>j.y0-0.01&&y<j.y1+0.01) return true; } return false; }
+/* ¿este punto del borde de calzada cae en el tramo donde el acuerdo de una esquina ensancha el asfalto? (ahí la línea de borde no se pinta) */
+function enEsquina(x,y){ for(const j of esc.junc){ const o=j.o; if(!o||!o.corners) continue; const dx=x-o.x, dy=y-o.y; if(dx*dx+dy*dy>2500) continue; const u=dx*o.hx+dy*o.hy, v=dx*o.hy-dy*o.hx;
+    for(const c of o.corners){ const du=(u-c[0])*c[2]; if(du>-0.3&&du<c[4]+0.3&&Math.abs(v-c[1])<1.2) return true; } } return false; }
 function juncPoly(j){ if(!j.o) return [[j.x0,j.y0],[j.x1,j.y0],[j.x1,j.y1],[j.x0,j.y1]]; const o=j.o, f=(u,v)=>[o.x+o.hx*u+o.hy*v,o.y+o.hy*u-o.hx*v], v0=o.v0!==undefined?o.v0:-o.b, v1=o.v0!==undefined?o.v1:o.b; return [f(-o.a,v0),f(o.a,v0),f(o.a,v1),f(-o.a,v1)]; }
 
 function autoAt(s){ return esc.autoEn?esc.autoEn(s):(typeof esc.limite==='number'&&esc.limite>=90); }
@@ -251,7 +254,7 @@ function dibujaCarretera(r,fase,tr,carS){
         trazo([A,B],centro?0.34:0.22,centro?'#e8c25a':COL.raya,0.92);
       } }
     /* bordes continuos */
-    const borde=(clave)=>{ const P=[]; for(let i=a;i<=b;i++){ const p=r.st[i]; if(enJunc(p.x,p.y)){ if(P.length>1) trazo(P.splice(0),0.26,COL.raya,0.9); P.length=0; continue; } const lat=(clave==='izq'?p.izq+0.25:p.der-0.25); P.push([p.x+p.hy*lat,p.y-p.hx*lat]); } if(P.length>1) trazo(P,0.26,COL.raya,0.9); };
+    const borde=(clave)=>{ const P=[]; for(let i=a;i<=b;i++){ const p=r.st[i]; if(enJunc(p.x,p.y)){ if(P.length>1) trazo(P.splice(0),0.26,COL.raya,0.9); P.length=0; continue; } const lat=(clave==='izq'?p.izq+0.25:p.der-0.25), ex=p.x+p.hy*lat, ey=p.y-p.hx*lat; if(enEsquina(ex,ey)){ if(P.length>1) trazo(P.splice(0),0.26,COL.raya,0.9); P.length=0; continue; } P.push([ex,ey]); } if(P.length>1) trazo(P,0.26,COL.raya,0.9); };
     borde('izq'); borde('der');
   }
 }
@@ -316,14 +319,25 @@ function dibuja(){
   /* niebla de lejanía */
   const gr=g.createLinearGradient(0,0,0,VH*0.46); gr.addColorStop(0,COL.fondo); gr.addColorStop(1,'rgba(23,26,31,0)'); g.fillStyle=gr; g.fillRect(0,0,VW,VH*0.46);
 }
+/* Esquina de cruce redondeada: P=(pu,pv) es el vértice donde se cortan los bordes de las dos calzadas; (su,sv) es el sentido hacia el cuadrante vacío.
+   f(u,v) pasa de coordenadas locales a mundo. Pinta el asfalto del acuerdo, la acera curva (2,4 m) y el bordillo con luz. */
+function rincon(f,pu,pv,su,sv,Rc){
+  const cu=pu+su*Rc, cv=pv+sv*Rc, arc=[], ani=[];
+  for(let t=0;t<=90;t+=7.5){ const q=t*Math.PI/180; arc.push(f(cu-su*Rc*Math.cos(q),cv-sv*Rc*Math.sin(q))); }
+  const ri=Math.max(0.5,Rc-2.4); for(let t=0;t<=90;t+=7.5){ const q=t*Math.PI/180; ani.push(f(cu-su*ri*Math.cos(q),cv-sv*ri*Math.sin(q))); }
+  llenar([...arc,...ani.reverse()],COL.acera);
+  llenar([f(pu,pv),...arc],COL.asfalto);
+  trazo(arc,0.44,'#8f98a3',0.95);
+}
+function radioVia(hw){ return /^(motorway|trunk)/.test(hw||'')?12:/^(primary|secondary)/.test(hw||'')?9:6; }
 /* Dibuja carreteras + marcas + carriles recomendados con la cámara ya puesta. modo: 'principal' | 'cruce' (recuadro) */
 function escena(p,sRef,modo){
   const R=esc.roads.map(r=>({r,tr:rangos(r,p.x,p.y,hx,hy)}));
   for(const {r,tr} of R) for(const t of tr) dibujaCarretera(r,'acera',t);
   for(const {r,tr} of R) for(const t of tr) dibujaCarretera(r,'asfalto',t);
   for(const j of esc.junc) llenar(juncPoly(j),COL.asfalto);
-  for(const j of esc.junc){ if(!j.o||!j.o.fil) continue; const o=j.o, f=o.fil, R=f.R; for(const sg of [1,-1]){ const pts=[enO(o,sg*o.a,f.vc),enO(o,sg*(o.a+R),f.vc)];
-      for(let t=0;t<=90;t+=15){ const rr=t*Math.PI/180; pts.push(enO(o,sg*(o.a+R-R*Math.sin(rr)),f.vc+f.side*(R-R*Math.cos(rr)))); } pts.push(enO(o,sg*o.a,f.vc+f.side*R)); llenar(pts,COL.asfalto); } }   /* radio de giro de la acera */
+  for(const j of esc.junc){ if(j.o){ const o=j.o, f=(u,v)=>enO(o,u,v); for(const c of (o.corners||[])) rincon(f,c[0],c[1],c[2],c[3],c[4]); }
+    else if(j.R){ const f=(u,v)=>[u,v], wN=j.wN||(j.x1-j.x0)/2; for(const c of [[j.x1,j.y0,1,-1],[j.x0,j.y0,-1,-1],[wN,j.y1,1,1],[-wN,j.y1,-1,1]]) rincon(f,c[0],c[1],c[2],c[3],j.R); } }   /* esquinas redondeadas */
   for(const z of esc.zebras){ if(z.o){ const o=z.o; for(let v=o.v0+0.5;v<o.v1-0.2;v+=1.1) cuadrilatero(enO(o,-1.8,v-0.3),enO(o,-1.8,v+0.3),enO(o,1.8,v+0.3),enO(o,1.8,v-0.3),'#e6e9ef',0.92); continue; } if(z.dir==='y'){ for(let x=z.x0+0.5;x<z.x1;x+=1.1) cuadrilatero([x-0.3,z.y0],[x+0.3,z.y0],[x+0.3,z.y1],[x-0.3,z.y1],'#e6e9ef',0.9); } }
   for(const pa of esc.paradas){ if(pa.oculta) continue; const r=pa.road, pt=r.path.at(pa.s), pf=perfilEn(r,pa.s); const A=[pt.x+pt.hy*(pf.cx-pf.n*LW/2), pt.y-pt.hx*(pf.cx-pf.n*LW/2)], B=[pt.x+pt.hy*(pf.cx+pf.n*LW/2), pt.y-pt.hx*(pf.cx+pf.n*LW/2)]; trazo([A,B],0.5,COL.raya,0.95); }
   for(const {r,tr} of R) for(const t of tr) dibujaCarretera(r,'marcas',t);
@@ -511,7 +525,7 @@ function escenarioReal(j){
     if(m.rot){ const A=anilloRotonda(ruta,m.s); if(A){ cruces.push(mkRoad({id:'ROT'+cruces.length,pts:A.pts,perfil:[{s:0,n:2,cx:0}],paso:1})); islas.push(A.isla); rots.push({x:A.cx,y:A.cy,R:A.R+LW+0.6}); } tope=m.s-6; paradas.push({s:tope,oculta:true}); }
     if(turn){ const P=ruta.at(m.s), H=ruta.at(Math.max(0,m.s-8)), hxx=H.hx, hyy=H.hy, rx=hyy, ry=-hxx;
       cruces.push(mkRoad({id:'X'+cruces.length,pts:lineaRecta([P.x-rx*70,P.y-ry*70],[P.x+rx*70,P.y+ry*70],PASO),perfil:[{s:0,n:2,cx:0}],centro:true,sTurn:m.s}));
-      const nL=Math.max(2,m.lanes.length||2); juncs.push({o:{x:P.x,y:P.y,hx:hxx,hy:hyy,a:7.5,b:nL*LW/2+3.5}});
+      juncs.push({o:{x:P.x,y:P.y,hx:hxx,hy:hyy,a:3.5,v0:-LW,v1:LW},turnS:m.s});   /* cruce con la calle transversal (2 carriles); el ancho y las esquinas se ajustan al perfil real más abajo */
       tope=m.s-7; paradas.push({s:tope}); }
     else if(m.lanes.length>=2){ tope=m.s-2; paradas.push({s:tope,oculta:true}); }
     if(m.lanes.length>=2){
@@ -521,6 +535,8 @@ function escenarioReal(j){
       bTT.push({s0:a,s1:b,n:L,cx,lanes:m.lanes}); fin=b;
     }
   }
+  for(const j of juncs){ if(j.turnS===undefined) continue; const bl=bTT.find(b=>j.turnS-10>=b.s0&&j.turnS-10<=b.s1), n=bl?bl.n:2, cx=bl?bl.cx:-LW/2, vL=cx-n*LW/2, vR=cx+n*LW/2;
+    j.o.v0=vL; j.o.v1=vR; j.o.corners=[[-j.o.a,vR,-1,1,6],[-j.o.a,vL,-1,-1,6]]; }
   const road=mkRoad({id:'RUTA',pts,perfil:armaPerfil(bTT,[],ruta.len)});
   paradas.forEach(p=>{ p.road=road; });
   const tt=(rt.summary&&rt.summary.travelTimeInSeconds)||ruta.len/12;
@@ -652,8 +668,8 @@ function osmConstruye(E,els,sA,sB){
       const road=mkRoad({id:'O'+(k++),pts:rs,perfil:[{s:0,n:nL,cx:0}],centro:!one&&nL%2===0,osm:true}); nuevas.push(road);
       const P=E.ruta.at(sAt), d0=path.at(Math.min(8,path.len)), dx=d0.x-seq[0][0], dy=d0.y-seq[0][1], dl=Math.hypot(dx,dy)||1;
       const dot=(dx*P.hy-dy*P.hx)/dl, sinT=Math.abs((dx*P.hy+dy*P.hx)/dl)||0, sinA=Math.abs(dx*P.hx+dy*P.hy)/dl;  /* dot: >0 sale por la derecha */
-      const side=dot>=0?1:-1, w=lado(sAt), aa=Math.min(14,(nL*LW/2+2.4)/Math.max(0.5,Math.abs(sinT)))+0.5;
-      { const pf=perfilEn(main,sAt); E.junc.push({o:{x:P.x,y:P.y,hx:P.hx,hy:P.hy,a:aa,v0:side>0?0:-w,v1:side>0?w:0,fil:{side,vc:side>0?pf.cx+pf.n*LW/2:pf.cx-pf.n*LW/2,R:4}}}); }
+      const side=dot>=0?1:-1, w=lado(sAt), aa=Math.min(12,(nL*LW/2)/Math.max(0.5,Math.abs(dot)));
+      { const pf=perfilEn(main,sAt); const vc=side>0?pf.cx+pf.n*LW/2:pf.cx-pf.n*LW/2, R=radioVia(t.highway); E.junc.push({o:{x:P.x,y:P.y,hx:P.hx,hy:P.hy,a:aa,v0:side>0?0:-w,v1:side>0?w:0,corners:[[aa,vc,1,side,R],[-aa,vc,-1,side,R]]}}); }
     }
   }
   E.roads.push(...nuevas);
