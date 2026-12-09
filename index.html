@@ -545,6 +545,8 @@ body.noche #radEd .chip{background:#2d353d;border-color:#3a434c;color:#e8edf2} b
   <button class="ajuste on" id="btnAutoVista">🎥 Vista de autopista detallada: ON</button>
   <div class="seccion">Aspecto del mapa</div>
   <button class="ajuste" id="btnZoomUI">🔎 Tamaño de pantalla: 100 % (normal)</button>
+  <div class="seccion">Botones del mapa (abajo a la derecha)</div>
+  <div id="edBotones"></div>
   <button class="ajuste on" id="btnRelAgua">💧 Agua con orilla suave: ON</button>
   <button class="ajuste on" id="btnRelVerde">🌲 Tonos de verde: ON</button>
   <button class="ajuste on" id="btnRelPuente">🌉 Puentes con sombra: ON</button>
@@ -617,7 +619,7 @@ body.noche #radEd .chip{background:#2d353d;border-color:#3a434c;color:#e8edf2} b
   <button class="ajuste" id="btnFluidez" style="background:#27384a">📊 Medir fluidez al conducir (60 s)</button>
   <div id="fluDiag" style="font-size:11px;opacity:.9;padding:2px 14px;white-space:pre-wrap"></div>
   <button class="ajuste on" id="btnWake">💡 Pantalla siempre encendida: ON</button>
-  <div class="seccion">Versión v287 · AUTOPISTA (app única, 3D apagado por defecto)</div>
+  <div class="seccion">Versión v288 · BOTONES EDITABLES (app única, 3D apagado por defecto)</div>
   <div class="info" style="font-size:10px;opacity:.6;padding:2px 14px 8px">Modelo 3D Tesla Supercharger: «Tesla Charging Station» de Sketcher (Sketchfab), licencia CC BY 4.0.</div>
 </div>
 
@@ -9070,6 +9072,50 @@ function integrar(){
   if(typeof document!=='undefined'){ const esperar=setInterval(()=>{ if(typeof map!=='undefined' && map && typeof routeCoordsLL!=='undefined'){ clearInterval(esperar); try{ integrar(); }catch(e){ try{ registrarError('autopista',e.message); }catch(_){} } } },500); }
 }
 
+</script>
+
+<style>
+.usrOculto{display:none!important}
+#edBotones .zon{margin:8px 0 4px;font-size:12px;opacity:.7}
+#edBotones .fil{display:flex;align-items:center;gap:6px;margin-bottom:6px;padding:7px 8px;border-radius:10px;background:rgba(128,128,128,.16)}
+#edBotones .fil .nm{flex:1;font-size:14px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#edBotones .fil.of .nm{opacity:.45;text-decoration:line-through}
+#edBotones .fil button{width:40px;height:36px;border-radius:9px;border:1px solid rgba(128,128,128,.4);background:rgba(128,128,128,.12);color:inherit;font-size:16px;padding:0}
+#edBotones .fil button:disabled{opacity:.25}
+#edBotones .rst{display:block;width:100%;margin-top:6px;padding:11px;border-radius:10px;border:1px solid rgba(128,128,128,.4);background:transparent;color:inherit;font-size:14px}
+</style>
+<script>
+/* ---- Botones editables (abajo a la derecha). Para añadir un botón nuevo basta una línea en REG. ---- */
+(function(){
+  const REG=[
+    {id:'btnCarg',nom:'⚡ Cargadores',zona:'fila'},{id:'btnCentrar',nom:'🎯 Centrar',zona:'fila'},{id:'btnGPS',nom:'📍 GPS',zona:'fila'},
+    {id:'btnSeguir',nom:'🧭 Fijar',zona:'fila'},{id:'btnAjustes',nom:'⚙️ Ajustes',zona:'fila',fijo:true},
+    {id:'btnLimpio',nom:'🍃 Modo limpio',zona:'col'},{id:'btnParkMapa',nom:'🅿️ Parkings',zona:'col'},{id:'btnIncOf',nom:'🚧 Incidencias',zona:'col'}];
+  const KEY='botones_cfg'; let cfg={orden:[],ocultos:[]};
+  try{ const c=JSON.parse(localStorage.getItem(KEY)||'null'); if(c&&Array.isArray(c.orden)&&Array.isArray(c.ocultos)) cfg=c; }catch(e){}
+  const guarda=()=>{ try{ localStorage.setItem(KEY,JSON.stringify(cfg)); }catch(e){} };
+  const lista=zona=>{ const z=REG.filter(r=>r.zona===zona), pos=id=>{ const i=cfg.orden.indexOf(id); return i<0?1e3+REG.findIndex(r=>r.id===id):i; };
+    return z.slice().sort((a,b)=>pos(a.id)-pos(b.id)); };
+  function aplica(){
+    lista('fila').forEach((r,i)=>{ const b=document.getElementById(r.id); if(b){ b.style.order=i; b.classList.toggle('usrOculto',!r.fijo&&cfg.ocultos.includes(r.id)); } });
+    let n=0; lista('col').forEach(r=>{ const b=document.getElementById(r.id); if(!b) return; const o=cfg.ocultos.includes(r.id); b.classList.toggle('usrOculto',o); if(!o){ b.style.bottom=(68+52*n)+'px'; n++; } });
+  }
+  function pinta(){
+    const cont=document.getElementById('edBotones'); if(!cont) return; cont.innerHTML='';
+    [['fila','Fila de abajo (de izquierda a derecha)'],['col','Columna (de abajo arriba)']].forEach(([zona,tit])=>{
+      const h=document.createElement('div'); h.className='zon'; h.textContent=tit; cont.appendChild(h);
+      const L=lista(zona);
+      L.forEach((r,i)=>{ const of=!r.fijo&&cfg.ocultos.includes(r.id), f=document.createElement('div'); f.className='fil'+(of?' of':'');
+        const nm=document.createElement('span'); nm.className='nm'; nm.textContent=r.nom+(r.fijo?' (fijo)':''); f.appendChild(nm);
+        const mk=(t,fn,dis)=>{ const b=document.createElement('button'); b.textContent=t; b.disabled=!!dis; b.onclick=fn; f.appendChild(b); };
+        const mueve=d=>{ const ids=L.map(x=>x.id); const j=i+d; [ids[i],ids[j]]=[ids[j],ids[i]]; cfg.orden=cfg.orden.filter(x=>!ids.includes(x)).concat(ids); guarda(); aplica(); pinta(); };
+        mk('▲',()=>mueve(-1),i===0); mk('▼',()=>mueve(1),i===L.length-1);
+        mk(of?'🚫':'👁',()=>{ cfg.ocultos=of?cfg.ocultos.filter(x=>x!==r.id):cfg.ocultos.concat(r.id); guarda(); aplica(); pinta(); },r.fijo);
+        cont.appendChild(f); }); });
+    const rs=document.createElement('button'); rs.className='rst'; rs.textContent='↺ Restablecer botones'; rs.onclick=()=>{ cfg={orden:[],ocultos:[]}; guarda(); REG.forEach(r=>{ const b=document.getElementById(r.id); if(b){ b.style.order=''; b.classList.remove('usrOculto'); if(r.zona==='col') b.style.bottom=''; } }); aplica(); pinta(); }; cont.appendChild(rs);
+  }
+  aplica(); pinta(); window.__botones={REG,cfg:()=>cfg,aplica,pinta};
+})();
 </script>
 </body>
 </html>
