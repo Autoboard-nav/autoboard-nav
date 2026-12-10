@@ -23,11 +23,11 @@ export function carga(buf){
     const L=new GLTFLoader(); const dr=new DRACOLoader(); dr.setDecoderPath(dracoRuta); L.setDRACOLoader(dr); L.setMeshoptDecoder(MeshoptDecoder);   /* admite GLB comprimidos con Draco o Meshopt */
     L.parse(buf,'',g=>{
       if(modelo){ grupo.remove(modelo); modelo.traverse(o=>{ if(o.geometry) o.geometry.dispose(); }); }
-      const m=g.scene; const bb=new Box3().setFromObject(m), sz=bb.getSize(new Vector3()), c=bb.getCenter(new Vector3());
+      const m=g.scene; const bb=new Box3().setFromObject(m,true), sz=bb.getSize(new Vector3()), c=bb.getCenter(new Vector3());
       const env=new Group(); env.add(m); m.position.set(-c.x,-bb.min.y,-c.z);   /* centrado en planta y apoyado en el suelo */
       let rot=0; if(sz.x>sz.z*1.15) rot=Math.PI/2;                          /* si el largo va en X, se gira para que el largo quede en Z */
       env.rotation.y=rot; env.updateMatrix(); largo=Math.max(sz.x,sz.z)||1;
-      modelo=env; grupo.add(env); ok=true; res({largo,alto:sz.y,ancho:Math.min(sz.x,sz.z)});
+      modelo=env; grupo.add(env); ok=true; res({largo,alto:sz.y,ancho:Math.min(sz.x,sz.z),bb:[bb.min.toArray(),bb.max.toArray()]});
     },err=>rej(err));
   });
 }
