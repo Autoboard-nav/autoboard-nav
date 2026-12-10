@@ -139,7 +139,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-10 · 07:10 · OSM con precarga + lienzo a tamaño de pantalla · scroll manual ajustes · app instalable · sin zoom de página · cámara 60°/×0,8';
+const VERSION='2026-12-10 · 08:05 · flechas guía grises · 07:10 · OSM con precarga + lienzo a tamaño de pantalla · scroll manual ajustes · app instalable · sin zoom de página · cámara 60°/×0,8';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -413,6 +413,20 @@ function rincon(f,pu,pv,su,sv,Rc){
   trazo(arc,0.44,COL.acB2,0.95);
 }
 function radioVia(hw){ return /^(motorway|trunk)/.test(hw||'')?12:/^(primary|secondary)/.test(hw||'')?9:6; }
+/* flechas guía: flechas grises tenues cada ~40 m en los carriles de NUESTRO sentido (solo la carretera de la ruta) */
+const GUIA_PASO=40;
+function flechasGuia(p,sRef){
+  const r=esc.roads[0]; if(!r||!r.perfil) return; const man=esc.maniobras||[];
+  const s0=Math.ceil((sRef+8)/GUIA_PASO)*GUIA_PASO, s1=Math.min(r.path.len-4,sRef+RAD*0.75);
+  for(let s=s0;s<=s1;s+=GUIA_PASO){
+    const q=r.path.at(s); if(Math.hypot(q.x-p.x,q.y-p.y)>RAD*0.75||enJunc(q.x,q.y)) continue;
+    if(man.some(m=>s>m.s-70&&s<m.s+10)) continue;                       /* cerca de una maniobra: mandan las flechas de carril */
+    const pf=perfilEn(r,s), n=Math.round(pf.n), op=pf.seg.op||0; if(n<1) continue;
+    if(/^ROT/.test(r.id||'')||cercaParada(r,s)) continue;
+    let i0=0; if(op&&n>op) i0=op; else if(r.centro&&n>=2) i0=Math.floor(n/2);
+    for(let i=i0;i<n;i++) flechaSuelo(r,s,i,['straight'],'#9aa3ad',0.5,1.25);
+  }
+}
 /* Dibuja carreteras + marcas + carriles recomendados con la cámara ya puesta. modo: 'principal' | 'cruce' (recuadro) */
 function escena(p,sRef,modo){
   const R=esc.roads.map(r=>({r,tr:rangos(r,p.x,p.y,hx,hy)}));
@@ -425,6 +439,7 @@ function escena(p,sRef,modo){
   for(const pa of esc.paradas){ if(pa.oculta) continue; const r=pa.road, pt=r.path.at(pa.s), pf=perfilEn(r,pa.s); const A=[pt.x+pt.hy*(pf.cx-pf.n*LW/2), pt.y-pt.hx*(pf.cx-pf.n*LW/2)], B=[pt.x+pt.hy*(pf.cx+pf.n*LW/2), pt.y-pt.hx*(pf.cx+pf.n*LW/2)]; trazo([A,B],0.5,COL.raya,0.95); }
   try{ marcasExtra(); }catch(e){ if(esc) esc.marcas=[]; console.log('marcas',e); }
   for(const {r,tr} of R) for(const t of tr) dibujaCarretera(r,'marcas',t);
+  if(modo!=='cruce'&&CFG.flechasGuia!==false){ try{ flechasGuia(p,sRef); }catch(e){ console.log('guia',e); } }
   for(const {r,tr} of R) for(const t of tr) dibujaCarretera(r,'postes',t);
   for(const is of (esc.islas||[])) llenar(is,COL.isla);
   if(modo!=='cruce'&&esc.real) senalesRuta(p,sRef);
