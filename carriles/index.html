@@ -63,6 +63,8 @@ body.real #bMas{display:inline-block}
 #ctl button.on{background:var(--azul);border-color:var(--azul)}
 body.libre #man,body.libre #sig,body.libre #cruceBox,body.libre #carrilesBox{display:none!important}
 body.libre #eta,body.libre #restante,body.libre #llega{visibility:hidden}
+#bLupa{position:fixed;right:max(10px,env(safe-area-inset-right));top:calc(max(10px,env(safe-area-inset-top)) + 68px);z-index:7;width:50px;height:50px;border-radius:50%;border:1px solid #2b323a;background:rgba(29,33,39,.94);color:var(--txt);font-size:22px;padding:0;touch-action:none;-webkit-user-select:none;user-select:none;transition:transform .15s,background-color 2s}
+body.dia #bLupa{background:rgba(227,232,238,.96);border-color:#c7cfd8}
 #osmTag{position:fixed;right:max(10px,env(safe-area-inset-right));top:calc(max(10px,env(safe-area-inset-top)) + 34px);z-index:5;font-size:11px;color:var(--sub);background:rgba(29,33,39,.8);padding:4px 9px;border-radius:9px}
 #aviso{position:fixed;right:max(10px,env(safe-area-inset-right));top:max(10px,env(safe-area-inset-top));z-index:5;font-size:12px;color:var(--sub);background:rgba(29,33,39,.8);padding:6px 10px;border-radius:10px}
 #ajustes{position:fixed;right:max(10px,env(safe-area-inset-right));bottom:70px;width:min(340px,92vw);z-index:9;padding:12px;display:none;max-height:calc(100vh - 90px);max-height:calc(100dvh - 90px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}
@@ -94,10 +96,11 @@ body.libre #eta,body.libre #restante,body.libre #llega{visibility:hidden}
 <div id="aviso">Simulación · datos de ejemplo</div>
 <div id="ctl">
   <select id="esc"><option value="A">Cruce urbano · giro dcha.</option><option value="B">Autopista · salida dcha.</option><option value="R">GPS real · TomTom</option></select>
-  <button id="bStop" title="Detener la ruta">✕ Ruta</button><button id="bAj" title="Ajustes">⚙</button><button id="bDest">📍</button><button id="bMas">⋯</button><button id="bPausa">⏸</button><button id="bVel">30 km/h</button><button id="bCam">Cámara</button><button id="bReinicia">⟲</button>
+  <button id="bStop" title="Detener la ruta">✕ Ruta</button><button id="bAj" title="Ajustes">⚙</button><button id="bMas">⋯</button><button id="bPausa">⏸</button><button id="bVel">30 km/h</button><button id="bCam">Cámara</button><button id="bReinicia">⟲</button>
 </div>
 
 <div id="halo"></div>
+<button id="bLupa" title="Buscar dirección · desliza hacia abajo para ir a casa" aria-label="Buscar dirección">🔍</button>
 <div id="radarEd" class="tarj"><b>Radar</b><div style="color:var(--sub);font-size:13px;margin-top:4px">Velocidad máxima (km/h). Vacío = la de la vía.</div><input id="radV" type="number" inputmode="numeric" min="10" max="150"><div class="bt"><button id="radOk">Guardar</button><button id="radDel">Borrar</button><button id="radNo">Cancelar</button></div></div>
 <div id="ajustes" class="tarj"><div class="cab"><b>Ajustes</b><button id="aCerrar">✕</button></div>
   <div class="fila"><span>Carriles bus y bici</span><button id="aBB"></button></div>
@@ -139,7 +142,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-10 · 07:10 · OSM con precarga + lienzo a tamaño de pantalla · scroll manual ajustes · app instalable · sin zoom de página · cámara 60°/×0,8';
+const VERSION='2026-12-10 · 10:00 · lupa arriba + casa · 2026-12-10 · 07:10 · OSM con precarga + lienzo a tamaño de pantalla · scroll manual ajustes · app instalable · sin zoom de página · cámara 60°/×0,8';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -851,7 +854,8 @@ function arrancaReal(){
 }
 function paraReal(){ real=false; document.body.classList.remove('conruta'); document.body.classList.remove('real','ctlAb'); if(gpsId!==null){ navigator.geolocation.clearWatch(gpsId); gpsId=null; } ['bPausa','bVel','bReinicia'].forEach(i=>$(i).style.display=''); $('panel').style.display=''; avisa('Simulación · datos de ejemplo'); closeDest(); }
 /* ---- destino ---- */
-function fijaDest(d){ document.body.classList.remove('libre'); dest={lat:+d.lat,lon:+d.lon,nombre:d.nombre||''}; try{ localStorage.setItem('carriles_dest',JSON.stringify(dest)); }catch(e){} closeDest(); esc=null; pedirRuta(); }
+function guardaReciente(d){ try{ const n=(d.nombre||'').replace(/^🏠 /,''); let L=JSON.parse(localStorage.getItem('destinos_rec')||'[]').filter(r=>r&&r.lat&&!(Math.abs(r.lat-d.lat)<1e-4&&Math.abs(r.lon-d.lon)<1e-4)); L.unshift({nombre:n,lat:+d.lat,lon:+d.lon}); localStorage.setItem('destinos_rec',JSON.stringify(L.slice(0,12))); }catch(e){} }
+function fijaDest(d){ guardaReciente(d); document.body.classList.remove('libre'); dest={lat:+d.lat,lon:+d.lon,nombre:d.nombre||''}; try{ localStorage.setItem('carriles_dest',JSON.stringify(dest)); }catch(e){} closeDest(); esc=null; pedirRuta(); }
 function abreDest(){ $('dest').style.display='block'; $('destQ').value=''; listaDest([]); $('destQ').focus(); }
 function closeDest(){ $('dest').style.display='none'; }
 function listaDest(res){
@@ -859,7 +863,9 @@ function listaDest(res){
   if(!res.length){ items=[]; try{ const c=JSON.parse(localStorage.getItem('casa_destino')||'null'); if(c&&c.lat) items.push({nombre:'🏠 '+(c.nombre||'Casa'),lat:c.lat,lon:c.lon}); }catch(e){}
     try{ for(const r of JSON.parse(localStorage.getItem('destinos_rec')||'[]').slice(0,6)) if(r&&r.lat) items.push({nombre:r.nombre||r.name||(r.lat+','+r.lon),lat:r.lat,lon:r.lon}); }catch(e){} }
   if(!items.length) L.textContent='Escribe para buscar…';
-  items.forEach(it=>{ const b=document.createElement('button'); b.textContent=it.nombre; b.onclick=()=>fijaDest(it); L.appendChild(b); });
+  items.forEach(it=>{ const row=document.createElement('div'); row.style.cssText='display:flex;gap:6px'; const b=document.createElement('button'); b.textContent=it.nombre; b.style.flex='1'; b.onclick=()=>fijaDest(it); row.appendChild(b);
+    if(!/^🏠/.test(it.nombre)){ const h=document.createElement('button'); h.textContent='🏠'; h.title='Guardar como casa'; h.onclick=()=>{ try{ localStorage.setItem('casa_destino',JSON.stringify({nombre:it.nombre.split(' · ').slice(-1)[0],lat:it.lat,lon:it.lon})); }catch(e){} h.textContent='✓'; setTimeout(()=>listaDest([]),600); }; row.appendChild(h); }
+    L.appendChild(row); });
 }
 let tBus=0;
 $('destQ').oninput=()=>{ clearTimeout(tBus); const q=$('destQ').value.trim(); if(q.length<3){ listaDest([]); return; }
@@ -948,7 +954,15 @@ async function libreArranca(){
   LIBRE.busy=false;
 }
 function paraRuta(){ esc=null; dest=null; fuera=0; pidiendo=false; ultRuta=-1e9; document.body.classList.remove('conruta'); try{ localStorage.removeItem('carriles_dest'); }catch(e){} $('panel').style.display='none'; avisa('Ruta detenida · elige destino con 📍'); }
-$('bStop').onclick=paraRuta; $('bMas').onclick=()=>document.body.classList.toggle('ctlAb'); $('destX').onclick=closeDest; $('bDest').onclick=()=>{ if(!real){ $('esc').value='R'; $('esc').onchange({target:$('esc')}); } else abreDest(); };
+$('bStop').onclick=paraRuta; $('bMas').onclick=()=>document.body.classList.toggle('ctlAb'); $('destX').onclick=closeDest; /* lupa: toque = abre el buscador; deslizar hacia abajo = ir a casa */
+(()=>{ const b=$('bLupa'); let x0=0,y0=0,dy=0,arr=false,mov=false;
+  b.addEventListener('pointerdown',e=>{ x0=e.clientX; y0=e.clientY; dy=0; arr=true; mov=false; try{ b.setPointerCapture(e.pointerId); }catch(_){} });
+  b.addEventListener('pointermove',e=>{ if(!arr) return; const dx=e.clientX-x0; dy=e.clientY-y0; if(dy>8&&dy>Math.abs(dx)){ mov=true; b.style.transition='none'; b.style.transform='translateY('+Math.min(dy,90)+'px)'; } });
+  const fin=e=>{ if(!arr) return; arr=false; b.style.transition=''; b.style.transform=''; if(mov&&dy>55) iraCasa(); else if(!mov||dy<10){ if(!real){ $('esc').value='R'; $('esc').onchange({target:$('esc')}); } else abreDest(); } mov=false; };
+  b.addEventListener('pointerup',fin); b.addEventListener('pointercancel',()=>{ arr=false; b.style.transform=''; mov=false; }); })();
+function casaGuardada(){ try{ const c=JSON.parse(localStorage.getItem('casa_destino')||'null'); return c&&c.lat?c:null; }catch(e){ return null; } }
+function iraCasa(){ if(!real){ $('esc').value='R'; $('esc').onchange({target:$('esc')}); return; } const c=casaGuardada();
+  if(c){ avisa('Yendo a casa…'); fijaDest({lat:c.lat,lon:c.lon,nombre:'🏠 '+(c.nombre||'Casa')}); } else { abreDest(); avisa('Aún no hay casa: pulsa 🏠 junto a una dirección'); } }
 
 /* ===== tema día / noche: automático por orilla del sol (amanecer–ocaso con la posición GPS) o manual ===== */
 function solHoy(lat,lon,f){
