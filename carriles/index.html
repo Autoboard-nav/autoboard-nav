@@ -163,7 +163,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-10 · 18:40 · enlace por código con 3D-Driver / Lecoauto (destinos compartidos)';
+const VERSION='2026-12-10 · 18:25 · marcador: 3D / 2D / flecha';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -542,6 +542,7 @@ async function iniciaGLB(buf){
     await scriptCoche3D(); if(!Coche3D.init($('coche3d'))) throw new Error('sin WebGL'); const inf=await Coche3D.carga(o.b); glbListo=true; glbMsg=o.origen+' · '+inf.largo.toFixed(1)+' m'; }
   catch(e){ glbListo=false; glbMsg='error: '+(e&&e.message||e); }
   finally{ glbCargando=false; $('coche3d').style.display=(glbListo&&CFG.glb!==false)?'block':'none'; if(typeof refAj==='function') refAj(); } }
+function marcador3d2d(){ return CFG.marcador!=='coche'?'flecha':(CFG.glb===false?'2d':'3d'); }
 function coche3dFrame(p,yaw){
   const cv=$('coche3d'); if(!glbListo||CFG.glb===false||CFG.marcador!=='coche'||!window.Coche3D){ if(cv.style.display!=='none') cv.style.display='none'; return false; }
   if(cv.style.display!=='block') cv.style.display='block';
@@ -1188,7 +1189,7 @@ window.addEventListener('beforeinstallprompt',e=>{ e.preventDefault(); instPromp
 window.addEventListener('appinstalled',()=>{ instPrompt=null; if(typeof refAj==='function') refAj(); });
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')) window.addEventListener('load',()=>{ try{ navigator.serviceWorker.register('sw.js').catch(()=>{}); }catch(e){} });
 const COLORES=['#eef1f5','#d8282f','#1f5fd6','#20252b','#9aa3ad','#3aa35c'], SUAVES=['Normal','Alta','Máxima'];
-function refAj(){ $('aWake').textContent=CFG.wake?('Sí'+(wakeEst&&wakeEst!=='sí'?' ('+wakeEst+')':'')):'No'; $('aInst').textContent=esApp()?'Instalada ✓':(instPrompt?'Instalar':'Menú ⋮ → Instalar app'); $('verV').textContent=VERSION; $('aGlb').textContent=glbCargando?'Cargando…':(glbListo?(CFG.glb===false?'Desactivado':'Activo')+' · '+glbMsg:(glbMsg||'Sin modelo')); $('aGlbR').textContent=(CFG.glbRot||0)+'°'; $('aNom').textContent=CFG.nombres===false?'No':'Sí'; $('aCamP').textContent=CFG.camParada===false?'No':'Sí'; $('cAV').textContent=Math.round((CFG.cAlt!=null?CFG.cAlt:1)*100)+'%'; $('cTV').textContent=Math.round((CFG.cTam||1)*100)+'%'; $('cPV').textContent=Math.round((CFG.cPos||0.54)*100)+'%'; $('incV').textContent=(CFG.incl||28)+'°'; $('zomV').textContent='×'+(CFG.zoom||1).toFixed(1); $('aTema').textContent=TEMA_N[['auto','dia','noche'].indexOf(CFG.tema||'auto')]+(CFG.tema==='auto'||!CFG.tema?' ('+(temaAct==='dia'?'día':'noche')+')':''); const tl=CFG.tol||0; $('tolV').textContent=(tl>0?'+':tl<0?'−':'')+Math.abs(tl)+' km/h'; const nb=Object.keys(RAD_ED).filter(k=>RAD_ED[k].del).length; $('aRad').textContent=nb?'Restaurar ('+nb+')':'Ninguno'; $('aBB').textContent=CFG.bicibus?'Sí':'No'; $('aLim').textContent=CFG.avisoLim?'Sí':'No'; $('aMar').textContent=CFG.marcador==='coche'?'Tesla Model 3':'Flecha'; $('aSuave').textContent=SUAVES[CFG.suave]||'Alta';
+function refAj(){ $('aWake').textContent=CFG.wake?('Sí'+(wakeEst&&wakeEst!=='sí'?' ('+wakeEst+')':'')):'No'; $('aInst').textContent=esApp()?'Instalada ✓':(instPrompt?'Instalar':'Menú ⋮ → Instalar app'); $('verV').textContent=VERSION; $('aGlb').textContent=glbCargando?'Cargando…':(glbListo?(CFG.glb===false?'Desactivado':'Activo')+' · '+glbMsg:(glbMsg||'Sin modelo')); $('aGlbR').textContent=(CFG.glbRot||0)+'°'; $('aNom').textContent=CFG.nombres===false?'No':'Sí'; $('aCamP').textContent=CFG.camParada===false?'No':'Sí'; $('cAV').textContent=Math.round((CFG.cAlt!=null?CFG.cAlt:1)*100)+'%'; $('cTV').textContent=Math.round((CFG.cTam||1)*100)+'%'; $('cPV').textContent=Math.round((CFG.cPos||0.54)*100)+'%'; $('incV').textContent=(CFG.incl||28)+'°'; $('zomV').textContent='×'+(CFG.zoom||1).toFixed(1); $('aTema').textContent=TEMA_N[['auto','dia','noche'].indexOf(CFG.tema||'auto')]+(CFG.tema==='auto'||!CFG.tema?' ('+(temaAct==='dia'?'día':'noche')+')':''); const tl=CFG.tol||0; $('tolV').textContent=(tl>0?'+':tl<0?'−':'')+Math.abs(tl)+' km/h'; const nb=Object.keys(RAD_ED).filter(k=>RAD_ED[k].del).length; $('aRad').textContent=nb?'Restaurar ('+nb+')':'Ninguno'; $('aBB').textContent=CFG.bicibus?'Sí':'No'; $('aLim').textContent=CFG.avisoLim?'Sí':'No'; { const m=marcador3d2d(); $('aMar').textContent=m==='3d'?(glbListo?'3D · Tesla Model 3':(glbCargando?'3D (cargando…)':'3D (sin modelo → 2D)')):m==='2d'?'2D · Tesla Model 3':'Flecha'; } $('aSuave').textContent=SUAVES[CFG.suave]||'Alta';
   const c=$('aCol'); c.innerHTML=''; COLORES.forEach(col=>{ const i=document.createElement('i'); i.style.background=col; if(col===CFG.color) i.className='on'; i.onclick=()=>{ CFG.color=col; guardaCfg(); refAj(); }; c.appendChild(i); }); }
 $('bAj').onclick=()=>{ const a=$('ajustes'); a.style.display=a.style.display==='block'?'none':'block'; refAj(); };
 $('aCerrar').onclick=()=>{ $('ajustes').style.display='none'; };
@@ -1207,7 +1208,7 @@ cv.addEventListener('pointerdown',e=>{ radStop(); radP=[e.clientX,e.clientY]; ra
 cv.addEventListener('pointermove',e=>{ if(radT&&radP&&Math.hypot(e.clientX-radP[0],e.clientY-radP[1])>14) radStop(); });
 for(const ev of ['pointerup','pointercancel','pointerleave']) cv.addEventListener(ev,radStop);
 $('aLim').onclick=()=>{ CFG.avisoLim=!CFG.avisoLim; guardaCfg(); refAj(); };
-$('aMar').onclick=()=>{ CFG.marcador=CFG.marcador==='coche'?'flecha':'coche'; guardaCfg(); refAj(); };
+$('aMar').onclick=()=>{ const m=marcador3d2d(); if(m==='3d'){ CFG.marcador='coche'; CFG.glb=false; } else if(m==='2d'){ CFG.marcador='flecha'; } else { CFG.marcador='coche'; CFG.glb=true; } guardaCfg(); $('coche3d').style.display=(glbListo&&CFG.marcador==='coche'&&CFG.glb!==false)?'block':'none'; refAj(); };
 $('aTema').onclick=()=>{ const i=['auto','dia','noche'].indexOf(CFG.tema||'auto'); CFG.tema=['auto','dia','noche'][(i+1)%3]; guardaCfg(); aplicaTema(); refAj(); };
 const pasoCfg=(k,d,mn,mx,dec)=>{ CFG[k]=Math.max(mn,Math.min(mx,+((CFG[k]||0)+d).toFixed(dec))); guardaCfg(); refAj(); };
 $('cAM').onclick=()=>pasoCfg('cAlt',-0.15,0.1,1.3,2); $('cAP').onclick=()=>pasoCfg('cAlt',0.15,0.1,1.3,2);
