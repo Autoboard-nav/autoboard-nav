@@ -65,14 +65,14 @@ body.libre #man,body.libre #sig,body.libre #cruceBox,body.libre #carrilesBox{dis
 body.libre #eta,body.libre #restante,body.libre #llega{visibility:hidden}
 #osmTag{position:fixed;right:max(10px,env(safe-area-inset-right));top:calc(max(10px,env(safe-area-inset-top)) + 34px);z-index:5;font-size:11px;color:var(--sub);background:rgba(29,33,39,.8);padding:4px 9px;border-radius:9px}
 #aviso{position:fixed;right:max(10px,env(safe-area-inset-right));top:max(10px,env(safe-area-inset-top));z-index:5;font-size:12px;color:var(--sub);background:rgba(29,33,39,.8);padding:6px 10px;border-radius:10px}
-#ajustes{position:fixed;right:max(10px,env(safe-area-inset-right));bottom:70px;width:min(340px,92vw);z-index:9;padding:12px;display:none}
-#ajustes .cab{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:16px}
+#ajustes{position:fixed;right:max(10px,env(safe-area-inset-right));bottom:70px;width:min(340px,92vw);z-index:9;padding:12px;display:none;max-height:calc(100vh - 90px);max-height:calc(100dvh - 90px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+#ajustes .cab{position:sticky;top:-12px;z-index:2;background:var(--card);padding:6px 0;display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:16px}
 #ajustes .fila{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid #2b323a;font-size:15px}
 #ajustes button{background:#262c34;color:var(--txt);border:0;border-radius:10px;padding:9px 14px;font:600 14px system-ui;min-width:96px}
 #ajustes #aCol{display:flex;gap:8px}
 #ajustes #aCol i{width:30px;height:30px;border-radius:50%;border:3px solid transparent;display:block}
 #ajustes #aCol i.on{border-color:#5aa2ff}
-#dest{position:fixed;left:50%;top:max(10px,env(safe-area-inset-top));transform:translateX(-50%);width:min(480px,92vw);z-index:9;padding:10px;display:none}
+#dest{position:fixed;left:50%;top:max(10px,env(safe-area-inset-top));transform:translateX(-50%);width:min(480px,92vw);z-index:9;padding:10px;display:none;max-height:calc(100vh - 20px);max-height:calc(100dvh - 20px);overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
 #dest input{flex:1;background:#101317;color:var(--txt);border:1px solid #2b323a;border-radius:10px;padding:11px 12px;font:600 16px system-ui}
 #dest button{background:#262c34;color:var(--txt);border:0;border-radius:10px;padding:11px 14px;font:600 15px system-ui}
 #destL{display:flex;flex-direction:column;gap:6px;margin-top:8px;max-height:45vh;overflow:auto}
@@ -139,7 +139,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-10 · 05:45 · app instalable + pantalla encendida · sin zoom de página · cámara 60°/×0,8 · OSM v3';
+const VERSION='2026-12-10 · 06:05 · ajustes con scroll · app instalable + pantalla encendida · sin zoom de página · cámara 60°/×0,8 · OSM v3';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
