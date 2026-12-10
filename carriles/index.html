@@ -139,7 +139,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-10 · 07:10 · OSM con precarga + lienzo a tamaño de pantalla · scroll manual ajustes · app instalable · sin zoom de página · cámara 60°/×0,8';
+const VERSION='2026-12-10 · 09:40 · azul de carriles más largo · 2026-12-10 · 07:10 · OSM con precarga + lienzo a tamaño de pantalla · scroll manual ajustes · app instalable · sin zoom de página · cámara 60°/×0,8';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -615,7 +615,7 @@ function escenarioReal(j){
       tope=m.s-7; paradas.push({s:tope}); }
     else if(m.lanes.length>=2){ tope=m.s-2; paradas.push({s:tope,oculta:true}); }
     if(m.lanes.length>=2){
-      const a=Math.max(fin+TAPER+4,m.s-200), b=m.s+TAPER+12; if(m.s-a<45) continue;
+      const a=Math.max(fin+TAPER+4,m.s-380), b=m.s+TAPER+12; if(m.s-a<25) continue;   /* el azul de carriles se ve desde más lejos y aguanta hasta la maniobra */
       const L=m.lanes.length; let idx=m.lanes.map((l,i)=>l.follow?i:-1).filter(i=>i>=0); const li=idx.length?idx.reduce((p,c)=>p+c,0)/idx.length:(m.tipo==='left'?0:L-1);
       const cx=L*LW/2-(li+0.5)*LW;
       bTT.push({s0:a,s1:b,n:L,cx,lanes:m.lanes}); fin=b;
