@@ -163,7 +163,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-10 · 20:55 · coche 3D nuevo (Model 3, 27k triángulos, 1,1 MB)';
+const VERSION='2026-12-10 · 21:05 · luz de freno y luces de noche';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -549,8 +549,14 @@ function coche3dFrame(p,yaw){
   const y2=yaw+(CFG.glbRot||0)*Math.PI/180, f=[Math.cos(y2),Math.sin(y2)], r=[f[1],-f[0]];
   const c3=(dx,dy,dz)=>{ const df=dx*hx+dy*hy; return [dx*hy-dy*hx, df*sinA+dz*cosA, -(df*cosA-dz*sinA)]; };
   const X=c3(-r[0],-r[1],0), Y=c3(0,0,1), Z=c3(f[0],f[1],0), T=aCam(p.x,p.y,0);
-  Coche3D.dibuja({VW,VH,FP,CX,CY,m:[X[0],X[1],X[2],0, Y[0],Y[1],Y[2],0, Z[0],Z[1],Z[2],0, T[0],T[1],-T[2],1],esc:4.9*(CFG.cTam||1),dia:temaAct==='dia'});
+  Coche3D.dibuja({VW,VH,FP,CX,CY,m:[X[0],X[1],X[2],0, Y[0],Y[1],Y[2],0, Z[0],Z[1],Z[2],0, T[0],T[1],-T[2],1],esc:4.9*(CFG.cTam||1),dia:temaAct==='dia',freno:frenoOn});
   return true; }
+/* luz de freno: coche parado o frenando (deceleración sostenida), con histéresis para que no parpadee */
+let frenoOn=false, frenoV=null, frenoT=0, frenoA=0;
+function estFreno(){ const t=performance.now(), v=(pausa&&!esc.real)?0:(vel||0);
+  if(frenoV!==null&&t>frenoT){ const dt=(t-frenoT)/1000; if(dt<1){ frenoA+=((frenoV-v)/dt-frenoA)*Math.min(1,dt*4); } else frenoA=0; }
+  frenoV=v; frenoT=t;
+  frenoOn=frenoOn?!(v>1.5&&frenoA<0.5):(v<1.0||frenoA>1.5); return frenoOn; }
 function coche(p){
   const yaw=carHdg!==null&&isFinite(carHdg)?carHdg:hdgSuave, h=[Math.cos(yaw),Math.sin(yaw)], r=[h[1],-h[0]];
   const KC=(CFG.marcador==='coche'?1.25:1)*(CFG.cTam||1), KZ=KC*(CFG.cAlt!=null?CFG.cAlt:1), W2=(u,v,z)=>[p.x+h[0]*u*KC+r[0]*v*KC,p.y+h[1]*u*KC+r[1]*v*KC,(z||0)*KZ];
@@ -560,6 +566,8 @@ function coche(p){
   const C=[[2.75,-0.4],[2.6,-0.8],[2.2,-0.93],[0.9,-0.95],[-0.6,-0.95],[-1.6,-0.9],[-1.95,-0.65],[-2.0,0],[-1.95,0.65],[-1.6,0.9],[-0.6,0.95],[0.9,0.95],[2.2,0.93],[2.6,0.8],[2.75,0.4]];
   const CB=[[0.95,-0.76],[-0.95,-0.82],[-1.55,-0.66],[-1.62,0],[-1.55,0.66],[-0.95,0.82],[0.95,0.76],[1.2,0]];
   const sombra=C.map(q=>W2(q[0]*1.08,q[1]*1.18,0)); llenar(sombra,'#000000',0.35);
+  const fr=estFreno(), noche=temaAct!=='dia';
+  if(noche){ for(let k=0;k<5;k++){ const L=14-k*2.2, w=0.8+(L-2.6)*0.2; llenar([W2(2.6,-0.7),W2(2.6+L,-w),W2(2.6+L,w),W2(2.6,0.7)],'#ffeec8',0.028); } }   /* haz de los faros sobre el asfalto: capas que se apilan hacia el coche */
   if(coche3dFrame(p,yaw)) return;                                              /* modelo GLB (si hay): se dibuja en su propio lienzo WebGL */
   const muros=(P,z0,z1,colr,ordenar)=>{ const q=[]; for(let i=0;i<P.length;i++){ const a=P[i],b=P[(i+1)%P.length]; const A=W2(a[0],a[1],z0),B=W2(b[0],b[1],z0),B2=W2(b[0],b[1],z1),A2=W2(a[0],a[1],z1); const d=aCam((A[0]+B[0])/2,(A[1]+B[1])/2,(z0+z1)/2)[2]; q.push({d,poly:[A,B,B2,A2],lado:a[1]+b[1]}); }
     q.sort((x,y)=>y.d-x.d); for(const w of q) llenar(w.poly,Math.abs(w.lado)>0.4?medio:colr,1); };
@@ -569,7 +577,7 @@ function coche(p){
   muros(CB,0.78,1.38,'#12171d');
   llenar(CB.map(q=>W2(q[0],q[1],1.38)),'#1a2128',1);                          /* techo de cristal */
   llenar([W2(0.7,-0.45,1.39),W2(-0.2,-0.5,1.39),W2(-0.2,0.5,1.39),W2(0.7,0.45,1.39)],'#2b3640',0.8);
-  trazo([W2(-1.99,-0.62,0.66),W2(-1.99,0.62,0.66)],0.16,'#ff3b30',1);          /* piloto trasero */
+  trazo([W2(-1.99,-0.62,0.66),W2(-1.99,0.62,0.66)],fr?0.26:0.16,fr?'#ff6a55':(noche?'#ff3b30':'#b8281f'),1);          /* piloto trasero */
   trazo([W2(-2.01,-0.5,0.5),W2(-2.01,0.5,0.5)],0.07,'#ffffff',0.7);
 }
 

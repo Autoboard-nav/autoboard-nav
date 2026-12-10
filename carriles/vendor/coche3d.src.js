@@ -7,7 +7,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 
 let dracoRuta='vendor/draco/';
 export function ruta(r){ dracoRuta=r; }
-let renderer=null, scene=null, cam=null, grupo=null, modelo=null, hemi=null, sol=null, largo=1, ok=false;
+let luzT=[], luzD=[], renderer=null, scene=null, cam=null, grupo=null, modelo=null, hemi=null, sol=null, largo=1, ok=false;
 export function init(canvas){
   if(renderer) return true;
   try{ renderer=new WebGLRenderer({canvas,alpha:true,antialias:true,premultipliedAlpha:true,powerPreference:'high-performance'}); }catch(e){ renderer=null; return false; }
@@ -27,6 +27,8 @@ export function carga(buf){
       const env=new Group(); env.add(m); m.position.set(-c.x,-bb.min.y,-c.z);   /* centrado en planta y apoyado en el suelo */
       let rot=0; if(sz.x>sz.z*1.15) rot=Math.PI/2;                          /* si el largo va en X, se gira para que el largo quede en Z */
       env.rotation.y=rot; env.updateMatrix(); largo=Math.max(sz.x,sz.z)||1;
+      luzT=[]; luzD=[]; const vistos=new Set();                              /* luces del modelo, por nombre de material: pilotos traseros y faros */
+      m.traverse(o=>{ if(!o.isMesh||!o.material||vistos.has(o.material)) return; vistos.add(o.material); const n=o.material.name||''; if(n==='Material.002'||n==='Material.007') luzT.push(o.material); else if(n==='LED_PHARE') luzD.push(o.material); });
       modelo=env; grupo.add(env); ok=true; res({largo,alto:sz.y,ancho:Math.min(sz.x,sz.z),bb:[bb.min.toArray(),bb.max.toArray()]});
     },err=>rej(err));
   });
@@ -41,6 +43,8 @@ export function dibuja(p){
   cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
   grupo.matrix.fromArray(p.m); grupo.matrix.scale(new Vector3(p.esc/largo,p.esc/largo,p.esc/largo)); grupo.matrixWorld.copy(grupo.matrix); grupo.matrixWorldNeedsUpdate=false;
   grupo.children.forEach(c=>{ c.updateMatrixWorld(true); });
+  for(const q of luzT){ q.emissive.setRGB(1,0,0); q.emissiveIntensity=p.freno?1.2:(p.dia?0:0.4); }     /* piloto trasero: freno = fuerte, noche = tenue */
+  for(const q of luzD){ q.emissive.setRGB(1,0.93,0.78); q.emissiveIntensity=p.dia?0:1.8; }                  /* faros: encendidos de noche */
   hemi.intensity=p.dia?1.9:1.3; sol.intensity=p.dia?2.4:1.6; hemi.color.set(p.dia?0xffffff:0xaebbd6);
   renderer.render(scene,cam);
 }
