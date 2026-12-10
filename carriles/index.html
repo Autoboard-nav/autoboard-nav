@@ -64,9 +64,10 @@ body.real #bMas{display:inline-block}
 body.libre #man,body.libre #sig,body.libre #cruceBox,body.libre #carrilesBox{display:none!important}
 body.libre #eta,body.libre #restante,body.libre #llega{visibility:hidden}
 #calleAct{position:fixed;left:50%;transform:translateX(-50%);top:max(10px,env(safe-area-inset-top));z-index:5;display:none;padding:7px 18px;font-weight:650;font-size:clamp(15px,3.3vh,24px);max-width:34vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-radius:12px}
-#bLupa{position:fixed;right:max(10px,env(safe-area-inset-right));top:calc(max(10px,env(safe-area-inset-top)) + 68px);z-index:7;width:50px;height:50px;border-radius:50%;border:1px solid #2b323a;background:rgba(29,33,39,.94);color:var(--txt);font-size:22px;padding:0;touch-action:none;-webkit-user-select:none;user-select:none;transition:transform .15s,background-color 2s}
+#bLupa{position:fixed;right:max(10px,env(safe-area-inset-right));top:max(10px,env(safe-area-inset-top));z-index:7;width:50px;height:50px;border-radius:50%;border:1px solid #2b323a;background:rgba(29,33,39,.94);color:var(--txt);font-size:22px;padding:0;touch-action:none;-webkit-user-select:none;user-select:none;transition:transform .15s,background-color 2s}
 body.dia #bLupa{background:rgba(227,232,238,.96);border-color:#c7cfd8}
 #osmTag{position:fixed;right:max(10px,env(safe-area-inset-right));top:calc(max(10px,env(safe-area-inset-top)) + 34px);z-index:5;font-size:11px;color:var(--sub);background:rgba(29,33,39,.8);padding:4px 9px;border-radius:9px}
+#aviso:not(.on){display:none}
 #aviso{position:fixed;right:max(10px,env(safe-area-inset-right));top:max(10px,env(safe-area-inset-top));z-index:5;font-size:12px;color:var(--sub);background:rgba(29,33,39,.8);padding:6px 10px;border-radius:10px}
 #ajustes{position:fixed;right:max(10px,env(safe-area-inset-right));bottom:70px;width:min(340px,92vw);z-index:9;padding:12px;display:none;max-height:calc(100vh - 90px);max-height:calc(100dvh - 90px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}
 #ajustes .cab{position:sticky;top:-12px;z-index:2;background:var(--card);padding:6px 0;display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:16px}
@@ -113,6 +114,8 @@ body.dia #bLupa{background:rgba(227,232,238,.96);border-color:#c7cfd8}
   <div class="fila"><span>Color</span><span id="aCol"></span></div>
   <div class="fila"><span>Pantalla siempre encendida</span><button id="aWake"></button></div>
   <div class="fila"><span>App</span><button id="aInst"></button></div>
+  <div class="fila"><span>Estado</span><b id="aEst" style="font-size:.8em;text-align:right"></b></div>
+  <div class="fila"><span>OpenStreetMap</span><b id="aOsm" style="font-size:.8em;text-align:right">—</b></div>
   <div class="fila"><span>Versión</span><b id="verV" style="font-size:.8em"></b></div>
   <div class="fila"><span>Inclinación del mapa</span><span class="step"><button id="incM">−</button><b id="incV"></b><button id="incP">+</button></span></div>
   <div class="fila"><span>Zoom del mapa</span><span class="step"><button id="zomM">−</button><b id="zomV"></b><button id="zomP">+</button></span></div>
@@ -148,7 +151,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-10 · 09:35 · fusión: coche ajustable, enlaces que se estrechan, OSM en carrera, sin tramos en el aire';
+const VERSION='2026-12-10 · 10:05 · lupa arriba, estado y OSM en ajustes · '+'09:35 fusión';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -666,8 +669,8 @@ const OSM_VIAS='motorway|trunk|primary|secondary|tertiary|unclassified|residenti
 function aLL(x,y,o){ return [o.lat+y/(DEG*ER), o.lon+x/(DEG*ER*Math.cos(o.lat*DEG))]; }
 function enO(o,u,v){ return [o.x+o.hx*u+o.hy*v,o.y+o.hy*u-o.hx*v]; }
 let osmErr='', osmEnd='';
-function osmTag(){ const E=esc, t=$('osmTag'); if(!t) return; if(!E||!E.real||!E.osm){ t.hidden=true; return; } t.hidden=false; const o=E.osm;
-  const txt=o.pend?'OSM · cargando…':(o.fallos?'OSM ✗ '+osmErr+' · reintento':(o.ok?'OSM ✓ '+(o.vias||0)+' vías'+(osmEnd?' · '+osmEnd:'')+(o.cargado>o.hasta?' · precargado '+(Math.round(o.cargado/100)/10)+' km':''):'OSM · …')); if(t.textContent!==txt) t.textContent=txt; t.style.color=o.fallos?'#ff8a7a':''; }
+function osmTag(){ const E=esc, t=$('osmTag'); if(!t) return; t.hidden=true; const ao=$('aOsm'); if(!E||!E.real||!E.osm){ if(ao) ao.textContent='—'; return; } const o=E.osm;
+  const txt=o.pend?'OSM · cargando…':(o.fallos?'OSM ✗ '+osmErr+' · reintento':(o.ok?'OSM ✓ '+(o.vias||0)+' vías'+(osmEnd?' · '+osmEnd:'')+(o.cargado>o.hasta?' · precargado '+(Math.round(o.cargado/100)/10)+' km':''):'OSM · …')); if(ao){ if(ao.textContent!==txt) ao.textContent=txt; ao.style.color=o.fallos?'#ff8a7a':''; } }
 const OSM_EP=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter','https://overpass.openstreetmap.fr/api/interpreter'];
 let osmEnVuelo=new Map();
 const osmHash=q=>{ let h=5381; for(let i=0;i<q.length;i++) h=((h<<5)+h+q.charCodeAt(i))|0; return (h>>>0).toString(36)+q.length; };
@@ -860,7 +863,10 @@ function osmConstruye(E,els,sA,sB){
 let real=false, gpsId=null, fix=null, tFix=0, sGPS=0, dest=null, pidiendo=false, fuera=0, ultRuta=-1e9, clave='';
 async function claveTT(){ if(clave) return clave; try{ const k=(localStorage.getItem('clave_tomtom')||'').trim(); if(k) return clave=k; }catch(e){}
   try{ const t=await (await fetch('../index.html')).text(); const m=t.match(/tomtom:'([^']+)'/); if(m) return clave=m[1]; }catch(e){} return ''; }
-function avisa(t){ $('aviso').textContent=t; }
+let avisoTm=0;
+function avisa(t){ const a=$('aviso'); a.textContent=t; const e=$('aEst'); if(e) e.textContent=t;
+  /* arriba a la derecha ya no hay información permanente: solo avisos puntuales (errores, cálculo, llegada) durante 6 s; el estado vive en Ajustes */
+  clearTimeout(avisoTm); if(/^(GPS real|Conducción libre|Simulación|Esperando)/.test(t)){ a.classList.remove('on'); return; } a.classList.add('on'); a.style.right='calc(max(10px,env(safe-area-inset-right)) + 62px)'; avisoTm=setTimeout(()=>a.classList.remove('on'),6000); }
 async function pedirRuta(){
   if(!fix||!dest||pidiendo) return; pidiendo=true; ultRuta=performance.now(); avisa('Calculando ruta…');
   try{
