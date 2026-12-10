@@ -18,7 +18,7 @@ body.dia #dest input{background:#f4f6f9;border-color:#c7cfd8}
 body.dia #aviso,body.dia #osmTag{background:rgba(255,255,255,.85)}
 *{box-sizing:border-box}
 html,body{touch-action:pan-x pan-y;margin:0;height:100%;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;touch-action:manipulation}
-#escena{position:fixed;inset:0;display:block}
+#escena{position:fixed;left:0;top:0;width:100vw;height:100vh;height:100dvh;display:block}   /* tamaño CSS explícito: sin él, en pantallas con densidad >1 (móviles) el lienzo se mostraba a su tamaño en píxeles reales */
 #panel{position:fixed;left:max(10px,env(safe-area-inset-left));top:max(10px,env(safe-area-inset-top));width:clamp(250px,31vw,360px);display:flex;flex-direction:column;gap:8px;z-index:5}
 .tarj{background:rgba(29,33,39,.94);border-radius:14px;box-shadow:0 4px 18px rgba(0,0,0,.45)}
 #cruceBox{overflow:hidden;height:clamp(170px,34vh,300px);display:none;position:relative}
@@ -139,7 +139,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-10 · 06:20 · scroll manual ajustes · app instalable + pantalla encendida · sin zoom de página · cámara 60°/×0,8 · OSM v3';
+const VERSION='2026-12-10 · 06:50 · lienzo a tamaño de pantalla (móvil) · scroll manual ajustes · app instalable + pantalla encendida · sin zoom de página · cámara 60°/×0,8 · OSM v3';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
