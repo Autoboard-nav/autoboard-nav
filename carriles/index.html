@@ -139,7 +139,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-10 · 06:50 · lienzo a tamaño de pantalla (móvil) · scroll manual ajustes · app instalable + pantalla encendida · sin zoom de página · cámara 60°/×0,8 · OSM v3';
+const VERSION='2026-12-10 · 07:10 · OSM con precarga + lienzo a tamaño de pantalla · scroll manual ajustes · app instalable · sin zoom de página · cámara 60°/×0,8';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -638,7 +638,7 @@ function aLL(x,y,o){ return [o.lat+y/(DEG*ER), o.lon+x/(DEG*ER*Math.cos(o.lat*DE
 function enO(o,u,v){ return [o.x+o.hx*u+o.hy*v,o.y+o.hy*u-o.hx*v]; }
 let osmErr='', osmEnd='';
 function osmTag(){ const E=esc, t=$('osmTag'); if(!t) return; if(!E||!E.real||!E.osm){ t.hidden=true; return; } t.hidden=false; const o=E.osm;
-  const txt=o.pend?'OSM · cargando…':(o.fallos?'OSM ✗ '+osmErr+' · reintento':(o.ok?'OSM ✓ '+(o.vias||0)+' vías'+(osmEnd?' · '+osmEnd:''):'OSM · …')); if(t.textContent!==txt) t.textContent=txt; t.style.color=o.fallos?'#ff8a7a':''; }
+  const txt=o.pend?'OSM · cargando…':(o.fallos?'OSM ✗ '+osmErr+' · reintento':(o.ok?'OSM ✓ '+(o.vias||0)+' vías'+(osmEnd?' · '+osmEnd:'')+(o.cargado>o.hasta?' · precargado '+(Math.round(o.cargado/100)/10)+' km':''):'OSM · …')); if(t.textContent!==txt) t.textContent=txt; t.style.color=o.fallos?'#ff8a7a':''; }
 const OSM_EP=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
 let osmEnVuelo=new Map();
 const osmHash=q=>{ let h=5381; for(let i=0;i<q.length;i++) h=((h<<5)+h+q.charCodeAt(i))|0; return (h>>>0).toString(36)+q.length; };
@@ -648,29 +648,47 @@ async function osmPide(q){
   const k=osmHash(q); if(osmEnVuelo.has(k)) return osmEnVuelo.get(k);          /* misma consulta en curso: no se repite (evita saturar a Overpass) */
   const pr=(async()=>{
     const ch=await osmCacheLee(k); if(ch&&!ch.old){ osmErr=''; return ch; }
-    const det=[]; const eps=OSM_EP.slice(); 
+    const det=[]; let eps=OSM_EP.slice(); try{ const bueno=localStorage.getItem('carriles_ep'); const k2=eps.findIndex(e=>e===bueno); if(k2>0) eps.unshift(eps.splice(k2,1)[0]); }catch(e){}   /* el último servidor que respondió va primero */
+    
     for(const ep of eps){ const nom=ep.split('/')[2].replace(/^(www\.|maps\.|overpass[.-])/,'').split('.')[0];
       try{ const ac=new AbortController(), t=setTimeout(()=>ac.abort(),20000);
         const r=await fetch(ep,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'},signal:ac.signal}); clearTimeout(t);
-        if(r.ok){ const j=await r.json(); if(j&&Array.isArray(j.elements)){ osmEnd=nom; osmCacheEscribe(k,j); osmErr=''; return j; } det.push(nom+':datos'); }
+        if(r.ok){ const j=await r.json(); if(j&&Array.isArray(j.elements)){ osmEnd=nom; try{ localStorage.setItem('carriles_ep',ep); }catch(e){} osmCacheEscribe(k,j); osmErr=''; return j; } det.push(nom+':datos'); }
         else{ det.push(nom+':'+r.status); if(r.status===400) { osmErr='HTTP 400'; return null; } }
       }catch(e){ det.push(nom+':'+((e&&e.name==='AbortError')?'tiempo':'red')); } }
     osmErr=det.join(' '); if(ch&&ch.old){ osmErr+=' (caché antigua)'; return ch.d; }   /* sin red: se usa la última copia guardada, aunque tenga días */
     return null; })();
   osmEnVuelo.set(k,pr); try{ return await pr; } finally{ osmEnVuelo.delete(k); }
 }
+/* consulta Overpass de un trozo de ruta [sA,sB] (m). Los trozos son de 1500 m alineados (0-1500, 1500-3000…), así la consulta es la misma
+   conduzcas desde donde conduzcas y se puede precargar y guardar en caché. */
+const OSM_TROZO=1500;
+function osmConsulta(E,sA,sB){
+  const pl=[]; for(let s=Math.max(0,sA-30);s<=sB;s+=100){ const p=E.ruta.at(s), ll=aLL(p.x,p.y,E.origen); pl.push(ll[0].toFixed(6),ll[1].toFixed(6)); } { const p=E.ruta.at(sB), ll=aLL(p.x,p.y,E.origen); pl.push(ll[0].toFixed(6),ll[1].toFixed(6)); }
+  const line=pl.join(',');
+  /* ligera: solo 2 búsquedas «around» (vías y radares); pasos de peatones, cedas, stops y badenes se piden como nodos de esas vías */
+  const q='[out:json][timeout:25];(way["highway"~"^('+OSM_VIAS+')$"](around:10,'+line+');)->.v;(.v;node(w.v)["highway"~"^(crossing|give_way|stop)$"];node(w.v)["traffic_calming"~"^(table|hump|bump|cushion)$"];node["highway"="speed_camera"](around:25,'+line+'););out geom tags;';
+  return {q,line};
+}
+/* precarga: pide (y guarda en caché) los trozos de ruta de delante, uno a uno, sin construir nada; al llegar a ellos ya están */
+async function osmPrecarga(){
+  const E=esc; if(!E||!E.real||E.libre||!E.osm||E.osm.preBusy) return; const o=E.osm; if(o.pre===undefined) o.pre=o.hasta||0;
+  if(o.pre>=E.ruta.len-20||o.pre>=sCoche+9000) return; if(performance.now()-(o.preT||-1e9)<(o.preFallo?30000:600)) return;
+  const sA=o.pre, sB=Math.min(E.ruta.len,(Math.floor(sA/OSM_TROZO)+1)*OSM_TROZO); if(sB<=sA+20){ o.pre=sB; return; }
+  o.preBusy=true; o.preT=performance.now();
+  try{ const j=await osmPide(osmConsulta(E,sA,sB).q); if(E!==esc) return; if(j&&Array.isArray(j.elements)){ o.pre=sB; o.preFallo=0; o.cargado=sB; } else o.preFallo=1; }catch(e){ o.preFallo=1; }
+  o.preBusy=false;
+}
 async function osmVentana(){
   const E=esc; if(!E||!E.real||!E.osm||E.osm.pend) return;
   if(E.libre){ if(E.osm.hasta>0) return; E.osm.pend=true; const els=E.libreEls||[]; try{ osmPerfil(E,els,0,E.ruta.len); osmConstruye(E,els,0,E.ruta.len); E.osm.ok=1; }catch(e){ E.osm.fallos++; osmErr='datos'; console.log('osm libre',e); } E.osm.hasta=E.ruta.len; E.osm.pend=false; osmTag(); return; }
   if(E.osm.fallos>=3){ if(performance.now()-(E.osm.t||0)<60000) return; E.osm.fallos=0; }       /* tras 3 fallos reintenta cada minuto en vez de rendirse */
-  const sA=E.osm.hasta, sB=Math.min(E.ruta.len,Math.ceil((Math.max(sA,sCoche)+2500)/500)*500);   /* ventana a múltiplos de 500 m: la misma ruta repite la misma consulta y entra en caché */
+  const sA=E.osm.hasta, sB=Math.min(E.ruta.len,(Math.floor(sA/OSM_TROZO)+1)*OSM_TROZO);
    if(sB<=sA+20) return;
   E.osm.pend=true; E.osm.t=performance.now(); osmTag();
-  const pl=[]; for(let s=Math.max(0,sA-30);s<=sB;s+=60){ const p=E.ruta.at(s), ll=aLL(p.x,p.y,E.origen); pl.push(ll[0].toFixed(6),ll[1].toFixed(6)); } { const p=E.ruta.at(sB), ll=aLL(p.x,p.y,E.origen); pl.push(ll[0].toFixed(6),ll[1].toFixed(6)); }
-  const line=pl.join(',');
-  /* ligera: solo 2 búsquedas «around» (vías y radares); pasos de peatones, cedas, stops y badenes se piden como nodos de esas vías */
-  const q='[out:json][timeout:25];(way["highway"~"^('+OSM_VIAS+')$"](around:10,'+line+');)->.v;(.v;node(w.v)["highway"~"^(crossing|give_way|stop)$"];node(w.v)["traffic_calming"~"^(table|hump|bump|cushion)$"];node["highway"="speed_camera"](around:25,'+line+'););out geom tags;';
-  let j=await osmPide(q);
+  const q=osmConsulta(E,sA,sB), line=q.line;
+  E.osm.preBusy=E.osm.preBusy||false; if(E.osm.pre===undefined||E.osm.pre<sA) E.osm.pre=sA;
+  let j=await osmPide(q.q);
   if(!j&&osmErr==='HTTP 400'){ const q0='[out:json][timeout:25];(way["highway"~"^('+OSM_VIAS+')$"](around:10,'+line+');node["highway"="crossing"](around:8,'+line+');node["highway"="speed_camera"](around:25,'+line+'););out geom tags;'; j=await osmPide(q0); }   /* si el servidor rechaza la consulta ligera, vuelve a la simple (sin cedas/stops/badenes) */
   if(E!==esc) return;
   E.osm.pend=false;
@@ -822,6 +840,7 @@ function actualizaReal(dt){
   sCoche+=(obj-sCoche)*Math.min(1,dt*4); sCoche=Math.max(0,Math.min(esc.ruta.len,sCoche)); vel=fix.spd;
   osmTag();
   if(esc.osm&&!esc.osm.pend&&esc.osm.hasta<esc.ruta.len&&sCoche>esc.osm.hasta-1200&&performance.now()-(esc.osm.t||0)>(esc.osm.fallos?15000:1000)) osmVentana();
+  osmPrecarga();
   if(!esc.libre&&esc.ruta.len-sCoche<12&&!esc.llegado){ esc.llegado=true; avisa('Has llegado'); const e0=esc; setTimeout(()=>{ if(esc===e0){ dest=null; try{ localStorage.removeItem('carriles_dest'); }catch(e){} LIBRE.t=-1e9; libreArranca(); } },4000); }   /* tras llegar, la carretera sigue: conducción libre */
 }
 function arrancaReal(){
