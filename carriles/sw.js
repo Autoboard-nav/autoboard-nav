@@ -1,6 +1,6 @@
 /* Service worker de Carriles: hace la app instalable y la abre sin red. Red primero (siempre la última versión); caché solo de respaldo.
    Las APIs (TomTom, Overpass, MapTiler) son de otros orígenes y no se tocan. */
-const V='carriles-v2', BASE=['./','./index.html','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
+const V='carriles-v3', BASE=['./vendor/coche3d.js','./','./index.html','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
 self.addEventListener('install',e=>{ e.waitUntil(caches.open(V).then(c=>c.addAll(BASE)).then(()=>self.skipWaiting())); });
 self.addEventListener('activate',e=>{ e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith('carriles-v')&&k!==V).map(k=>caches.delete(k)))).then(()=>self.clients.claim())); });
 self.addEventListener('fetch',e=>{ const r=e.request, u=new URL(r.url);
