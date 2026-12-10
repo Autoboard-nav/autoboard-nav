@@ -144,7 +144,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-10 · 08:30 · flechas de carril B (sólidas) · 08:10 · fusión: lupa, rampas, niveles, halo, flechas guía, carretera sin ruta, nombre de calle · 07:10 · OSM con precarga';
+const VERSION='2026-12-10 · 09:40 · 5.º servidor OSM · flechas de carril B (sólidas) · 08:10 · fusión: lupa, rampas, niveles, halo, flechas guía, carretera sin ruta, nombre de calle · 07:10 · OSM con precarga';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -664,7 +664,7 @@ function enO(o,u,v){ return [o.x+o.hx*u+o.hy*v,o.y+o.hy*u-o.hx*v]; }
 let osmErr='', osmEnd='';
 function osmTag(){ const E=esc, t=$('osmTag'); if(!t) return; if(!E||!E.real||!E.osm){ t.hidden=true; return; } t.hidden=false; const o=E.osm;
   const txt=o.pend?'OSM · cargando…':(o.fallos?'OSM ✗ '+osmErr+' · reintento':(o.ok?'OSM ✓ '+(o.vias||0)+' vías'+(osmEnd?' · '+osmEnd:'')+(o.cargado>o.hasta?' · precargado '+(Math.round(o.cargado/100)/10)+' km':''):'OSM · …')); if(t.textContent!==txt) t.textContent=txt; t.style.color=o.fallos?'#ff8a7a':''; }
-const OSM_EP=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
+const OSM_EP=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter','https://overpass.openstreetmap.fr/api/interpreter'];
 let osmEnVuelo=new Map();
 const osmHash=q=>{ let h=5381; for(let i=0;i<q.length;i++) h=((h<<5)+h+q.charCodeAt(i))|0; return (h>>>0).toString(36)+q.length; };
 async function osmCacheLee(k){ try{ const c=await caches.open('carriles-osm'), r=await c.match('/osm-cache/'+k); if(!r) return null; const j=await r.json(); return (Date.now()-j.t<14*864e5)?j.d:{old:true,d:j.d}; }catch(e){ return null; } }
@@ -675,12 +675,19 @@ async function osmPide(q){
     const ch=await osmCacheLee(k); if(ch&&!ch.old){ osmErr=''; return ch; }
     const det=[]; let eps=OSM_EP.slice(); try{ const bueno=localStorage.getItem('carriles_ep'); const k2=eps.findIndex(e=>e===bueno); if(k2>0) eps.unshift(eps.splice(k2,1)[0]); }catch(e){}   /* el último servidor que respondió va primero */
     
-    for(const ep of eps){ const nom=ep.split('/')[2].replace(/^(www\.|maps\.|overpass[.-])/,'').split('.')[0];
-      try{ const ac=new AbortController(), t=setTimeout(()=>ac.abort(),20000);
-        const r=await fetch(ep,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'},signal:ac.signal}); clearTimeout(t);
-        if(r.ok){ const j=await r.json(); if(j&&Array.isArray(j.elements)){ osmEnd=nom; try{ localStorage.setItem('carriles_ep',ep); }catch(e){} osmCacheEscribe(k,j); osmErr=''; return j; } det.push(nom+':datos'); }
-        else{ det.push(nom+':'+r.status); if(r.status===400) { osmErr='HTTP 400'; return null; } }
-      }catch(e){ det.push(nom+':'+((e&&e.name==='AbortError')?'tiempo':'red')); } }
+    /* servidores en carrera escalonada: el 1.º arranca ya, y cada 3,5 s sin respuesta se lanza el siguiente SIN cancelar los anteriores; gana el primero que contesta con datos */
+    const gana=await new Promise(res=>{ let vivos=eps.length, fin=false; const cierra=v=>{ if(!fin){ fin=true; res(v); } };
+      eps.forEach((ep,ix)=>{ const nom=ep.split('/')[2].replace(/^(www\.|maps\.|overpass[.-])/,'').split('.')[0];
+        const lanza=async()=>{ if(fin){ return; }
+          try{ const ac=new AbortController(), tm=setTimeout(()=>ac.abort(),22000);
+            const r=await fetch(ep,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'},signal:ac.signal}); clearTimeout(tm);
+            if(r.ok){ const j=await r.json(); if(j&&Array.isArray(j.elements)){ osmEnd=nom; try{ localStorage.setItem('carriles_ep',ep); }catch(e){} cierra({j}); return; } det.push(nom+':datos'); }
+            else{ det.push(nom+':'+r.status); if(r.status===400){ cierra({bad:true}); return; } }
+          }catch(e){ det.push(nom+':'+((e&&e.name==='AbortError')?'tiempo':'red')); }
+          if(--vivos<=0) cierra(null); };
+        setTimeout(lanza,ix*3500); }); });
+    if(gana&&gana.bad){ osmErr='HTTP 400'; return null; }
+    if(gana&&gana.j){ osmCacheEscribe(k,gana.j); osmErr=''; return gana.j; }
     osmErr=det.join(' '); if(ch&&ch.old){ osmErr+=' (caché antigua)'; return ch.d; }   /* sin red: se usa la última copia guardada, aunque tenga días */
     return null; })();
   osmEnVuelo.set(k,pr); try{ return await pr; } finally{ osmEnVuelo.delete(k); }
