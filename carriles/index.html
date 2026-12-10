@@ -896,6 +896,7 @@ function osmConstruye(E,els,sA,sB){
   E.osm.vias=(E.osm.vias||0)+nuevas.length;
 }
 /* ---- estado real ---- */
+let libreProv=false, tFinRuta=0;
 let real=false, gpsId=null, fix=null, tFix=0, sGPS=0, dest=null, pidiendo=false, fuera=0, ultRuta=-1e9, clave='';
 async function claveTT(){ if(clave) return clave; try{ const k=(localStorage.getItem('clave_tomtom')||'').trim(); if(k) return clave=k; }catch(e){}
   try{ const t=await (await fetch('../index.html')).text(); const m=t.match(/tomtom:'([^']+)'/); if(m) return clave=m[1]; }catch(e){} return ''; }
@@ -910,7 +911,7 @@ async function pedirRuta(){
     const hd=Number.isFinite(fix.hd)&&fix.spd>1.5?'&vehicleHeading='+Math.round(((fix.hd%360)+360)%360):'';
     const u='https://api.tomtom.com/routing/1/calculateRoute/'+fix.lat.toFixed(6)+','+fix.lon.toFixed(6)+':'+dest.lat.toFixed(6)+','+dest.lon.toFixed(6)+'/json?key='+k+'&routeType=fastest&traffic=true&travelMode=car&instructionsType=text&language=es-ES&sectionType=traffic&sectionType=speedLimit&sectionType=lanes&sectionType=motorway'+hd;
     const r=await fetch(u); if(!r.ok) throw new Error('TomTom '+r.status); const sc=escenarioReal(await r.json()); if(!dest){ pidiendo=false; return; } if(!sc) throw new Error('ruta vacía');
-    esc=sc; sCoche=0; sGPS=0; hdgSuave=null; carHdg=null; fuera=0; document.body.classList.remove('libre'); osmVentana(); avisa('GPS real · '+(dest.nombre||'destino')); $('panel').style.display=''; document.body.classList.add('conruta');
+    esc=sc; sCoche=0; sGPS=0; hdgSuave=null; carHdg=null; fuera=0; document.body.classList.remove('libre'); libreProv=false; osmVentana(); avisa('GPS real · '+(dest.nombre||'destino')); $('panel').style.display=''; document.body.classList.add('conruta');
   }catch(e){ avisa('Error de ruta: '+e.message); }
   pidiendo=false;
 }
@@ -923,7 +924,7 @@ function onFix(p){
   const i0=Math.max(0,Math.floor((sGPS-60)/PASO)), i1=Math.min(pts.length-1,Math.ceil((sGPS+300)/PASO)); let bi=-1,bd=1e9;
   for(let i=i0;i<=i1;i++){ const d=Math.hypot(pts[i][0]-x,pts[i][1]-y); if(d<bd){ bd=d; bi=i; } }
   if(bi>=0&&bd<Math.max(35,fix.acc*1.5)){ sGPS=cum[bi]; fuera=0; const lv=esc.limiteAt(sGPS); if(lv!=='–') esc._lv=lv; }
-  else if(++fuera>=3&&performance.now()-ultRuta>8000){ if(esc.libre) libreArranca(); else{ avisa('Fuera de ruta · recalculando…'); pedirRuta(); } }
+  else if(++fuera>=3&&performance.now()-ultRuta>8000){ if(esc.libre) libreArranca(); else{ avisa('Fuera de ruta · recalculando…'); libreProv=true; LIBRE.t=-1e9; libreArranca(); pedirRuta(); } }   /* mientras se recalcula, la carretera sigue: conducción libre provisional */
   if(esc.libre&&esc.ruta.len-sGPS<500) libreArranca();
 }
 function actualizaReal(dt){
@@ -932,7 +933,8 @@ function actualizaReal(dt){
   osmTag();
   if(esc.osm&&!esc.osm.pend&&esc.osm.hasta<esc.ruta.len&&sCoche>esc.osm.hasta-1200&&performance.now()-(esc.osm.t||0)>(esc.osm.fallos?15000:1000)) osmVentana();
   osmPrecarga();
-  if(!esc.libre&&esc.ruta.len-sCoche<12&&!esc.llegado){ esc.llegado=true; avisa('Has llegado'); const e0=esc; setTimeout(()=>{ if(esc===e0){ dest=null; try{ localStorage.removeItem('carriles_dest'); }catch(e){} LIBRE.t=-1e9; libreArranca(); } },4000); }   /* tras llegar, la carretera sigue: conducción libre */
+  if(!esc.libre&&sCoche>=esc.ruta.len-1){ if(!tFinRuta) tFinRuta=performance.now(); } else tFinRuta=0;
+  if(!esc.libre&&(esc.ruta.len-sCoche<25||(tFinRuta&&performance.now()-tFinRuta>5000))&&!esc.llegado){ esc.llegado=true; avisa('Has llegado'); const e0=esc; setTimeout(()=>{ if(esc===e0){ dest=null; try{ localStorage.removeItem('carriles_dest'); }catch(e){} LIBRE.t=-1e9; libreArranca(); } },4000); }   /* tras llegar, la carretera sigue: conducción libre */
 }
 function arrancaReal(){
   real=true; document.body.classList.add('real'); esc=null; ['bPausa','bVel','bReinicia'].forEach(i=>$(i).style.display='none'); $('panel').style.display='none'; avisa('Esperando GPS…');
@@ -1035,7 +1037,7 @@ async function libreArranca(){
       const R=1100, c=fix.lat.toFixed(6)+','+fix.lon.toFixed(6), q='[out:json][timeout:25];(way["highway"~"^('+OSM_VIAS+')$"](around:'+R+','+c+');)->.v;(.v;node(w.v)["highway"~"^(crossing|give_way|stop)$"];node(w.v)["traffic_calming"~"^(table|hump|bump|cushion)$"];node["highway"="speed_camera"](around:'+R+','+c+'););out geom tags;';
       const j=await osmPide(q); if(!j||!Array.isArray(j.elements)){ LIBRE.tFallo=performance.now(); osmTag(); avisa('Sin datos de OpenStreetMap ('+osmErr+') · reintento'); throw new Error('osm'); }
       LIBRE.o={lat:fix.lat,lon:fix.lon}; LIBRE.els=j.elements; LIBRE.graf=libreGrafo(j.elements,LIBRE.o); }
-    if(dest&&esc&&!esc.libre) throw new Error('espera');   /* ya hay ruta real */
+    if(dest&&esc&&!esc.libre&&!libreProv) throw new Error('espera');   /* ya hay ruta real */
     const G=LIBRE.graf, [x,y]=aXY(fix.lat,fix.lon,G.o), R=libreRuta(G,x,y,fix.hd,fix.spd);
     if(!R){ avisa('Sin carretera cercana'); throw new Error('sin vía'); }
     const sc=escenarioReal(libreJson(G,R)); if(!sc) throw new Error('corta'); sc.libre=true;
@@ -1046,7 +1048,7 @@ async function libreArranca(){
     { const o2=sc.origen, cum=sc.ruta.cum, P2=sc.ruta.pts; let j=0; const cs=[]; let ult='';
       R.pts.forEach((q,i)=>{ const ll=aLL(q.x,q.y,G.o), [qx,qy]=aXY(ll[0],ll[1],o2); let bd=1e9; for(let k=j;k<P2.length&&k<j+60;k++){ const d=Math.hypot(P2[k][0]-qx,P2[k][1]-qy); if(d<bd){ bd=d; j=k; } }
         const n=(R.ve[i]&&R.ve[i].nombre)||''; if(n&&n!==ult){ cs.push({s:cum[j],n}); ult=n; } }); sc.callesLibre=cs; }
-    if(dest&&esc&&!esc.libre) throw new Error('espera'); sc.libreEls=els; esc=sc; document.body.classList.add('libre'); fuera=0;
+    if(dest&&esc&&!esc.libre&&!libreProv) throw new Error('espera'); sc.libreEls=els; esc=sc; document.body.classList.add('libre'); fuera=0;
     const o=sc.origen, [cx,cy]=aXY(fix.lat,fix.lon,o); let bi=0,bd=1e9; for(let i=0;i<sc.ruta.pts.length;i++){ const d=Math.hypot(sc.ruta.pts[i][0]-cx,sc.ruta.pts[i][1]-cy); if(d<bd){ bd=d; bi=i; } }
     sGPS=sc.ruta.cum[bi]; sCoche=sGPS; osmVentana(); $('panel').style.display='';
     avisa('Conducción libre'+((R.ve[Math.min(R.ve.length-1,R.nBack)]||{}).nombre?' · '+R.ve[Math.min(R.ve.length-1,R.nBack)].nombre:''));
