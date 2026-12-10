@@ -18,6 +18,7 @@ body.dia #dest input{background:#f4f6f9;border-color:#c7cfd8}
 body.dia #aviso,body.dia #osmTag{background:rgba(255,255,255,.85)}
 *{box-sizing:border-box}
 html,body{touch-action:pan-x pan-y;margin:0;height:100%;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+#coche3d{position:fixed;left:0;top:0;width:100vw;height:100vh;height:100dvh;pointer-events:none;display:none;z-index:1}
 #escena{position:fixed;left:0;top:0;width:100vw;height:100vh;height:100dvh;display:block}   /* tamaño CSS explícito: sin él, en pantallas con densidad >1 (móviles) el lienzo se mostraba a su tamaño en píxeles reales */
 #panel{position:fixed;left:max(10px,env(safe-area-inset-left));top:max(10px,env(safe-area-inset-top));width:clamp(250px,31vw,360px);display:flex;flex-direction:column;gap:8px;z-index:5}
 .tarj{background:rgba(29,33,39,.94);border-radius:14px;box-shadow:0 4px 18px rgba(0,0,0,.45)}
@@ -85,6 +86,7 @@ body.dia #bLupa{background:rgba(227,232,238,.96);border-color:#c7cfd8}
 </style></head>
 <body>
 <canvas id="escena"></canvas>
+<canvas id="coche3d"></canvas>
 
 <div id="panel">
   <div id="cruceBox" class="tarj"><canvas id="cruce"></canvas></div>
@@ -122,6 +124,10 @@ body.dia #bLupa{background:rgba(227,232,238,.96);border-color:#c7cfd8}
   <div class="fila"><span>Coche · altura (menos = más plano)</span><span class="step"><button id="cAM">−</button><b id="cAV"></b><button id="cAP">+</button></span></div>
   <div class="fila"><span>Coche · tamaño</span><span class="step"><button id="cTM">−</button><b id="cTV"></b><button id="cTP">+</button></span></div>
   <div class="fila"><span>Coche · posición en pantalla</span><span class="step"><button id="cPM">−</button><b id="cPV"></b><button id="cPP">+</button></span></div>
+  <div class="fila"><span>Coche 3D (GLB)</span><button id="aGlb"></button></div>
+  <div class="fila"><span>Modelo GLB</span><span><button id="aGlbF">Elegir…</button> <button id="aGlbQ">Quitar</button></span></div>
+  <div class="fila"><span>Modelo · girar frente</span><button id="aGlbR"></button></div>
+  <input type="file" id="aGlbI" accept=".glb,model/gltf-binary" style="display:none">
   <div class="fila"><span>Coche · restablecer</span><button id="cRes">Valores originales</button></div>
   <div class="fila"><span>Nombres de calle en el asfalto</span><button id="aNom"></button></div>
   <div class="fila"><span>Tema día / noche</span><button id="aTema"></button></div>
@@ -152,7 +158,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-10 · 10:20 · fusión: nombres en asfalto, favoritos, rotondas, fin de ruta, lupa arriba';
+const VERSION='2026-12-10 · 11:30 · coche 3D (GLB)';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -505,6 +511,31 @@ function escena(p,sRef,modo){
   }
 }
 function mezcla(hex,f){ const n=parseInt(hex.slice(1),16), r=(n>>16)&255, g2=(n>>8)&255, b=n&255; const m=v=>Math.max(0,Math.min(255,Math.round(v*f))); return 'rgb('+m(r)+','+m(g2)+','+m(b)+')'; }
+
+/* ===== coche 3D (modelo GLB) =====
+   Un lienzo WebGL transparente encima del 2D, con la MISMA cámara (proyección y pitch). El modelo sale de IndexedDB (archivo elegido en Ajustes) o de carriles/coche.glb.
+   Si no hay modelo o no hay WebGL, se sigue dibujando el coche 2D de siempre. */
+let glbListo=false, glbCargando=false, glbMsg='';
+const idb=(modo,fn)=>new Promise((res,rej)=>{ const rq=indexedDB.open('carriles-glb',1); rq.onupgradeneeded=()=>rq.result.createObjectStore('f'); rq.onerror=()=>rej(rq.error);
+  rq.onsuccess=()=>{ try{ const tx=rq.result.transaction('f',modo), st=tx.objectStore('f'), r=fn(st); tx.oncomplete=()=>res(r&&r.result); tx.onerror=()=>rej(tx.error); }catch(e){ rej(e); } }; });
+const glbValido=b=>b&&b.byteLength>100&&new DataView(b).getUint32(0,true)===0x46546C67;   /* cabecera "glTF" */
+function scriptCoche3D(){ return new Promise((res,rej)=>{ if(window.Coche3D) return res(); const s=document.createElement('script'); s.src='vendor/coche3d.js'; s.onload=()=>res(); s.onerror=()=>rej(new Error('no carga el visor 3D')); document.head.appendChild(s); }); }
+async function glbBuffer(){ try{ const b=await idb('readonly',st=>st.get('coche')); if(glbValido(b)) return {b,origen:'archivo'}; }catch(e){}
+  try{ const r=await fetch('coche.glb',{cache:'no-cache'}); if(r.ok){ const b=await r.arrayBuffer(); if(glbValido(b)) return {b,origen:'repo'}; } }catch(e){} return null; }
+async function iniciaGLB(buf){
+  if(glbCargando) return; glbCargando=true; glbMsg='';
+  try{ const o=buf?{b:buf,origen:'archivo'}:await glbBuffer(); if(!o){ glbListo=false; glbMsg='sin modelo'; return; }
+    await scriptCoche3D(); if(!Coche3D.init($('coche3d'))) throw new Error('sin WebGL'); const inf=await Coche3D.carga(o.b); glbListo=true; glbMsg=o.origen+' · '+inf.largo.toFixed(1)+' m'; }
+  catch(e){ glbListo=false; glbMsg='error: '+(e&&e.message||e); }
+  finally{ glbCargando=false; $('coche3d').style.display=(glbListo&&CFG.glb!==false)?'block':'none'; if(typeof refAj==='function') refAj(); } }
+function coche3dFrame(p,yaw){
+  const cv=$('coche3d'); if(!glbListo||CFG.glb===false||CFG.marcador!=='coche'||!window.Coche3D){ if(cv.style.display!=='none') cv.style.display='none'; return false; }
+  if(cv.style.display!=='block') cv.style.display='block';
+  const y2=yaw+(CFG.glbRot||0)*Math.PI/180, f=[Math.cos(y2),Math.sin(y2)], r=[f[1],-f[0]];
+  const c3=(dx,dy,dz)=>{ const df=dx*hx+dy*hy; return [dx*hy-dy*hx, df*sinA+dz*cosA, -(df*cosA-dz*sinA)]; };
+  const X=c3(-r[0],-r[1],0), Y=c3(0,0,1), Z=c3(f[0],f[1],0), T=aCam(p.x,p.y,0);
+  Coche3D.dibuja({VW,VH,FP,CX,CY,m:[X[0],X[1],X[2],0, Y[0],Y[1],Y[2],0, Z[0],Z[1],Z[2],0, T[0],T[1],-T[2],1],esc:4.9*(CFG.cTam||1),dia:temaAct==='dia'});
+  return true; }
 function coche(p){
   const yaw=carHdg!==null&&isFinite(carHdg)?carHdg:hdgSuave, h=[Math.cos(yaw),Math.sin(yaw)], r=[h[1],-h[0]];
   const KC=(CFG.marcador==='coche'?1.25:1)*(CFG.cTam||1), KZ=KC*(CFG.cAlt!=null?CFG.cAlt:1), W2=(u,v,z)=>[p.x+h[0]*u*KC+r[0]*v*KC,p.y+h[1]*u*KC+r[1]*v*KC,(z||0)*KZ];
@@ -514,6 +545,7 @@ function coche(p){
   const C=[[2.75,-0.4],[2.6,-0.8],[2.2,-0.93],[0.9,-0.95],[-0.6,-0.95],[-1.6,-0.9],[-1.95,-0.65],[-2.0,0],[-1.95,0.65],[-1.6,0.9],[-0.6,0.95],[0.9,0.95],[2.2,0.93],[2.6,0.8],[2.75,0.4]];
   const CB=[[0.95,-0.76],[-0.95,-0.82],[-1.55,-0.66],[-1.62,0],[-1.55,0.66],[-0.95,0.82],[0.95,0.76],[1.2,0]];
   const sombra=C.map(q=>W2(q[0]*1.08,q[1]*1.18,0)); llenar(sombra,'#000000',0.35);
+  if(coche3dFrame(p,yaw)) return;                                              /* modelo GLB (si hay): se dibuja en su propio lienzo WebGL */
   const muros=(P,z0,z1,colr,ordenar)=>{ const q=[]; for(let i=0;i<P.length;i++){ const a=P[i],b=P[(i+1)%P.length]; const A=W2(a[0],a[1],z0),B=W2(b[0],b[1],z0),B2=W2(b[0],b[1],z1),A2=W2(a[0],a[1],z1); const d=aCam((A[0]+B[0])/2,(A[1]+B[1])/2,(z0+z1)/2)[2]; q.push({d,poly:[A,B,B2,A2],lado:a[1]+b[1]}); }
     q.sort((x,y)=>y.d-x.d); for(const w of q) llenar(w.poly,Math.abs(w.lado)>0.4?medio:colr,1); };
   muros(C,0.12,0.78,oscuro);
@@ -1102,7 +1134,7 @@ window.addEventListener('beforeinstallprompt',e=>{ e.preventDefault(); instPromp
 window.addEventListener('appinstalled',()=>{ instPrompt=null; if(typeof refAj==='function') refAj(); });
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')) window.addEventListener('load',()=>{ try{ navigator.serviceWorker.register('sw.js').catch(()=>{}); }catch(e){} });
 const COLORES=['#eef1f5','#d8282f','#1f5fd6','#20252b','#9aa3ad','#3aa35c'], SUAVES=['Normal','Alta','Máxima'];
-function refAj(){ $('aWake').textContent=CFG.wake?('Sí'+(wakeEst&&wakeEst!=='sí'?' ('+wakeEst+')':'')):'No'; $('aInst').textContent=esApp()?'Instalada ✓':(instPrompt?'Instalar':'Menú ⋮ → Instalar app'); $('verV').textContent=VERSION; $('aNom').textContent=CFG.nombres===false?'No':'Sí'; $('cAV').textContent=Math.round((CFG.cAlt!=null?CFG.cAlt:1)*100)+'%'; $('cTV').textContent=Math.round((CFG.cTam||1)*100)+'%'; $('cPV').textContent=Math.round((CFG.cPos||0.54)*100)+'%'; $('incV').textContent=(CFG.incl||28)+'°'; $('zomV').textContent='×'+(CFG.zoom||1).toFixed(1); $('aTema').textContent=TEMA_N[['auto','dia','noche'].indexOf(CFG.tema||'auto')]+(CFG.tema==='auto'||!CFG.tema?' ('+(temaAct==='dia'?'día':'noche')+')':''); const tl=CFG.tol||0; $('tolV').textContent=(tl>0?'+':tl<0?'−':'')+Math.abs(tl)+' km/h'; const nb=Object.keys(RAD_ED).filter(k=>RAD_ED[k].del).length; $('aRad').textContent=nb?'Restaurar ('+nb+')':'Ninguno'; $('aBB').textContent=CFG.bicibus?'Sí':'No'; $('aLim').textContent=CFG.avisoLim?'Sí':'No'; $('aMar').textContent=CFG.marcador==='coche'?'Tesla Model 3':'Flecha'; $('aSuave').textContent=SUAVES[CFG.suave]||'Alta';
+function refAj(){ $('aWake').textContent=CFG.wake?('Sí'+(wakeEst&&wakeEst!=='sí'?' ('+wakeEst+')':'')):'No'; $('aInst').textContent=esApp()?'Instalada ✓':(instPrompt?'Instalar':'Menú ⋮ → Instalar app'); $('verV').textContent=VERSION; $('aGlb').textContent=glbCargando?'Cargando…':(glbListo?(CFG.glb===false?'Desactivado':'Activo')+' · '+glbMsg:(glbMsg||'Sin modelo')); $('aGlbR').textContent=(CFG.glbRot||0)+'°'; $('aNom').textContent=CFG.nombres===false?'No':'Sí'; $('cAV').textContent=Math.round((CFG.cAlt!=null?CFG.cAlt:1)*100)+'%'; $('cTV').textContent=Math.round((CFG.cTam||1)*100)+'%'; $('cPV').textContent=Math.round((CFG.cPos||0.54)*100)+'%'; $('incV').textContent=(CFG.incl||28)+'°'; $('zomV').textContent='×'+(CFG.zoom||1).toFixed(1); $('aTema').textContent=TEMA_N[['auto','dia','noche'].indexOf(CFG.tema||'auto')]+(CFG.tema==='auto'||!CFG.tema?' ('+(temaAct==='dia'?'día':'noche')+')':''); const tl=CFG.tol||0; $('tolV').textContent=(tl>0?'+':tl<0?'−':'')+Math.abs(tl)+' km/h'; const nb=Object.keys(RAD_ED).filter(k=>RAD_ED[k].del).length; $('aRad').textContent=nb?'Restaurar ('+nb+')':'Ninguno'; $('aBB').textContent=CFG.bicibus?'Sí':'No'; $('aLim').textContent=CFG.avisoLim?'Sí':'No'; $('aMar').textContent=CFG.marcador==='coche'?'Tesla Model 3':'Flecha'; $('aSuave').textContent=SUAVES[CFG.suave]||'Alta';
   const c=$('aCol'); c.innerHTML=''; COLORES.forEach(col=>{ const i=document.createElement('i'); i.style.background=col; if(col===CFG.color) i.className='on'; i.onclick=()=>{ CFG.color=col; guardaCfg(); refAj(); }; c.appendChild(i); }); }
 $('bAj').onclick=()=>{ const a=$('ajustes'); a.style.display=a.style.display==='block'?'none':'block'; refAj(); };
 $('aCerrar').onclick=()=>{ $('ajustes').style.display='none'; };
@@ -1128,6 +1160,12 @@ $('cAM').onclick=()=>pasoCfg('cAlt',-0.15,0.1,1.3,2); $('cAP').onclick=()=>pasoC
 $('cTM').onclick=()=>pasoCfg('cTam',-0.1,0.6,1.8,2); $('cTP').onclick=()=>pasoCfg('cTam',0.1,0.6,1.8,2);
 $('cPM').onclick=()=>pasoCfg('cPos',-0.03,0.4,0.72,2); $('cPP').onclick=()=>pasoCfg('cPos',0.03,0.4,0.72,2);
 $('cRes').onclick=()=>{ CFG.cAlt=1; CFG.cTam=1; CFG.cPos=0.54; guardaCfg(); refAj(); };
+$('aGlb').onclick=()=>{ if(!glbListo){ iniciaGLB(); return; } CFG.glb=CFG.glb===false; guardaCfg(); $('coche3d').style.display=(glbListo&&CFG.glb!==false)?'block':'none'; refAj(); };
+$('aGlbF').onclick=()=>$('aGlbI').click();
+$('aGlbI').onchange=async e=>{ const f=e.target.files[0]; e.target.value=''; if(!f) return; const b=await f.arrayBuffer(); if(!glbValido(b)){ glbMsg='no es un .glb válido'; refAj(); return; }
+  try{ await idb('readwrite',st=>st.put(b,'coche')); }catch(er){ glbMsg='no se pudo guardar'; } CFG.glb=true; guardaCfg(); iniciaGLB(b); };
+$('aGlbQ').onclick=async()=>{ try{ await idb('readwrite',st=>st.delete('coche')); }catch(e){} if(window.Coche3D&&Coche3D.quita) Coche3D.quita(); glbListo=false; glbMsg='sin modelo'; $('coche3d').style.display='none'; refAj(); };
+$('aGlbR').onclick=()=>{ CFG.glbRot=((CFG.glbRot||0)+90)%360; guardaCfg(); refAj(); };
 $('aNom').onclick=()=>{ CFG.nombres=CFG.nombres===false; guardaCfg(); refAj(); };
 $('incM').onclick=()=>pasoCfg('incl',-3,15,75,0); $('incP').onclick=()=>pasoCfg('incl',3,15,75,0);
 $('zomM').onclick=()=>pasoCfg('zoom',-0.1,0.5,2,1); $('zomP').onclick=()=>pasoCfg('zoom',0.1,0.5,2,1);
@@ -1143,5 +1181,6 @@ try{ const d=q.get('dest'); if(d){ const [la,lo]=d.split(',').map(Number); if(is
 if(q.get('real')==='1'){ $('esc').value='R'; arrancaReal(); }
 if(q.get('s')) sCoche=parseFloat(q.get('s')); if(q.get('pausa')==='1'){ pausa=true; $('bPausa').textContent='▶'; }
 requestAnimationFrame(frame);
+iniciaGLB();
 </script>
 </body></html>
