@@ -139,7 +139,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-10 · 07:10 · OSM con precarga + lienzo a tamaño de pantalla · scroll manual ajustes · app instalable · sin zoom de página · cámara 60°/×0,8';
+const VERSION='2026-12-10 · 09:20 · rampas suaves · 2026-12-10 · 07:10 · OSM con precarga + lienzo a tamaño de pantalla · scroll manual ajustes · app instalable · sin zoom de página · cámara 60°/×0,8';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -789,13 +789,18 @@ function osmConstruye(E,els,sA,sB){
     for(const pz of piezas){
       const sAt=cum[nd[pz.att].i]; if(sAt<=E.osm.hasta||sAt>sB||sAt<12) continue;
       let seq=pz.seq; const path=mkPath(seq); if(path.len<12) continue;
-      const L=Math.min(70,path.len), rs=[]; for(let s=0;s<=L;s+=PASO){ const q=path.at(s); rs.push([q.x,q.y]); }
+      /* enlaces paralelos a la ruta (entradas/salidas de autopista): nacen en el BORDE de la calzada y se separan con suavidad (antes salían del centro) */
+      const L=Math.min(70,path.len), rs=[];
+      const Pn=E.ruta.at(sAt), dd0=path.at(Math.min(8,path.len)), ddx=dd0.x-seq[0][0], ddy=dd0.y-seq[0][1], ddl=Math.hypot(ddx,ddy)||1, par=Math.abs(ddx*Pn.hx+ddy*Pn.hy)/ddl;
+      const rampa=par>0.8||/_link$/.test(t.highway||''); let vEd=0;
+      if(rampa){ const pq=perfilEn(main,sAt), sd=((ddx*Pn.hy-ddy*Pn.hx)/ddl)>=0?1:-1; vEd=pq.cx+sd*pq.n*LW/2; }
+      for(let s=0;s<=L;s+=PASO){ const q=path.at(s); let X=q.x, Y=q.y; if(vEd){ const k=1-sm(Math.min(1,s/60)); X+=Pn.hy*vEd*k; Y-=Pn.hx*vEd*k; } rs.push([X,Y]); }
       const one=t.oneway==='yes', ln=parseInt(t.lanes)||0, nL=one?Math.max(1,Math.min(3,ln||1)):Math.max(2,Math.min(4,ln||2));
       const road=mkRoad({id:'O'+(k++),pts:rs,perfil:[{s:0,n:nL,cx:0}],centro:!one&&nL%2===0,osm:true}); nuevas.push(road);
       const P=E.ruta.at(sAt), d0=path.at(Math.min(8,path.len)), dx=d0.x-seq[0][0], dy=d0.y-seq[0][1], dl=Math.hypot(dx,dy)||1;
       const dot=(dx*P.hy-dy*P.hx)/dl, sinT=Math.abs((dx*P.hy+dy*P.hx)/dl)||0, sinA=Math.abs(dx*P.hx+dy*P.hy)/dl;  /* dot: >0 sale por la derecha */
       const side=dot>=0?1:-1, w=lado(sAt), aa=Math.min(12,(nL*LW/2)/Math.max(0.5,Math.abs(dot)));
-      { const pf=perfilEn(main,sAt); const vc=side>0?pf.cx+pf.n*LW/2:pf.cx-pf.n*LW/2, R=radioVia(t.highway); E.junc.push({o:{x:P.x,y:P.y,hx:P.hx,hy:P.hy,a:aa,v0:side>0?0:-w,v1:side>0?w:0,corners:[[aa,vc,1,side,R],[-aa,vc,-1,side,R]]}}); }
+      if(!rampa){ const pf=perfilEn(main,sAt); const vc=side>0?pf.cx+pf.n*LW/2:pf.cx-pf.n*LW/2, R=radioVia(t.highway); E.junc.push({o:{x:P.x,y:P.y,hx:P.hx,hy:P.hy,a:aa,v0:side>0?0:-w,v1:side>0?w:0,corners:[[aa,vc,1,side,R],[-aa,vc,-1,side,R]]}}); }
     }
   }
   E.marcas=E.marcas||[];
