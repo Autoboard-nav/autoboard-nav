@@ -349,11 +349,12 @@ function senalesRuta(p,sRef){
 
 /* ---------- frame ---------- */
 let sCoche=0, vel=30/3.6, pausa=false, hdgSuave=null, carHdg=null, dtF=0.016, ultT=0, verCruceDist=330;
+let errFrame=0;
 function frame(t){
   const dt=Math.min(0.1,(t-(ultT||t))/1000); ultT=t; dtF=Math.max(0.004,dt); pasoTema(dt);
   if(esc){
     if(esc.real) actualizaReal(dt); else { if(!pausa) sCoche+=vel*dt; if(sCoche>=esc.ruta.len-2) sCoche=esc.rutaSInicio; }
-    dibuja(); hud();
+    try{ dibuja(); hud(); errFrame=0; }catch(e){ if(!errFrame++){ console.log('frame',e); avisa('Error de dibujo: '+(e&&e.message||e)); } }   /* un fallo no debe matar el bucle: antes la pantalla quedaba congelada */
   }
   requestAnimationFrame(frame);
 }
@@ -392,7 +393,7 @@ function escena(p,sRef,modo){
     else if(j.R){ const f=(u,v)=>[u,v], wN=j.wN||(j.x1-j.x0)/2; for(const c of [[j.x1,j.y0,1,-1],[j.x0,j.y0,-1,-1],[wN,j.y1,1,1],[-wN,j.y1,-1,1]]) rincon(f,c[0],c[1],c[2],c[3],j.R); } }   /* esquinas redondeadas */
   for(const z of esc.zebras){ if(z.o){ const o=z.o; for(let v=o.v0+0.5;v<o.v1-0.2;v+=1.1) cuadrilatero(enO(o,-1.8,v-0.3),enO(o,-1.8,v+0.3),enO(o,1.8,v+0.3),enO(o,1.8,v-0.3),'#e6e9ef',0.92); continue; } if(z.dir==='y'){ for(let x=z.x0+0.5;x<z.x1;x+=1.1) cuadrilatero([x-0.3,z.y0],[x+0.3,z.y0],[x+0.3,z.y1],[x-0.3,z.y1],'#e6e9ef',0.9); } }
   for(const pa of esc.paradas){ if(pa.oculta) continue; const r=pa.road, pt=r.path.at(pa.s), pf=perfilEn(r,pa.s); const A=[pt.x+pt.hy*(pf.cx-pf.n*LW/2), pt.y-pt.hx*(pf.cx-pf.n*LW/2)], B=[pt.x+pt.hy*(pf.cx+pf.n*LW/2), pt.y-pt.hx*(pf.cx+pf.n*LW/2)]; trazo([A,B],0.5,COL.raya,0.95); }
-  marcasExtra();
+  try{ marcasExtra(); }catch(e){ if(esc) esc.marcas=[]; console.log('marcas',e); }
   for(const {r,tr} of R) for(const t of tr) dibujaCarretera(r,'marcas',t);
   for(const {r,tr} of R) for(const t of tr) dibujaCarretera(r,'postes',t);
   for(const is of (esc.islas||[])) llenar(is,COL.isla);
@@ -623,8 +624,10 @@ async function osmVentana(){
   E.osm.pend=true; E.osm.t=performance.now(); osmTag();
   const pl=[]; for(let s=Math.max(0,sA-30);s<=sB;s+=60){ const p=E.ruta.at(s), ll=aLL(p.x,p.y,E.origen); pl.push(ll[0].toFixed(6),ll[1].toFixed(6)); } { const p=E.ruta.at(sB), ll=aLL(p.x,p.y,E.origen); pl.push(ll[0].toFixed(6),ll[1].toFixed(6)); }
   const line=pl.join(',');
-  const q='[out:json][timeout:20];(way["highway"~"^('+OSM_VIAS+')$"](around:10,'+line+');node["highway"="crossing"](around:8,'+line+');node["highway"~"^(give_way|stop)$"](around:40,'+line+');node["traffic_calming"~"^(table|hump|bump|cushion)$"](around:8,'+line+');node["highway"="speed_camera"](around:25,'+line+'););out geom tags;';
-  const j=await osmPide(q);
+  /* ligera: solo 2 búsquedas «around» (vías y radares); pasos de peatones, cedas, stops y badenes se piden como nodos de esas vías */
+  const q='[out:json][timeout:25];(way["highway"~"^('+OSM_VIAS+')$"](around:10,'+line+');)->.v;(.v;node(w.v)["highway"~"^(crossing|give_way|stop)$"];node(w.v)["traffic_calming"~"^(table|hump|bump|cushion)$"];node["highway"="speed_camera"](around:25,'+line+'););out geom tags;';
+  let j=await osmPide(q);
+  if(!j&&osmErr==='HTTP 400'){ const q0='[out:json][timeout:25];(way["highway"~"^('+OSM_VIAS+')$"](around:10,'+line+');node["highway"="crossing"](around:8,'+line+');node["highway"="speed_camera"](around:25,'+line+'););out geom tags;'; j=await osmPide(q0); }   /* si el servidor rechaza la consulta ligera, vuelve a la simple (sin cedas/stops/badenes) */
   if(E!==esc) return;
   E.osm.pend=false;
   if(!j||!Array.isArray(j.elements)){ E.osm.fallos++; osmTag(); return; }
@@ -864,7 +867,7 @@ async function libreArranca(){
   try{
     const lejos=!LIBRE.o||Math.hypot(...(()=>{ const q=aXY(fix.lat,fix.lon,LIBRE.o); return q; })())>600;
     if(!LIBRE.graf||lejos){ if(ahora-LIBRE.tFallo<20000) throw new Error('espera'); avisa('Cargando carretera…');
-      const R=1100, q='[out:json][timeout:25];(way["highway"~"^('+OSM_VIAS+')$"](around:'+R+','+fix.lat.toFixed(6)+','+fix.lon.toFixed(6)+');node["highway"="crossing"](around:'+R+','+fix.lat.toFixed(6)+','+fix.lon.toFixed(6)+');node["highway"="speed_camera"](around:'+R+','+fix.lat.toFixed(6)+','+fix.lon.toFixed(6)+');node["highway"~"^(give_way|stop)$"](around:'+R+','+fix.lat.toFixed(6)+','+fix.lon.toFixed(6)+');node["traffic_calming"~"^(table|hump|bump|cushion)$"](around:'+R+','+fix.lat.toFixed(6)+','+fix.lon.toFixed(6)+'););out geom tags;';
+      const R=1100, c=fix.lat.toFixed(6)+','+fix.lon.toFixed(6), q='[out:json][timeout:25];(way["highway"~"^('+OSM_VIAS+')$"](around:'+R+','+c+');)->.v;(.v;node(w.v)["highway"~"^(crossing|give_way|stop)$"];node(w.v)["traffic_calming"~"^(table|hump|bump|cushion)$"];node["highway"="speed_camera"](around:'+R+','+c+'););out geom tags;';
       const j=await osmPide(q); if(!j||!Array.isArray(j.elements)){ LIBRE.tFallo=performance.now(); osmTag(); avisa('Sin datos de OpenStreetMap ('+osmErr+') · reintento'); throw new Error('osm'); }
       LIBRE.o={lat:fix.lat,lon:fix.lon}; LIBRE.els=j.elements; LIBRE.graf=libreGrafo(j.elements,LIBRE.o); }
     const G=LIBRE.graf, [x,y]=aXY(fix.lat,fix.lon,G.o), R=libreRuta(G,x,y,fix.hd,fix.spd);
