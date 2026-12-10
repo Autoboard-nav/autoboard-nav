@@ -63,6 +63,7 @@ body.real #bMas{display:inline-block}
 #ctl button.on{background:var(--azul);border-color:var(--azul)}
 body.libre #man,body.libre #sig,body.libre #cruceBox,body.libre #carrilesBox{display:none!important}
 body.libre #eta,body.libre #restante,body.libre #llega{visibility:hidden}
+#calleAct{position:fixed;left:50%;transform:translateX(-50%);top:max(10px,env(safe-area-inset-top));z-index:5;display:none;padding:7px 18px;font-weight:650;font-size:clamp(15px,3.3vh,24px);max-width:34vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-radius:12px}
 #osmTag{position:fixed;right:max(10px,env(safe-area-inset-right));top:calc(max(10px,env(safe-area-inset-top)) + 34px);z-index:5;font-size:11px;color:var(--sub);background:rgba(29,33,39,.8);padding:4px 9px;border-radius:9px}
 #aviso{position:fixed;right:max(10px,env(safe-area-inset-right));top:max(10px,env(safe-area-inset-top));z-index:5;font-size:12px;color:var(--sub);background:rgba(29,33,39,.8);padding:6px 10px;border-radius:10px}
 #ajustes{position:fixed;right:max(10px,env(safe-area-inset-right));bottom:70px;width:min(340px,92vw);z-index:9;padding:12px;display:none;max-height:calc(100vh - 90px);max-height:calc(100dvh - 90px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}
@@ -92,6 +93,7 @@ body.libre #eta,body.libre #restante,body.libre #llega{visibility:hidden}
 <div id="barra" class="tarj"><div class="dt"><b id="hora">--:--</b><small>HORA</small></div><div class="dt"><b id="llega">--:--</b><small>LLEGADA</small></div><div class="dt"><b id="eta">—</b><small>RESTANTE</small></div><div class="dt"><b id="restante"></b><small>DISTANCIA</small></div></div>
 <div id="osmTag" hidden></div>
 <div id="aviso">Simulación · datos de ejemplo</div>
+<div id="calleAct" class="tarj"></div>
 <div id="ctl">
   <select id="esc"><option value="A">Cruce urbano · giro dcha.</option><option value="B">Autopista · salida dcha.</option><option value="R">GPS real · TomTom</option></select>
   <button id="bStop" title="Detener la ruta">✕ Ruta</button><button id="bAj" title="Ajustes">⚙</button><button id="bDest">📍</button><button id="bMas">⋯</button><button id="bPausa">⏸</button><button id="bVel">30 km/h</button><button id="bCam">Cámara</button><button id="bReinicia">⟲</button>
@@ -139,7 +141,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-10 · 07:10 · OSM con precarga + lienzo a tamaño de pantalla · scroll manual ajustes · app instalable · sin zoom de página · cámara 60°/×0,8';
+const VERSION='2026-12-10 · 07:40 · nombre de calle arriba · 07:10 · OSM con precarga + lienzo a tamaño de pantalla · scroll manual ajustes · app instalable · sin zoom de página · cámara 60°/×0,8';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -514,11 +516,16 @@ function dibujaTira(lanes){
 }
 let ultHud=0, estHud='';
 function fmtDist(d){ if(d>=1000) return (d/1000).toFixed(1).replace('.',',')+' km'; return (d<100?Math.round(d/10)*10:Math.round(d/50)*50)+' m'; }
+/* calle por la que vamos: la de la última maniobra pasada (TomTom) o, en conducción libre, la del tramo de OSM */
+function calleActual(){ const E=esc; if(!E) return '';
+  if(E.callesLibre&&E.callesLibre.length){ let r=E.callesLibre[0].n; for(const c of E.callesLibre){ if(c.s<=sCoche) r=c.n; else break; } return r||''; }
+  let r=E.calleIni||''; for(const m of (E.maniobras||[])){ if(m.arribo) continue; if(m.s<=sCoche+2&&m.via) r=m.via; } return r; }
 function hud(){
   const ahora=performance.now(); if(ahora-ultHud<100) return; ultHud=ahora;
   const ms=esc.maniobras, i=ms.findIndex(m=>m.s>sCoche-4), m=ms[i]||ms[ms.length-1], sg=ms[i+1];
   const d=Math.max(0,m.s-sCoche);
   $('manDist').textContent=fmtDist(d); $('manCalle').textContent=m.calle;
+  { const cn=calleActual(), el=$('calleAct'); if(el.textContent!==cn) el.textContent=cn; const v=cn?'block':'none'; if(el.style.display!==v) el.style.display=v; }
   iconoManiobra($('manIco').getContext('2d'),96,m.tipo,COL.icono);
   const hayC=m.lanes&&m.lanes.length>=2&&d<verCruceDist;
   $('cruceBox').style.display=hayC?'block':'none'; $('carrilesBox').style.display=hayC?'block':'none';
@@ -599,7 +606,7 @@ function escenarioReal(j){
   ins.forEach((it,i)=>{ if(i===0) return; const tipo=tipoMan(it), fin=String(it.maneuver||'').toUpperCase().includes('ARRIVE');
     const s=fin?ruta.len:sDe(it.pointIndex); const calle=(it.street||(it.roadNumbers||[]).join(' · ')||String(it.message||'').replace(/<[^>]*>/g,'')||'').slice(0,60);
     const rot=/ROUNDABOUT|ROTARY/.test(String(it.maneuver||'').toUpperCase()), ex=it.roundaboutExitNumber||0;
-    man.push({s,tipo,calle:fin?(calle||'Destino'):(rot&&ex?ex+'.ª salida'+(calle?' · '+calle:''):calle),lanes:fin?[]:lanesPara(it.pointIndex,tipo),arribo:fin,pi:it.pointIndex,rot}); });
+    man.push({via:fin?'':(it.street||(it.roadNumbers||[]).join(' · ')||'').slice(0,60),s,tipo,calle:fin?(calle||'Destino'):(rot&&ex?ex+'.ª salida'+(calle?' · '+calle:''):calle),lanes:fin?[]:lanesPara(it.pointIndex,tipo),arribo:fin,pi:it.pointIndex,rot}); });
   if(!man.length||!man[man.length-1].arribo) man.push({s:ruta.len,tipo:'straight',calle:'Destino',lanes:[],arribo:true});
   man.sort((a,b)=>a.s-b.s);
   /* perfil de carriles + cruces */
@@ -626,7 +633,7 @@ function escenarioReal(j){
   const road=mkRoad({id:'RUTA',pts,perfil:armaPerfil(bTT,[],ruta.len)});
   paradas.forEach(p=>{ p.road=road; });
   const tt=(rt.summary&&rt.summary.travelTimeInSeconds)||ruta.len/12;
-  return {nombre:'REAL',real:true,rots,bTT,osmSegs:[],osm:{hasta:0,pend:false,fallos:0},esp:[],origen:o,roads:[road,...cruces],junc:juncs,zebras:[],islas,paradas,ruta,rutaSInicio:0,limite:'–',limites,
+  return {nombre:'REAL',real:true,calleIni:((ins[0]&&(ins[0].street||(ins[0].roadNumbers||[]).join(' · ')))||'').slice(0,60),rots,bTT,osmSegs:[],osm:{hasta:0,pend:false,fallos:0},esp:[],origen:o,roads:[road,...cruces],junc:juncs,zebras:[],islas,paradas,ruta,rutaSInicio:0,limite:'–',limites,
     autoEn(s){ if(autoR.some(r=>s>=r.s0&&s<=r.s1)) return true; const l=this.limiteAt(s); return typeof l==='number'&&l>=90; },limiteAt(s){ for(const l of this.limites) if(s>=l.s0&&s<=l.s1) return l.v; return this._lv||this.limite; },tt,totalMin:Math.round(tt/60),totalKm:ruta.len/1000,maniobras:man};
 }
 /* =====================================================================
@@ -940,6 +947,9 @@ async function libreArranca(){
     const xs=R.pts.map(q=>q.x), ys=R.pts.map(q=>q.y), bb=[Math.min(...xs)-25,Math.max(...xs)+25,Math.min(...ys)-25,Math.max(...ys)+25];
     const els=LIBRE.els.filter(e=>{ if(e.type==='node') { const q=aXY(e.lat,e.lon,G.o); return q[0]>bb[0]&&q[0]<bb[1]&&q[1]>bb[2]&&q[1]<bb[3]; } return e.geometry&&e.geometry.some(g=>{ const q=aXY(g.lat,g.lon,G.o); return q[0]>bb[0]&&q[0]<bb[1]&&q[1]>bb[2]&&q[1]<bb[3]; }); });
     /* coordenadas de los elementos están en lat/lon → osmPerfil/osmConstruye las pasan al origen de la escena */
+    { const o2=sc.origen, cum=sc.ruta.cum, P2=sc.ruta.pts; let j=0; const cs=[]; let ult='';
+      R.pts.forEach((q,i)=>{ const ll=aLL(q.x,q.y,G.o), [qx,qy]=aXY(ll[0],ll[1],o2); let bd=1e9; for(let k=j;k<P2.length&&k<j+60;k++){ const d=Math.hypot(P2[k][0]-qx,P2[k][1]-qy); if(d<bd){ bd=d; j=k; } }
+        const n=(R.ve[i]&&R.ve[i].nombre)||''; if(n&&n!==ult){ cs.push({s:cum[j],n}); ult=n; } }); sc.callesLibre=cs; }
     sc.libreEls=els; esc=sc; document.body.classList.add('libre'); fuera=0;
     const o=sc.origen, [cx,cy]=aXY(fix.lat,fix.lon,o); let bi=0,bd=1e9; for(let i=0;i<sc.ruta.pts.length;i++){ const d=Math.hypot(sc.ruta.pts[i][0]-cx,sc.ruta.pts[i][1]-cy); if(d<bd){ bd=d; bi=i; } }
     sGPS=sc.ruta.cum[bi]; sCoche=sGPS; osmVentana(); $('panel').style.display='';
