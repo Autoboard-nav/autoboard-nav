@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="es"><head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" id="vp" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#15181d">
 <title>Carriles · navegación solo carretera</title>
 <style>
@@ -14,7 +14,7 @@ body.dia #ajustes button,body.dia #dest button,body.dia #radarEd input,body.dia 
 body.dia #dest input{background:#f4f6f9;border-color:#c7cfd8}
 body.dia #aviso,body.dia #osmTag{background:rgba(255,255,255,.85)}
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+html,body{touch-action:pan-x pan-y;margin:0;height:100%;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;touch-action:manipulation}
 #escena{position:fixed;inset:0;display:block}
 #panel{position:fixed;left:max(10px,env(safe-area-inset-left));top:max(10px,env(safe-area-inset-top));width:clamp(250px,31vw,360px);display:flex;flex-direction:column;gap:8px;z-index:5}
 .tarj{background:rgba(29,33,39,.94);border-radius:14px;box-shadow:0 4px 18px rgba(0,0,0,.45)}
@@ -134,7 +134,21 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-10 · 05:10 · cámara 60°/×0,8 · OSM v3';
+const VERSION='2026-12-10 · 05:25 · sin zoom de página · cámara 60°/×0,8 · OSM v3';
+/* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
+(function(){
+  const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
+  const bloquea=e=>{ if(e.touches&&e.touches.length>1) e.preventDefault(); };
+  document.addEventListener('touchstart',bloquea,{passive:false}); document.addEventListener('touchmove',bloquea,{passive:false});
+  for(const g of ['gesturestart','gesturechange','gestureend']) document.addEventListener(g,e=>e.preventDefault());
+  document.addEventListener('wheel',e=>{ if(e.ctrlKey) e.preventDefault(); },{passive:false});
+  document.addEventListener('dblclick',e=>e.preventDefault());
+  /* si ya está ampliada (p. ej. de antes), se fuerza la vista normal reescribiendo el viewport */
+  let t=0; const reset=()=>{ const vv=window.visualViewport; if(!vv||vv.scale<=1.01||performance.now()-t<800) return; t=performance.now();
+    vp.content='width=device-width,initial-scale=0.99,minimum-scale=0.99,maximum-scale=0.99'; setTimeout(()=>{ vp.content=base; window.scrollTo(0,0); },120); };
+  if(window.visualViewport){ visualViewport.addEventListener('resize',reset); visualViewport.addEventListener('scroll',reset); } setInterval(reset,2000); reset();
+})();
+
 const CFG=Object.assign({bicibus:true,avisoLim:true,tol:3,marcador:'coche',color:'#eef1f5',suave:1,incl:60,zoom:0.8},(()=>{ try{ return JSON.parse(localStorage.getItem('carriles_cfg')||'{}'); }catch(e){ return {}; } })());
 let RAD_ED={}; try{ RAD_ED=JSON.parse(localStorage.getItem('carriles_radares')||'{}')||{}; }catch(e){ RAD_ED={}; }
 function guardaRad(){ try{ localStorage.setItem('carriles_radares',JSON.stringify(RAD_ED)); }catch(e){} }
