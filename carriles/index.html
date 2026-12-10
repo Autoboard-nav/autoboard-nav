@@ -159,7 +159,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-10 · 12:40 · al acabar la ruta la carretera sigue sin pausa (precarga + libre inmediata)';
+const VERSION='2026-12-10 · 13:10 · sin carretera cercana: radio según precisión GPS + diagnóstico';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -1030,10 +1030,10 @@ function libreGrafo(els,o){
   return {ways,at,o};
 }
 function libreVelDe(t){ const m=parseInt(t.maxspeed); if(isFinite(m)&&m>0) return m; const h=t.highway||''; return h==='motorway'?120:h==='living_street'?20:h==='residential'?30:null; }
-function libreSnap(G,x,y,hd,spd){
+function libreSnap(G,x,y,hd,spd,rad){ rad=rad||35;
   let mejor=null; const hx=Number.isFinite(hd)&&spd>1.5?Math.sin(hd*DEG):null, hy=hx===null?null:Math.cos(hd*DEG);
   for(const w of G.ways) for(let i=0;i+1<w.xy.length;i++){ const a=w.xy[i], b=w.xy[i+1], dx=b[0]-a[0], dy=b[1]-a[1], L2=dx*dx+dy*dy; if(L2<0.01) continue;
-    let tt=((x-a[0])*dx+(y-a[1])*dy)/L2; tt=Math.max(0,Math.min(1,tt)); const px=a[0]+dx*tt, py=a[1]+dy*tt, d=Math.hypot(x-px,y-py); if(d>35) continue;
+    let tt=((x-a[0])*dx+(y-a[1])*dy)/L2; tt=Math.max(0,Math.min(1,tt)); const px=a[0]+dx*tt, py=a[1]+dy*tt, d=Math.hypot(x-px,y-py); if(d>rad) continue;
     let dir=1, ang=0; if(hx!==null){ const dp=(dx*hx+dy*hy)/Math.sqrt(L2); dir=dp>=0?1:-1; ang=Math.acos(Math.min(1,Math.abs(dp)))/DEG; if((w.one===1&&dir<0)||(w.one===-1&&dir>0)) continue; } else if(w.one===-1) dir=-1;
     const sc=d+0.25*ang; if(!mejor||sc<mejor.sc) mejor={sc,w,i,tt,dir,px,py,d}; }
   return mejor;
@@ -1060,7 +1060,10 @@ function libreCamina(G,sn,dir,maxLen,ignoraOne){
   return out;
 }
 function libreRuta(G,fixx,fixy,hd,spd){
-  const sn=libreSnap(G,fixx,fixy,hd,spd); if(!sn) return null;
+  /* radio de búsqueda según la precisión del GPS (parado en un garaje o recién abierto la app el GPS puede errar decenas de metros) */
+  let sn=null; for(const rad of [35,Math.min(120,Math.max(60,1.5*((fix&&fix.acc)||0))),150]){ sn=libreSnap(G,fixx,fixy,hd,spd,rad); if(sn) break; }
+  if(!sn){ let dm=1e9; for(const w of G.ways) for(let i=0;i+1<w.xy.length;i++){ const a=w.xy[i], b=w.xy[i+1], dx=b[0]-a[0], dy=b[1]-a[1], L2=dx*dx+dy*dy; if(L2<0.01) continue; let tt=Math.max(0,Math.min(1,((fixx-a[0])*dx+(fixy-a[1])*dy)/L2)); dm=Math.min(dm,Math.hypot(fixx-a[0]-dx*tt,fixy-a[1]-dy*tt)); }
+    LIBRE.diag='GPS ±'+Math.round((fix&&fix.acc)||0)+' m · '+(dm<1e8?'vía más cercana a '+Math.round(dm)+' m':'sin vías en la zona'); return null; }
   const fw=libreCamina(G,sn,sn.dir,1800,false), bk=libreCamina(G,sn,-sn.dir,70,true).slice(1).reverse();
   const P=[...bk,...fw]; if(P.length<2) return null;
   const pts=[], ve=[]; for(const q of P){ const l=pts[pts.length-1]; if(l&&Math.hypot(q.x-l.x,q.y-l.y)<0.5) continue; pts.push({x:q.x,y:q.y}); ve.push({v:libreVelDe(q.w.tags),auto:/^motorway/.test(q.w.tags.highway||''),nombre:q.w.tags.name||q.w.tags.ref||''}); }
@@ -1086,7 +1089,7 @@ async function libreArranca(){
     if(!LIBRE.graf||lejos){ if(ahora-LIBRE.tFallo<20000) throw new Error('espera'); if(!await libreCarga(fix.lat,fix.lon,false)) throw new Error('osm'); }
     if(dest&&esc&&!esc.libre&&!libreProv) throw new Error('espera');   /* ya hay ruta real */
     const G=LIBRE.graf, [x,y]=aXY(fix.lat,fix.lon,G.o), R=libreRuta(G,x,y,fix.hd,fix.spd);
-    if(!R){ avisa('Sin carretera cercana'); throw new Error('sin vía'); }
+    if(!R){ avisa('Sin carretera cercana ('+(LIBRE.diag||'')+')'); throw new Error('sin vía'); }
     const sc=escenarioReal(libreJson(G,R)); if(!sc) throw new Error('corta'); sc.libre=true;
     /* OSM de la zona ya está en caché: se usa tal cual (sin pedir nada) */
     const xs=R.pts.map(q=>q.x), ys=R.pts.map(q=>q.y), bb=[Math.min(...xs)-25,Math.max(...xs)+25,Math.min(...ys)-25,Math.max(...ys)+25];
