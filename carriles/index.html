@@ -160,7 +160,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-10 · 13:25 · botón Forzar actualización + el service worker revalida siempre';
+const VERSION='2026-12-10 · 13:40 · OSM vacío (Overpass saturado) ya no se da por bueno ni se guarda';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -756,7 +756,8 @@ async function osmCacheEscribe(k,d){ try{ const c=await caches.open('carriles-os
 async function osmPide(q){
   const k=osmHash(q); if(osmEnVuelo.has(k)) return osmEnVuelo.get(k);          /* misma consulta en curso: no se repite (evita saturar a Overpass) */
   const pr=(async()=>{
-    const ch=await osmCacheLee(k); if(ch&&!ch.old){ osmErr=''; return ch; }
+    let ch=await osmCacheLee(k); if(ch&&!ch.old&&Array.isArray(ch.elements)&&!ch.elements.length) ch=null;   /* una respuesta vacía guardada (Overpass saturado) no vale: se vuelve a pedir */
+    if(ch&&!ch.old){ osmErr=''; return ch; }
     const det=[]; let eps=OSM_EP.slice(); try{ const bueno=localStorage.getItem('carriles_ep'); const k2=eps.findIndex(e=>e===bueno); if(k2>0) eps.unshift(eps.splice(k2,1)[0]); }catch(e){}   /* el último servidor que respondió va primero */
     
     /* servidores en carrera escalonada: el 1.º arranca ya, y cada 3,5 s sin respuesta se lanza el siguiente SIN cancelar los anteriores; gana el primero que contesta con datos */
@@ -765,7 +766,8 @@ async function osmPide(q){
         const lanza=async()=>{ if(fin){ return; }
           try{ const ac=new AbortController(), tm=setTimeout(()=>ac.abort(),22000);
             const r=await fetch(ep,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'},signal:ac.signal}); clearTimeout(tm);
-            if(r.ok){ const j=await r.json(); if(j&&Array.isArray(j.elements)){ osmEnd=nom; try{ localStorage.setItem('carriles_ep',ep); }catch(e){} cierra({j}); return; } det.push(nom+':datos'); }
+            if(r.ok){ const j=await r.json(); if(j&&Array.isArray(j.elements)&&!j.elements.length){ det.push(nom+':vacío'+(j.remark?' ('+String(j.remark).slice(0,40)+')':'')); }   /* Overpass saturado devuelve 200 con 0 elementos y un «remark»: no es una respuesta válida */
+            else if(j&&Array.isArray(j.elements)){ osmEnd=nom; try{ localStorage.setItem('carriles_ep',ep); }catch(e){} cierra({j}); return; } det.push(nom+':datos'); }
             else{ det.push(nom+':'+r.status); if(r.status===400){ cierra({bad:true}); return; } }
           }catch(e){ det.push(nom+':'+((e&&e.name==='AbortError')?'tiempo':'red')); }
           if(--vivos<=0) cierra(null); };
@@ -1064,7 +1066,7 @@ function libreRuta(G,fixx,fixy,hd,spd){
   /* radio de búsqueda según la precisión del GPS (parado en un garaje o recién abierto la app el GPS puede errar decenas de metros) */
   let sn=null; for(const rad of [35,Math.min(120,Math.max(60,1.5*((fix&&fix.acc)||0))),150]){ sn=libreSnap(G,fixx,fixy,hd,spd,rad); if(sn) break; }
   if(!sn){ let dm=1e9; for(const w of G.ways) for(let i=0;i+1<w.xy.length;i++){ const a=w.xy[i], b=w.xy[i+1], dx=b[0]-a[0], dy=b[1]-a[1], L2=dx*dx+dy*dy; if(L2<0.01) continue; let tt=Math.max(0,Math.min(1,((fixx-a[0])*dx+(fixy-a[1])*dy)/L2)); dm=Math.min(dm,Math.hypot(fixx-a[0]-dx*tt,fixy-a[1]-dy*tt)); }
-    LIBRE.diag='GPS ±'+Math.round((fix&&fix.acc)||0)+' m · '+(dm<1e8?'vía más cercana a '+Math.round(dm)+' m':'sin vías en la zona'); return null; }
+    LIBRE.diag='GPS ±'+Math.round((fix&&fix.acc)||0)+' m · '+(dm<1e8?'vía más cercana a '+Math.round(dm)+' m':'sin vías en la zona')+' · OSM '+(LIBRE.els?LIBRE.els.length:0)+' elem'; return null; }
   const fw=libreCamina(G,sn,sn.dir,1800,false), bk=libreCamina(G,sn,-sn.dir,70,true).slice(1).reverse();
   const P=[...bk,...fw]; if(P.length<2) return null;
   const pts=[], ve=[]; for(const q of P){ const l=pts[pts.length-1]; if(l&&Math.hypot(q.x-l.x,q.y-l.y)<0.5) continue; pts.push({x:q.x,y:q.y}); ve.push({v:libreVelDe(q.w.tags),auto:/^motorway/.test(q.w.tags.highway||''),nombre:q.w.tags.name||q.w.tags.ref||''}); }
@@ -1081,7 +1083,9 @@ async function libreCarga(lat,lon,silencio){
   if(!silencio) avisa('Cargando carretera…');
   const R=1100, c=lat.toFixed(6)+','+lon.toFixed(6), q='[out:json][timeout:25];(way["highway"~"^('+OSM_VIAS+')$"](around:'+R+','+c+');)->.v;(.v;node(w.v)["highway"~"^(crossing|give_way|stop)$"];node(w.v)["traffic_calming"~"^(table|hump|bump|cushion)$"];node["highway"="speed_camera"](around:'+R+','+c+'););out geom tags;';
   const j=await osmPide(q); if(!j||!Array.isArray(j.elements)){ LIBRE.tFallo=performance.now(); osmTag(); if(!silencio) avisa('Sin datos de OpenStreetMap ('+osmErr+') · reintento'); return false; }
-  LIBRE.o={lat,lon}; LIBRE.els=j.elements; LIBRE.graf=libreGrafo(j.elements,LIBRE.o); return true;
+  LIBRE.o={lat,lon}; LIBRE.els=j.elements; LIBRE.graf=libreGrafo(j.elements,LIBRE.o);
+  if(!LIBRE.graf.ways.length){ LIBRE.diag='OSM dio '+j.elements.length+' elementos y 0 vías'; LIBRE.graf=null; LIBRE.tFallo=performance.now()-12000; if(!silencio) avisa('OSM sin vías aquí · reintento'); return false; }
+  return true;
 }
 async function libreArranca(){
   if(LIBRE.busy||!fix||!real) return; const ahora=performance.now(); if(ahora-LIBRE.t<3500) return; LIBRE.busy=true; LIBRE.t=ahora;
