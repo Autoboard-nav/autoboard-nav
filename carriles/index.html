@@ -160,7 +160,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-10 · 13:40 · OSM vacío (Overpass saturado) ya no se da por bueno ni se guarda';
+const VERSION='2026-12-10 · 13:55 · conducción libre: consulta OSM en cuadrícula para que quede en caché';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -1080,6 +1080,8 @@ function libreJson(G,R){
 }
 /* descarga las vías de OSM alrededor de un punto para la conducción libre (silencio=true: precarga sin avisos) */
 async function libreCarga(lat,lon,silencio){
+  /* el centro de la consulta se ajusta a una cuadrícula (~450 m): así la misma zona genera SIEMPRE la misma consulta y queda en la caché del móvil (14 días); abrir la app en casa ya no depende de Overpass */
+  lat=Math.round(lat/0.004)*0.004; lon=Math.round(lon/0.0055)*0.0055; lat=+lat.toFixed(4); lon=+lon.toFixed(4);
   if(!silencio) avisa('Cargando carretera…');
   const R=1100, c=lat.toFixed(6)+','+lon.toFixed(6), q='[out:json][timeout:25];(way["highway"~"^('+OSM_VIAS+')$"](around:'+R+','+c+');)->.v;(.v;node(w.v)["highway"~"^(crossing|give_way|stop)$"];node(w.v)["traffic_calming"~"^(table|hump|bump|cushion)$"];node["highway"="speed_camera"](around:'+R+','+c+'););out geom tags;';
   const j=await osmPide(q); if(!j||!Array.isArray(j.elements)){ LIBRE.tFallo=performance.now(); osmTag(); if(!silencio) avisa('Sin datos de OpenStreetMap ('+osmErr+') · reintento'); return false; }
