@@ -135,6 +135,7 @@ body.dia #bLupa{background:rgba(227,232,238,.96);border-color:#c7cfd8}
   <div class="fila"><span>Coche · restablecer</span><button id="cRes">Valores originales</button></div>
   <div class="fila"><span>Nombres de calle en el asfalto</span><button id="aNom"></button></div>
   <div class="fila"><span>Cámara baja y cercana al parar</span><button id="aCamP"></button></div>
+  <div class="fila"><span>Cámara se aleja con la velocidad</span><button id="aCamV"></button></div>
   <div class="fila"><span>Tema día / noche</span><button id="aTema"></button></div>
   <div class="fila"><span>Suavidad de cámara</span><button id="aSuave"></button></div>
 </div>
@@ -163,7 +164,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-10 · 21:25 · coche más abajo: 74 % en marcha, 64 % parado';
+const VERSION='2026-12-10 · 21:30 · coche 74/64 % y cámara que se aleja con la velocidad';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -261,10 +262,13 @@ const camEf={pitch:62,h:26,back:22,fov:0.74};
 const PIT_ABAJO_MOV=0, PIT_ABAJO_PARADO=18, PARADO_H=3.6, PARADO_BACK=8.5; let movCam=0, tParado=0, objMov=0;   /* grados que se baja la vista respecto al ajuste del usuario: en marcha un poco más de horizonte; parado, cámara más baja y más cerca, desde atrás */
 function pasoMov(dt,kmh){ if(kmh>3){ tParado=0; objMov=1; } else { tParado+=dt; if(tParado>1.5) objMov=0; }
   const r=dt/(objMov?5:4); movCam=objMov>movCam?Math.min(1,movCam+r):Math.max(0,movCam-r); }
+/* la cámara se aleja con la velocidad (ciudad cerca, carretera algo más lejos, autopista lo más lejos) para ver antes las curvas; suavizada ~2,5 s para que no «respire» */
+let kVel=1;
+function pasoVel(dt,kmh){ const x=Math.max(0,Math.min(1,(kmh-35)/80)), obj=CFG.camVel===false?1:1+0.5*x*x*(3-2*x); kVel+=(obj-kVel)*(1-Math.exp(-dt/2.5)); }
 function camAjustada(){ const inc=Math.max(15,Math.min(75,CFG.incl||28)); let pit=90-inc; const e=CFG.camParada===false?1:movCam*movCam*(3-2*movCam);
   pit=Math.max(8,pit-PIT_ABAJO_MOV-(1-e)*(PIT_ABAJO_PARADO-PIT_ABAJO_MOV)); const z=Math.max(0.5,Math.min(2,CFG.zoom||1));
   /* parado: cámara baja y pegada detrás del coche (vista de persecución con horizonte); en marcha: altura y distancia de siempre */
-  const hM=Math.max(11,26+(pit-62)*0.6)/z, bM=Math.max(11,22+(pit-62)*0.5)/z;
+  const hM=Math.max(11,26+(pit-62)*0.6)/z*kVel, bM=Math.max(11,22+(pit-62)*0.5)/z*kVel;
   camEf.pitch=pit; camEf.h=PARADO_H+(hM-PARADO_H)*e; camEf.back=PARADO_BACK+(bM-PARADO_BACK)*e; camEf.fov=cam.fov; return camEf; }
 let camX=0,camY=0,hx=0,hy=1,CX=0,CY=0,FP=1,sinA=0,cosA=1,pitchRad=0;
 function ponCamara(px,py,hdx,hdy,c,carY,cxF){
@@ -418,7 +422,7 @@ let errFrame=0;
 function frame(t){
   const dt=Math.min(0.1,(t-(ultT||t))/1000); ultT=t; dtF=Math.max(0.004,dt); pasoTema(dt);
   if(esc){
-    pasoMov(dt,(pausa&&!esc.real)?0:vel*3.6);
+    pasoMov(dt,(pausa&&!esc.real)?0:vel*3.6); pasoVel(dt,(pausa&&!esc.real)?0:vel*3.6);
     if(esc.real) actualizaReal(dt); else { if(!pausa) sCoche+=vel*dt; if(sCoche>=esc.ruta.len-2) sCoche=esc.rutaSInicio; }
     try{ dibuja(); hud(); errFrame=0; }catch(e){ if(!errFrame++){ console.log('frame',e); avisa('Error de dibujo: '+(e&&e.message||e)); } }   /* un fallo no debe matar el bucle: antes la pantalla quedaba congelada */
   }
@@ -432,7 +436,7 @@ function dibuja(){
   const ang=Math.atan2(p.hy+q1.hy+q2.hy,p.hx+q1.hx+q2.hx), angC=Math.atan2(p.hy+esc.ruta.at(sCoche+3).hy,p.hx+esc.ruta.at(sCoche+3).hx);
   const suaviza1=(act,obj,tau)=>{ if(act===null||!isFinite(act)) return obj; let d=obj-act; while(d>Math.PI) d-=2*Math.PI; while(d<-Math.PI) d+=2*Math.PI; return act+d*(1-Math.exp(-dtF/tau)); };
   hdgSuave=suaviza1(hdgSuave,ang,[0.3,0.55,0.9][CFG.suave]||0.55); carHdg=suaviza1(carHdg,angC,0.12);
-  ponCamara(p.x,p.y,Math.cos(hdgSuave),Math.sin(hdgSuave),camAjustada(),(CFG.cPos||0.74)-0.10*(1-(CFG.camParada===false?1:movCam*movCam*(3-2*movCam))),null);   /* coche al 74 % de la altura en marcha y al 64 % parado (misma transición suave que la cámara) */
+  ponCamara(p.x,p.y,Math.cos(hdgSuave),Math.sin(hdgSuave),camAjustada(),(CFG.cPos||0.74)-0.10*(1-(CFG.camParada===false?1:movCam*movCam*(3-2*movCam))),null); RAD=250*kVel;   /* más lejos de la cámara = más carretera que dibujar. Coche al 74 % de la altura en marcha y al 64 % parado (misma transición suave que la cámara) */
   escena(p,sCoche,'principal');
   coche(p);
   /* niebla de lejanía */
@@ -624,7 +628,7 @@ function dibujaCruce(m,lanes,dist){
   ponCamara(p.x,p.y,(q.x-p.x)/d,(q.y-p.y)/d,camCruce,0.92,0.64);
   escena(p,sRef,'cruce');
   const gr=x.createLinearGradient(0,0,0,VH*0.30); gr.addColorStop(0,'#202329'); gr.addColorStop(1,'rgba(32,35,41,0)'); x.fillStyle=gr; x.fillRect(0,0,VW,VH*0.30);
-  g=gMain; RAD=250; RAT=40;
+  g=gMain; RAD=250*kVel; RAT=40;
 }
 function dibujaTira(lanes){
   const c=$('carrilesStrip'), x=c.getContext('2d'), w=c.width, h=c.height; x.clearRect(0,0,w,h);
@@ -1198,7 +1202,7 @@ window.addEventListener('beforeinstallprompt',e=>{ e.preventDefault(); instPromp
 window.addEventListener('appinstalled',()=>{ instPrompt=null; if(typeof refAj==='function') refAj(); });
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')) window.addEventListener('load',()=>{ try{ navigator.serviceWorker.register('sw.js').catch(()=>{}); }catch(e){} });
 const COLORES=['#eef1f5','#d8282f','#1f5fd6','#20252b','#9aa3ad','#3aa35c'], SUAVES=['Normal','Alta','Máxima'];
-function refAj(){ $('aWake').textContent=CFG.wake?('Sí'+(wakeEst&&wakeEst!=='sí'?' ('+wakeEst+')':'')):'No'; $('aInst').textContent=esApp()?'Instalada ✓':(instPrompt?'Instalar':'Menú ⋮ → Instalar app'); $('verV').textContent=VERSION; $('aGlb').textContent=glbCargando?'Cargando…':(glbListo?(CFG.glb===false?'Desactivado':'Activo')+' · '+glbMsg:(glbMsg||'Sin modelo')); $('aGlbR').textContent=(CFG.glbRot||0)+'°'; $('aNom').textContent=CFG.nombres===false?'No':'Sí'; $('aCamP').textContent=CFG.camParada===false?'No':'Sí'; $('cAV').textContent=Math.round((CFG.cAlt!=null?CFG.cAlt:1)*100)+'%'; $('cTV').textContent=Math.round((CFG.cTam||1)*100)+'%'; $('cPV').textContent=Math.round((CFG.cPos||0.74)*100)+'%'; $('incV').textContent=(CFG.incl||28)+'°'; $('zomV').textContent='×'+(CFG.zoom||1).toFixed(1); $('aTema').textContent=TEMA_N[['auto','dia','noche'].indexOf(CFG.tema||'auto')]+(CFG.tema==='auto'||!CFG.tema?' ('+(temaAct==='dia'?'día':'noche')+')':''); const tl=CFG.tol||0; $('tolV').textContent=(tl>0?'+':tl<0?'−':'')+Math.abs(tl)+' km/h'; const nb=Object.keys(RAD_ED).filter(k=>RAD_ED[k].del).length; $('aRad').textContent=nb?'Restaurar ('+nb+')':'Ninguno'; $('aBB').textContent=CFG.bicibus?'Sí':'No'; $('aLim').textContent=CFG.avisoLim?'Sí':'No'; { const m=marcador3d2d(); $('aMar').textContent=m==='3d'?(glbListo?'3D · Tesla Model 3':(glbCargando?'3D (cargando…)':'3D (sin modelo → 2D)')):m==='2d'?'2D · Tesla Model 3':'Flecha'; } $('aSuave').textContent=SUAVES[CFG.suave]||'Alta';
+function refAj(){ $('aWake').textContent=CFG.wake?('Sí'+(wakeEst&&wakeEst!=='sí'?' ('+wakeEst+')':'')):'No'; $('aInst').textContent=esApp()?'Instalada ✓':(instPrompt?'Instalar':'Menú ⋮ → Instalar app'); $('verV').textContent=VERSION; $('aGlb').textContent=glbCargando?'Cargando…':(glbListo?(CFG.glb===false?'Desactivado':'Activo')+' · '+glbMsg:(glbMsg||'Sin modelo')); $('aGlbR').textContent=(CFG.glbRot||0)+'°'; $('aNom').textContent=CFG.nombres===false?'No':'Sí'; $('aCamP').textContent=CFG.camParada===false?'No':'Sí'; $('aCamV').textContent=CFG.camVel===false?'No':'Sí'; $('cAV').textContent=Math.round((CFG.cAlt!=null?CFG.cAlt:1)*100)+'%'; $('cTV').textContent=Math.round((CFG.cTam||1)*100)+'%'; $('cPV').textContent=Math.round((CFG.cPos||0.74)*100)+'%'; $('incV').textContent=(CFG.incl||28)+'°'; $('zomV').textContent='×'+(CFG.zoom||1).toFixed(1); $('aTema').textContent=TEMA_N[['auto','dia','noche'].indexOf(CFG.tema||'auto')]+(CFG.tema==='auto'||!CFG.tema?' ('+(temaAct==='dia'?'día':'noche')+')':''); const tl=CFG.tol||0; $('tolV').textContent=(tl>0?'+':tl<0?'−':'')+Math.abs(tl)+' km/h'; const nb=Object.keys(RAD_ED).filter(k=>RAD_ED[k].del).length; $('aRad').textContent=nb?'Restaurar ('+nb+')':'Ninguno'; $('aBB').textContent=CFG.bicibus?'Sí':'No'; $('aLim').textContent=CFG.avisoLim?'Sí':'No'; { const m=marcador3d2d(); $('aMar').textContent=m==='3d'?(glbListo?'3D · Tesla Model 3':(glbCargando?'3D (cargando…)':'3D (sin modelo → 2D)')):m==='2d'?'2D · Tesla Model 3':'Flecha'; } $('aSuave').textContent=SUAVES[CFG.suave]||'Alta';
   const c=$('aCol'); c.innerHTML=''; COLORES.forEach(col=>{ const i=document.createElement('i'); i.style.background=col; if(col===CFG.color) i.className='on'; i.onclick=()=>{ CFG.color=col; guardaCfg(); refAj(); }; c.appendChild(i); }); }
 $('bAj').onclick=()=>{ const a=$('ajustes'); a.style.display=a.style.display==='block'?'none':'block'; refAj(); };
 $('aCerrar').onclick=()=>{ $('ajustes').style.display='none'; };
@@ -1231,6 +1235,7 @@ $('aGlbI').onchange=async e=>{ const f=e.target.files[0]; e.target.value=''; if(
 $('aGlbQ').onclick=async()=>{ try{ await idb('readwrite',st=>st.delete('coche')); }catch(e){} if(window.Coche3D&&Coche3D.quita) Coche3D.quita(); glbListo=false; glbMsg='sin modelo'; $('coche3d').style.display='none'; refAj(); };
 $('aGlbR').onclick=()=>{ CFG.glbRot=((CFG.glbRot||0)+90)%360; guardaCfg(); refAj(); };
 $('aCamP').onclick=()=>{ CFG.camParada=CFG.camParada===false; guardaCfg(); refAj(); };
+$('aCamV').onclick=()=>{ CFG.camVel=CFG.camVel===false; guardaCfg(); refAj(); };
 $('aUpd').onclick=async()=>{ $('aUpd').textContent='…'; try{ const rs=await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r=>r.unregister())); const ks=await caches.keys(); await Promise.all(ks.map(k=>caches.delete(k))); }catch(e){}
   const u=new URL(location.href); u.searchParams.set('_',Date.now()); location.replace(u.toString()); };   /* borra service worker y cachés y recarga con una URL nueva: sirve cuando la PWA se queda con una versión vieja */
 $('aNom').onclick=()=>{ CFG.nombres=CFG.nombres===false; guardaCfg(); refAj(); };
