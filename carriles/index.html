@@ -160,7 +160,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-10 · 17:50 · cámara: en marcha 30° y parado 20° (desde atrás)';
+const VERSION='2026-12-10 · 18:05 · cámara parado: vista desde atrás, baja y pegada al coche';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -254,10 +254,14 @@ const cam={pitch:62,h:26,back:22,fov:0.74};
 /* cámara efectiva: inclinación (CFG.incl, grados) y zoom (CFG.zoom, >1 = más cerca); h y back se ajustan con la inclinación para que el coche siga en su sitio */
 const camEf={pitch:62,h:26,back:22,fov:0.74};
 /* cámara al parar: al detenerse baja suave hasta casi cenital y al arrancar vuelve a subir, todo progresivo (movCam 0=parado … 1=en marcha, rampa lineal + suavizado) */
-const PIT_ABAJO_MOV=0, PIT_ABAJO_PARADO=10; let movCam=0, tParado=0, objMov=0;   /* grados que se baja la vista respecto al ajuste del usuario: en marcha un poco más de horizonte; parado, cámara más baja y más cerca, desde atrás */
+const PIT_ABAJO_MOV=0, PIT_ABAJO_PARADO=18, PARADO_H=3.6, PARADO_BACK=8.5; let movCam=0, tParado=0, objMov=0;   /* grados que se baja la vista respecto al ajuste del usuario: en marcha un poco más de horizonte; parado, cámara más baja y más cerca, desde atrás */
 function pasoMov(dt,kmh){ if(kmh>3){ tParado=0; objMov=1; } else { tParado+=dt; if(tParado>1.5) objMov=0; }
   const r=dt/(objMov?5:4); movCam=objMov>movCam?Math.min(1,movCam+r):Math.max(0,movCam-r); }
-function camAjustada(){ const inc=Math.max(15,Math.min(75,CFG.incl||28)); let pit=90-inc, ac=1; { const e=CFG.camParada===false?1:movCam*movCam*(3-2*movCam); pit=Math.max(12,pit-PIT_ABAJO_MOV-(1-e)*(PIT_ABAJO_PARADO-PIT_ABAJO_MOV)); ac=1+0.25*(1-e); } const z=Math.max(0.5,Math.min(2,CFG.zoom||1))*ac; camEf.pitch=pit; camEf.h=Math.max(11,26+(pit-62)*0.6)/z; camEf.back=Math.max(11,22+(pit-62)*0.5)/z; camEf.fov=cam.fov; return camEf; }
+function camAjustada(){ const inc=Math.max(15,Math.min(75,CFG.incl||28)); let pit=90-inc; const e=CFG.camParada===false?1:movCam*movCam*(3-2*movCam);
+  pit=Math.max(8,pit-PIT_ABAJO_MOV-(1-e)*(PIT_ABAJO_PARADO-PIT_ABAJO_MOV)); const z=Math.max(0.5,Math.min(2,CFG.zoom||1));
+  /* parado: cámara baja y pegada detrás del coche (vista de persecución con horizonte); en marcha: altura y distancia de siempre */
+  const hM=Math.max(11,26+(pit-62)*0.6)/z, bM=Math.max(11,22+(pit-62)*0.5)/z;
+  camEf.pitch=pit; camEf.h=PARADO_H+(hM-PARADO_H)*e; camEf.back=PARADO_BACK+(bM-PARADO_BACK)*e; camEf.fov=cam.fov; return camEf; }
 let camX=0,camY=0,hx=0,hy=1,CX=0,CY=0,FP=1,sinA=0,cosA=1,pitchRad=0;
 function ponCamara(px,py,hdx,hdy,c,carY,cxF){
   c=c||cam; hx=hdx; hy=hdy; pitchRad=c.pitch*Math.PI/180; sinA=Math.sin(pitchRad); cosA=Math.cos(pitchRad); camH=c.h;
