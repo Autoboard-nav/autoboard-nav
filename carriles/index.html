@@ -139,7 +139,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-10 · 07:10 · OSM con precarga + lienzo a tamaño de pantalla · scroll manual ajustes · app instalable · sin zoom de página · cámara 60°/×0,8';
+const VERSION='2026-12-10 · 08:40 · carretera sin ruta · 2026-12-10 · 07:10 · OSM con precarga + lienzo a tamaño de pantalla · scroll manual ajustes · app instalable · sin zoom de página · cámara 60°/×0,8';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -820,14 +820,15 @@ async function pedirRuta(){
     const hd=Number.isFinite(fix.hd)&&fix.spd>1.5?'&vehicleHeading='+Math.round(((fix.hd%360)+360)%360):'';
     const u='https://api.tomtom.com/routing/1/calculateRoute/'+fix.lat.toFixed(6)+','+fix.lon.toFixed(6)+':'+dest.lat.toFixed(6)+','+dest.lon.toFixed(6)+'/json?key='+k+'&routeType=fastest&traffic=true&travelMode=car&instructionsType=text&language=es-ES&sectionType=traffic&sectionType=speedLimit&sectionType=lanes&sectionType=motorway'+hd;
     const r=await fetch(u); if(!r.ok) throw new Error('TomTom '+r.status); const sc=escenarioReal(await r.json()); if(!dest){ pidiendo=false; return; } if(!sc) throw new Error('ruta vacía');
-    esc=sc; sCoche=0; sGPS=0; hdgSuave=null; carHdg=null; fuera=0; osmVentana(); avisa('GPS real · '+(dest.nombre||'destino')); $('panel').style.display=''; document.body.classList.add('conruta');
+    esc=sc; sCoche=0; sGPS=0; hdgSuave=null; carHdg=null; fuera=0; document.body.classList.remove('libre'); osmVentana(); avisa('GPS real · '+(dest.nombre||'destino')); $('panel').style.display=''; document.body.classList.add('conruta');
   }catch(e){ avisa('Error de ruta: '+e.message); }
   pidiendo=false;
 }
 function onFix(p){
   const c=p.coords; if(c.accuracy>80&&fix) return;
   fix={lat:c.latitude,lon:c.longitude,spd:Math.max(0,c.speed||0),hd:c.heading,acc:c.accuracy}; tFix=performance.now(); vel=fix.spd; if(!fix._t){ aplicaTema(); }
-  if(!esc||!esc.real){ if(dest){ if(!pidiendo&&tFix-ultRuta>4000) pedirRuta(); } else libreArranca(); return; }
+  if(!esc||!esc.real){ if(dest&&!pidiendo&&tFix-ultRuta>4000) pedirRuta(); libreArranca(); return; }   /* mientras llega la ruta: carretera provisional en conducción libre */
+  if(dest&&esc.libre&&!pidiendo&&tFix-ultRuta>4000) pedirRuta();
   const [x,y]=aXY(fix.lat,fix.lon,esc.origen), pts=esc.ruta.pts, cum=esc.ruta.cum;
   const i0=Math.max(0,Math.floor((sGPS-60)/PASO)), i1=Math.min(pts.length-1,Math.ceil((sGPS+300)/PASO)); let bi=-1,bd=1e9;
   for(let i=i0;i<=i1;i++){ const d=Math.hypot(pts[i][0]-x,pts[i][1]-y); if(d<bd){ bd=d; bi=i; } }
@@ -851,7 +852,7 @@ function arrancaReal(){
 }
 function paraReal(){ real=false; document.body.classList.remove('conruta'); document.body.classList.remove('real','ctlAb'); if(gpsId!==null){ navigator.geolocation.clearWatch(gpsId); gpsId=null; } ['bPausa','bVel','bReinicia'].forEach(i=>$(i).style.display=''); $('panel').style.display=''; avisa('Simulación · datos de ejemplo'); closeDest(); }
 /* ---- destino ---- */
-function fijaDest(d){ document.body.classList.remove('libre'); dest={lat:+d.lat,lon:+d.lon,nombre:d.nombre||''}; try{ localStorage.setItem('carriles_dest',JSON.stringify(dest)); }catch(e){} closeDest(); esc=null; pedirRuta(); }
+function fijaDest(d){ dest={lat:+d.lat,lon:+d.lon,nombre:d.nombre||''}; try{ localStorage.setItem('carriles_dest',JSON.stringify(dest)); }catch(e){} closeDest(); if(esc&&!esc.libre){ esc=null; LIBRE.t=-1e9; libreArranca(); } pedirRuta(); }
 function abreDest(){ $('dest').style.display='block'; $('destQ').value=''; listaDest([]); $('destQ').focus(); }
 function closeDest(){ $('dest').style.display='none'; }
 function listaDest(res){
@@ -933,6 +934,7 @@ async function libreArranca(){
       const R=1100, c=fix.lat.toFixed(6)+','+fix.lon.toFixed(6), q='[out:json][timeout:25];(way["highway"~"^('+OSM_VIAS+')$"](around:'+R+','+c+');)->.v;(.v;node(w.v)["highway"~"^(crossing|give_way|stop)$"];node(w.v)["traffic_calming"~"^(table|hump|bump|cushion)$"];node["highway"="speed_camera"](around:'+R+','+c+'););out geom tags;';
       const j=await osmPide(q); if(!j||!Array.isArray(j.elements)){ LIBRE.tFallo=performance.now(); osmTag(); avisa('Sin datos de OpenStreetMap ('+osmErr+') · reintento'); throw new Error('osm'); }
       LIBRE.o={lat:fix.lat,lon:fix.lon}; LIBRE.els=j.elements; LIBRE.graf=libreGrafo(j.elements,LIBRE.o); }
+    if(dest&&esc&&!esc.libre) throw new Error('espera');   /* ya hay ruta real */
     const G=LIBRE.graf, [x,y]=aXY(fix.lat,fix.lon,G.o), R=libreRuta(G,x,y,fix.hd,fix.spd);
     if(!R){ avisa('Sin carretera cercana'); throw new Error('sin vía'); }
     const sc=escenarioReal(libreJson(G,R)); if(!sc) throw new Error('corta'); sc.libre=true;
@@ -940,7 +942,7 @@ async function libreArranca(){
     const xs=R.pts.map(q=>q.x), ys=R.pts.map(q=>q.y), bb=[Math.min(...xs)-25,Math.max(...xs)+25,Math.min(...ys)-25,Math.max(...ys)+25];
     const els=LIBRE.els.filter(e=>{ if(e.type==='node') { const q=aXY(e.lat,e.lon,G.o); return q[0]>bb[0]&&q[0]<bb[1]&&q[1]>bb[2]&&q[1]<bb[3]; } return e.geometry&&e.geometry.some(g=>{ const q=aXY(g.lat,g.lon,G.o); return q[0]>bb[0]&&q[0]<bb[1]&&q[1]>bb[2]&&q[1]<bb[3]; }); });
     /* coordenadas de los elementos están en lat/lon → osmPerfil/osmConstruye las pasan al origen de la escena */
-    sc.libreEls=els; esc=sc; document.body.classList.add('libre'); fuera=0;
+    if(dest&&esc&&!esc.libre) throw new Error('espera'); sc.libreEls=els; esc=sc; document.body.classList.add('libre'); fuera=0;
     const o=sc.origen, [cx,cy]=aXY(fix.lat,fix.lon,o); let bi=0,bd=1e9; for(let i=0;i<sc.ruta.pts.length;i++){ const d=Math.hypot(sc.ruta.pts[i][0]-cx,sc.ruta.pts[i][1]-cy); if(d<bd){ bd=d; bi=i; } }
     sGPS=sc.ruta.cum[bi]; sCoche=sGPS; osmVentana(); $('panel').style.display='';
     avisa('Conducción libre'+((R.ve[Math.min(R.ve.length-1,R.nBack)]||{}).nombre?' · '+R.ve[Math.min(R.ve.length-1,R.nBack)].nombre:''));
