@@ -119,6 +119,7 @@ body.dia #bLupa{background:rgba(227,232,238,.96);border-color:#c7cfd8}
   <div class="fila"><span>Estado</span><b id="aEst" style="font-size:.8em;text-align:right"></b></div>
   <div class="fila"><span>OpenStreetMap</span><b id="aOsm" style="font-size:.8em;text-align:right">—</b></div>
   <div class="fila"><span>Versión</span><b id="verV" style="font-size:.8em"></b></div>
+  <div class="fila"><span>Forzar actualización</span><button id="aUpd">Actualizar</button></div>
   <div class="fila"><span>Inclinación del mapa</span><span class="step"><button id="incM">−</button><b id="incV"></b><button id="incP">+</button></span></div>
   <div class="fila"><span>Zoom del mapa</span><span class="step"><button id="zomM">−</button><b id="zomV"></b><button id="zomP">+</button></span></div>
   <div class="fila"><span>Coche · altura (menos = más plano)</span><span class="step"><button id="cAM">−</button><b id="cAV"></b><button id="cAP">+</button></span></div>
@@ -159,7 +160,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-10 · 13:10 · sin carretera cercana: radio según precisión GPS + diagnóstico';
+const VERSION='2026-12-10 · 13:25 · botón Forzar actualización + el service worker revalida siempre';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -1185,6 +1186,8 @@ $('aGlbI').onchange=async e=>{ const f=e.target.files[0]; e.target.value=''; if(
 $('aGlbQ').onclick=async()=>{ try{ await idb('readwrite',st=>st.delete('coche')); }catch(e){} if(window.Coche3D&&Coche3D.quita) Coche3D.quita(); glbListo=false; glbMsg='sin modelo'; $('coche3d').style.display='none'; refAj(); };
 $('aGlbR').onclick=()=>{ CFG.glbRot=((CFG.glbRot||0)+90)%360; guardaCfg(); refAj(); };
 $('aCamP').onclick=()=>{ CFG.camParada=CFG.camParada===false; guardaCfg(); refAj(); };
+$('aUpd').onclick=async()=>{ $('aUpd').textContent='…'; try{ const rs=await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r=>r.unregister())); const ks=await caches.keys(); await Promise.all(ks.map(k=>caches.delete(k))); }catch(e){}
+  const u=new URL(location.href); u.searchParams.set('_',Date.now()); location.replace(u.toString()); };   /* borra service worker y cachés y recarga con una URL nueva: sirve cuando la PWA se queda con una versión vieja */
 $('aNom').onclick=()=>{ CFG.nombres=CFG.nombres===false; guardaCfg(); refAj(); };
 $('incM').onclick=()=>pasoCfg('incl',-3,15,75,0); $('incP').onclick=()=>pasoCfg('incl',3,15,75,0);
 $('zomM').onclick=()=>pasoCfg('zoom',-0.1,0.5,2,1); $('zomP').onclick=()=>pasoCfg('zoom',0.1,0.5,2,1);
