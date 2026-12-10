@@ -1,0 +1,18 @@
+{
+  "id": "carriles",
+  "name": "Carriles · navegación",
+  "short_name": "Carriles",
+  "description": "Navegador de carriles: carretera, señales y radares con GPS real",
+  "start_url": "./?real=1",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#15181d",
+  "theme_color": "#15181d",
+  "lang": "es",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
