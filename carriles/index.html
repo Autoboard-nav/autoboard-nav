@@ -936,14 +936,22 @@ function guardaReciente(d){ try{ const n=(d.nombre||'').replace(/^🏠 /,''); le
 function fijaDest(d){ guardaReciente(d); dest={lat:+d.lat,lon:+d.lon,nombre:d.nombre||''}; try{ localStorage.setItem('carriles_dest',JSON.stringify(dest)); }catch(e){} closeDest(); if(esc&&!esc.libre){ esc=null; LIBRE.t=-1e9; libreArranca(); } pedirRuta(); }
 function abreDest(){ $('dest').style.display='block'; $('destQ').value=''; listaDest([]); $('destQ').focus(); }
 function closeDest(){ $('dest').style.display='none'; }
+const favLee=()=>{ try{ return JSON.parse(localStorage.getItem('favoritos')||'[]').filter(f=>f&&f.lat); }catch(e){ return []; } };
+const mismo=(a,b)=>Math.abs(a.lat-b.lat)<1e-4&&Math.abs(a.lon-b.lon)<1e-4;
+function favAlterna(it){ let F=favLee(); if(F.some(f=>mismo(f,it))) F=F.filter(f=>!mismo(f,it)); else F.unshift({nombre:it.nombre.replace(/^(🏠|⭐) /,''),lat:+it.lat,lon:+it.lon}); try{ localStorage.setItem('favoritos',JSON.stringify(F.slice(0,30))); }catch(e){} }
 function listaDest(res){
-  const L=$('destL'); L.innerHTML=''; let items=res;
-  if(!res.length){ items=[]; try{ const c=JSON.parse(localStorage.getItem('casa_destino')||'null'); if(c&&c.lat) items.push({nombre:'🏠 '+(c.nombre||'Casa'),lat:c.lat,lon:c.lon}); }catch(e){}
-    try{ for(const r of JSON.parse(localStorage.getItem('destinos_rec')||'[]').slice(0,6)) if(r&&r.lat) items.push({nombre:r.nombre||r.name||(r.lat+','+r.lon),lat:r.lat,lon:r.lon}); }catch(e){} }
-  if(!items.length) L.textContent='Escribe para buscar…';
-  items.forEach(it=>{ const row=document.createElement('div'); row.style.cssText='display:flex;gap:6px'; const b=document.createElement('button'); b.textContent=it.nombre; b.style.flex='1'; b.onclick=()=>fijaDest(it); row.appendChild(b);
-    if(!/^🏠/.test(it.nombre)){ const h=document.createElement('button'); h.textContent='🏠'; h.title='Guardar como casa'; h.onclick=()=>{ try{ localStorage.setItem('casa_destino',JSON.stringify({nombre:it.nombre.split(' · ').slice(-1)[0],lat:it.lat,lon:it.lon})); }catch(e){} h.textContent='✓'; setTimeout(()=>listaDest([]),600); }; row.appendChild(h); }
-    L.appendChild(row); });
+  const L=$('destL'); L.innerHTML=''; const F=favLee(); const esFav=it=>F.some(f=>mismo(f,it));
+  const cab=txt=>{ const h=document.createElement('div'); h.textContent=txt; h.style.cssText='font:700 12px system-ui;opacity:.6;margin:8px 2px 0'; L.appendChild(h); };
+  const fila=(it,etq)=>{ const row=document.createElement('div'); row.style.cssText='display:flex;gap:6px'; const b=document.createElement('button'); b.textContent=(etq||'')+it.nombre; b.style.flex='1'; b.onclick=()=>fijaDest(it); row.appendChild(b);
+    const s=document.createElement('button'); s.textContent=esFav(it)?'★':'☆'; s.title=esFav(it)?'Quitar de favoritos':'Añadir a favoritos'; s.onclick=()=>{ favAlterna(it); listaDest(res); }; row.appendChild(s);
+    if(!etq||etq!=='🏠 '){ const h=document.createElement('button'); h.textContent='🏠'; h.title='Guardar como casa'; h.onclick=()=>{ try{ localStorage.setItem('casa_destino',JSON.stringify({nombre:it.nombre.split(' · ').slice(-1)[0],lat:it.lat,lon:it.lon})); }catch(e){} h.textContent='✓'; setTimeout(()=>listaDest(res),600); }; row.appendChild(h); }
+    L.appendChild(row); };
+  if(res.length){ res.forEach(it=>fila(it)); return; }
+  let n=0; const c=casaGuardada(); if(c){ fila({nombre:c.nombre||'Casa',lat:c.lat,lon:c.lon},'🏠 '); n++; }
+  if(F.length){ cab('FAVORITOS'); F.forEach(f=>fila(f,'⭐ ')); n+=F.length; }
+  let R=[]; try{ R=JSON.parse(localStorage.getItem('destinos_rec')||'[]').filter(r=>r&&r.lat&&!esFav(r)&&!(c&&mismo(c,r))).slice(0,6); }catch(e){}
+  if(R.length){ cab('RECIENTES'); R.forEach(r=>fila({nombre:r.nombre||r.name||(r.lat+','+r.lon),lat:r.lat,lon:r.lon})); n+=R.length; }
+  if(!n) L.textContent='Escribe para buscar…';
 }
 let tBus=0;
 $('destQ').oninput=()=>{ clearTimeout(tBus); const q=$('destQ').value.trim(); if(q.length<3){ listaDest([]); return; }
