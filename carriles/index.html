@@ -637,7 +637,7 @@ function escenarioReal(j){
       tope=m.s-7; paradas.push({s:tope}); }
     else if(m.lanes.length>=2){ tope=m.s-2; paradas.push({s:tope,oculta:true}); }
     if(m.lanes.length>=2){
-      const a=Math.max(fin+TAPER+4,m.s-200), b=m.s+TAPER+12; if(m.s-a<45) continue;
+      const a=Math.max(fin+TAPER+4,m.s-380), b=m.s+TAPER+12; if(m.s-a<25) continue;   /* el azul de carriles se ve desde más lejos y aguanta hasta la maniobra */
       const L=m.lanes.length; let idx=m.lanes.map((l,i)=>l.follow?i:-1).filter(i=>i>=0); const li=idx.length?idx.reduce((p,c)=>p+c,0)/idx.length:(m.tipo==='left'?0:L-1);
       const cx=L*LW/2-(li+0.5)*LW;
       bTT.push({s0:a,s1:b,n:L,cx,lanes:m.lanes}); fin=b;
