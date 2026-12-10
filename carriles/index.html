@@ -829,7 +829,9 @@ function osmConstruye(E,els,sA,sB){
     for(const pz of piezas){
       if(el.nodes&&el.nodes.length===n&&nodosRuta.size&&!nodosRuta.has(el.nodes[pz.att])) continue;   /* otro nivel: no se dibuja */
       const sAt=cum[nd[pz.att].i]; if(sAt<=E.osm.hasta||sAt>sB||sAt<12) continue;
-      let seq=pz.seq; const path=mkPath(seq); if(path.len<12) continue;
+      if(nd[pz.att].d>5.5) continue;                          /* no nace en la ruta: sería un tramo flotando en el aire */
+      let seq=pz.seq.slice(); { const q0=pts[nd[pz.att].i]; seq[0]=[q0[0],q0[1]]; }   /* el primer punto se ancla al eje de la ruta: siempre enlaza */
+      const path=mkPath(seq); if(path.len<20) continue;       /* los tocones muy cortos tampoco se dibujan */
       /* enlaces paralelos a la ruta (entradas/salidas de autopista): nacen en el BORDE de la calzada y se separan con suavidad (antes salían del centro) */
       const L=Math.min(90,path.len), rs=[];
       const Pn=E.ruta.at(sAt), dd0=path.at(Math.min(8,path.len)), ddx=dd0.x-seq[0][0], ddy=dd0.y-seq[0][1], ddl=Math.hypot(ddx,ddy)||1, par=Math.abs(ddx*Pn.hx+ddy*Pn.hy)/ddl;
