@@ -118,6 +118,9 @@ body.dia #bLupa{background:rgba(227,232,238,.96);border-color:#c7cfd8}
   <div class="fila"><span>App</span><button id="aInst"></button></div>
   <div class="fila"><span>Estado</span><b id="aEst" style="font-size:.8em;text-align:right"></b></div>
   <div class="fila"><span>OpenStreetMap</span><b id="aOsm" style="font-size:.8em;text-align:right">—</b></div>
+  <div class="fila"><span>Código de enlace</span><input id="enlCod" type="text" maxlength="24" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="mín. 6 letras o números" style="width:9.5em;font:inherit;padding:6px 8px;border-radius:8px;border:1px solid #8a94a0;background:transparent;color:inherit"></div>
+  <div class="fila"><span>Enlace con 3D-Driver y Lecoauto</span><span><button id="enlGen">Generar</button> <button id="enlCop">Copiar</button></span></div>
+  <div class="fila"><span>Estado del enlace</span><b id="enlEst" style="font-size:.8em;text-align:right">Sin código</b></div>
   <div class="fila"><span>Versión</span><b id="verV" style="font-size:.8em"></b></div>
   <div class="fila"><span>Forzar actualización</span><button id="aUpd">Actualizar</button></div>
   <div class="fila"><span>Inclinación del mapa</span><span class="step"><button id="incM">−</button><b id="incV"></b><button id="incP">+</button></span></div>
@@ -160,7 +163,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-10 · 18:10 · coche Model 3 con más detalle (106k triángulos, sin abolladuras)';
+const VERSION='2026-12-10 · 18:40 · enlace por código con 3D-Driver / Lecoauto (destinos compartidos)';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -1015,7 +1018,7 @@ function arrancaReal(){
 function paraReal(){ real=false; document.body.classList.remove('conruta'); document.body.classList.remove('real','ctlAb'); if(gpsId!==null){ navigator.geolocation.clearWatch(gpsId); gpsId=null; } ['bPausa','bVel','bReinicia'].forEach(i=>$(i).style.display=''); $('panel').style.display=''; avisa('Simulación · datos de ejemplo'); closeDest(); }
 /* ---- destino ---- */
 function guardaReciente(d){ try{ const n=(d.nombre||'').replace(/^🏠 /,''); let L=JSON.parse(localStorage.getItem('destinos_rec')||'[]').filter(r=>r&&r.lat&&!(Math.abs(r.lat-d.lat)<1e-4&&Math.abs(r.lon-d.lon)<1e-4)); L.unshift({nombre:n,lat:+d.lat,lon:+d.lon}); localStorage.setItem('destinos_rec',JSON.stringify(L.slice(0,12))); }catch(e){} }
-function fijaDest(d){ guardaReciente(d); dest={lat:+d.lat,lon:+d.lon,nombre:d.nombre||''}; try{ localStorage.setItem('carriles_dest',JSON.stringify(dest)); }catch(e){} closeDest(); if(esc&&!esc.libre){ esc=null; LIBRE.t=-1e9; libreArranca(); } pedirRuta(); }
+function fijaDest(d){ if(!d.desdeEnlace) Enlace.publicar(d); guardaReciente(d); dest={lat:+d.lat,lon:+d.lon,nombre:d.nombre||''}; try{ localStorage.setItem('carriles_dest',JSON.stringify(dest)); }catch(e){} closeDest(); if(esc&&!esc.libre){ esc=null; LIBRE.t=-1e9; libreArranca(); } pedirRuta(); }
 function abreDest(){ $('dest').style.display='block'; $('destQ').value=''; listaDest([]); $('destQ').focus(); }
 function closeDest(){ $('dest').style.display='none'; }
 const favLee=()=>{ try{ return JSON.parse(localStorage.getItem('favoritos')||'[]').filter(f=>f&&f.lat); }catch(e){ return []; } };
@@ -1235,6 +1238,31 @@ try{ const d=q.get('dest'); if(d){ const [la,lo]=d.split(',').map(Number); if(is
 if(q.get('real')==='1'){ $('esc').value='R'; arrancaReal(); }
 if(q.get('s')) sCoche=parseFloat(q.get('s')); if(q.get('pausa')==='1'){ pausa=true; $('bPausa').textContent='▶'; }
 requestAnimationFrame(frame);
+/* ---------- enlace por código con 3D-Driver (autoboard-next), Lecoauto y D3D: mismo canal ntfy.sh que ellos ('d3dclone-'+código). El destino que pongas en uno llega a los otros ---------- */
+const Enlace=(function(){
+  const BASE='https://ntfy.sh/', rd=(k,d)=>{ try{ const v=localStorage.getItem(k); return v===null?d:v; }catch(e){ return d; } }, wr=(k,v)=>{ try{ localStorage.setItem(k,v); }catch(e){} };
+  const E={ code:rd('d3d.linkcode',''), device:rd('carriles.linkdev','')||(()=>{ const d='c'+Math.random().toString(36).slice(2,9); wr('carriles.linkdev',d); return d; })(), es:null, gen:0, estado:'' };
+  E.topic=()=>'d3dclone-'+E.code.toLowerCase().replace(/[^a-z0-9]/g,'');
+  E.valido=()=>E.code.replace(/[^a-zA-Z0-9]/g,'').length>=6;
+  E.azar=()=>{ const a='abcdefghjkmnpqrstuvwxyz23456789'; let t=''; for(let i=0;i<10;i++) t+=a[Math.floor(Math.random()*a.length)]; return t; };
+  E.pinta=()=>{ const el=$('enlEst'); if(el) el.textContent=E.estado||'Sin código'; };
+  E.publicar=(p)=>{ if(!E.valido()||!p||!isFinite(p.lat)||!isFinite(p.lon)) return;
+    fetch(BASE+E.topic(),{method:'POST',body:JSON.stringify({d:E.device,n:p.nombre||'Destino',la:+p.lat,lo:+p.lon}),headers:{'Content-Type':'text/plain'}}).catch(()=>{}); };
+  E.recibe=(j)=>{ avisa('📲 Destino recibido: '+String(j.n||'Destino').split(',')[0]); fijaDest({lat:j.la,lon:j.lo,nombre:String(j.n||'Destino'),desdeEnlace:true}); };
+  E.iniciar=()=>{ if(E.es){ E.es.close(); E.es=null; } const gen=++E.gen;
+    if(!E.valido()){ E.estado=E.code?'Código demasiado corto (mín. 6)':'Sin código'; E.pinta(); return; }
+    E.estado='Conectando…'; E.pinta(); let es; try{ es=new EventSource(BASE+E.topic()+'/sse?since=30m'); }catch(e){ E.estado='Sin conexión'; E.pinta(); return; }
+    E.es=es; es.onopen=()=>{ if(gen===E.gen){ E.estado='Enlazado · '+E.code; E.pinta(); } }; es.onerror=()=>{ if(gen===E.gen){ E.estado='Sin conexión (reintentando)'; E.pinta(); } };
+    es.onmessage=ev=>{ if(gen!==E.gen) return; try{ const m=JSON.parse(ev.data); if(m.event!=='message') return; const t=+m.time||0;
+      if(t<=+rd('carriles.linklast','0')||Date.now()/1000-t>1800) return;       /* solo mensajes nuevos y de menos de 30 min */
+      const j=JSON.parse(m.message); wr('carriles.linklast',String(t)); if(j.d===E.device) return;
+      if(typeof j.la==='number'&&typeof j.lo==='number') E.recibe(j); }catch(e){} }; };
+  E.set=c=>{ E.code=(c||'').trim(); wr('d3d.linkcode',E.code); E.iniciar(); };
+  return E; })();
+{ const ci=$('enlCod'); ci.value=Enlace.code; ci.onchange=()=>Enlace.set(ci.value);
+  $('enlGen').onclick=()=>{ ci.value=Enlace.azar(); Enlace.set(ci.value); };
+  $('enlCop').onclick=async()=>{ try{ await navigator.clipboard.writeText(Enlace.code); avisa('Código copiado'); }catch(e){ avisa('No se pudo copiar'); } };
+  Enlace.iniciar(); }
 iniciaGLB();
 </script>
 </body></html>
