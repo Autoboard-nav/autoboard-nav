@@ -285,6 +285,7 @@ function rangos(r,cx,cy,hdx,hdy){      /* índices de estaciones visibles agrupa
   if(ini>=0) out.push([Math.max(0,ini-1),r.st.length-1]); return out; }
 function bandas(r,tr,clave1,clave2,color){   /* polígono entre dos bordes (p.ej. L y R) */
   const [a,b]=tr; const P=[]; for(let i=a;i<=b;i++) P.push(r.st[i][clave1]); for(let i=b;i>=a;i--) P.push(r.st[i][clave2]); llenar(P,color); }
+function enRot(x,y){ if(!esc||!esc.rots) return false; for(const r of esc.rots) if(Math.hypot(x-r.x,y-r.y)<r.R-0.4) return true; return false; }
 function enJunc(x,y){ for(const j of esc.junc){ if(j.o){ const dx=x-j.o.x, dy=y-j.o.y, u=dx*j.o.hx+dy*j.o.hy, v=dx*j.o.hy-dy*j.o.hx; if(Math.abs(u)<j.o.a&&(j.o.v0!==undefined?(v>j.o.v0&&v<j.o.v1):Math.abs(v)<j.o.b)) return true; } else if(x>j.x0-0.01&&x<j.x1+0.01&&y>j.y0-0.01&&y<j.y1+0.01) return true; } return false; }
 /* ¿este punto del borde de calzada cae en el tramo donde el acuerdo de una esquina ensancha el asfalto? (ahí la línea de borde no se pinta) */
 function enEsquina(x,y){ for(const j of esc.junc){ const o=j.o; if(!o||!o.corners) continue; const dx=x-o.x, dy=y-o.y; if(dx*dx+dy*dy>2500) continue; const u=dx*o.hx+dy*o.hy, v=dx*o.hy-dy*o.hx;
@@ -333,7 +334,8 @@ function dibujaCarretera(r,fase,tr,carS){
     return; }
   if(fase==='marcas'){
     const [a,b]=tr;
-    for(let i=a;i<b;i++){ const p=r.st[i], q=r.st[i+1]; if(enJunc(p.x,p.y)||enJunc(q.x,q.y)) continue;
+    const sinRot=!/^ROT/.test(r.id||''); /* dentro de una rotonda mandan las marcas de la propia rotonda: las de la vía de entrada no la cruzan */
+    for(let i=a;i<b;i++){ const p=r.st[i], q=r.st[i+1]; if(enJunc(p.x,p.y)||enJunc(q.x,q.y)||(sinRot&&(enRot(p.x,p.y)||enRot(q.x,q.y)))) continue;
       const k=Math.floor(Math.min(p.n,q.n)+0.001);
       for(let j=1;j<k+ (Math.abs(p.n-Math.round(p.n))<0.02?0:0);j++){
         const lp=p.izq+j*LW, lq=q.izq+j*LW; if(lp>=p.der-0.2||lq>=q.der-0.2) continue;
@@ -343,7 +345,7 @@ function dibujaCarretera(r,fase,tr,carS){
         trazo([A,B],centro?0.34:0.22,centro?'#e8c25a':COL.raya,0.92);
       } }
     /* bordes continuos */
-    const borde=(clave)=>{ const P=[]; for(let i=a;i<=b;i++){ const p=r.st[i]; if(enJunc(p.x,p.y)){ if(P.length>1) trazo(P.splice(0),0.26,COL.raya,0.9); P.length=0; continue; } const lat=(clave==='izq'?p.izq+0.25:p.der-0.25), ex=p.x+p.hy*lat, ey=p.y-p.hx*lat; if(enEsquina(ex,ey)){ if(P.length>1) trazo(P.splice(0),0.26,COL.raya,0.9); P.length=0; continue; } P.push([ex,ey]); } if(P.length>1) trazo(P,0.26,COL.raya,0.9); };
+    const borde=(clave)=>{ const P=[]; for(let i=a;i<=b;i++){ const p=r.st[i]; if(enJunc(p.x,p.y)||(sinRot&&enRot(p.x,p.y))){ if(P.length>1) trazo(P.splice(0),0.26,COL.raya,0.9); P.length=0; continue; } const lat=(clave==='izq'?p.izq+0.25:p.der-0.25), ex=p.x+p.hy*lat, ey=p.y-p.hx*lat; if(enEsquina(ex,ey)){ if(P.length>1) trazo(P.splice(0),0.26,COL.raya,0.9); P.length=0; continue; } P.push([ex,ey]); } if(P.length>1) trazo(P,0.26,COL.raya,0.9); };
     borde('izq'); borde('der');
   }
 }
@@ -627,7 +629,15 @@ function anilloRotonda(ruta,s0){
     if(rate>0.015){ if(sa===null) sa=s; sb=s+6; last=s; } else if(sa!==null&&s-last>6) break; }
   let R=16, sC=Math.max(0,s0);
   if(sa!==null&&sb-sa>=8){ const tot=dif(ang(sa),ang(sb)); if(tot>0.3){ R=Math.max(10,Math.min(32,0.75*(sb-sa)/tot)); sC=sa; } }
-  const P=ruta.at(sC), H=ruta.at(Math.max(0,sC-2)), cx=P.x-H.hy*R, cy=P.y+H.hx*R, pts=[];
+  let P=ruta.at(sC), H=ruta.at(Math.max(0,sC-2)), cx=P.x-H.hy*R, cy=P.y+H.hx*R; const pts=[];
+  /* ajuste de círculo (mínimos cuadrados, Kasa) a los puntos reales del giro: centra el anillo sobre la trayectoria de la ruta en vez de estimarlo con la longitud del arco */
+  if(sa!==null&&sb-sa>=8){ const Q=[]; let mr=0; for(let s=sa;s<=sb;s+=2) mr=Math.max(mr,dif(ang(s),ang(s+4))/4); for(let s=sa;s<=sb;s+=2){ if(dif(ang(s),ang(s+4))/4>=mr*0.7) Q.push(ruta.at(s+2)); } const n=Q.length;
+    if(n>=5){ let sx=0,sy=0; for(const q of Q){ sx+=q.x; sy+=q.y; } const mx=sx/n, my=sy/n; let Suu=0,Svv=0,Suv=0,Suuu=0,Svvv=0,Suvv=0,Svuu=0;
+      for(const q of Q){ const u=q.x-mx, v=q.y-my; Suu+=u*u; Svv+=v*v; Suv+=u*v; Suuu+=u*u*u; Svvv+=v*v*v; Suvv+=u*v*v; Svuu+=v*u*u; }
+      const det=Suu*Svv-Suv*Suv; if(Math.abs(det)>1e-6){ const uc=((Suuu+Suvv)*Svv-(Svvv+Svuu)*Suv)/(2*det), vc=((Svvv+Svuu)*Suu-(Suuu+Suvv)*Suv)/(2*det), fx=mx+uc, fy=my+vc, Rf=Math.sqrt(uc*uc+vc*vc+(Suu+Svv)/n);
+        const izq=(fx-P.x)*(-H.hy)+(fy-P.y)*H.hx;   /* el centro debe quedar a la izquierda de la entrada */
+        if(izq>0&&Rf>8&&Rf<45){ cx=fx; cy=fy; R=Math.max(10,Rf-LW*0.5); } } } }
+
   for(let a=0;a<=372;a+=3) pts.push([cx+R*Math.cos(a*DEG),cy+R*Math.sin(a*DEG)]);
   const isla=[]; for(let a=0;a<360;a+=5) isla.push([cx+(R-4.6)*Math.cos(a*DEG),cy+(R-4.6)*Math.sin(a*DEG)]);
   return {pts,isla,cx,cy,R};
