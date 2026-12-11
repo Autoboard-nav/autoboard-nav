@@ -1336,6 +1336,9 @@ const Inc=(function(){
     if(CFG.avInc!==false&&esc&&esc.real&&!esc.libre&&E.ruta===esc.ruta) v=E.lista.filter(q=>q.s1>=sCoche-20&&q.s0-sCoche<=VISTA).slice(0,2);
     const txt=v.map(q=>{ const d=q.s0-sCoche; return '<div class="inc"><span>'+q.ico+'</span><b>'+q.nom+(q.via?' · '+q.via:'')+'</b><i>'+(d<=30?'ahora':fmtDist(d))+'</i></div>'; }).join('');
     if(txt===E.txt&&!f) return; E.txt=txt; el.innerHTML=txt; el.style.display=txt?'flex':'none'; };
+  return E;
+})();
+
 /* ===== sentido prohibido: si vamos en contra de una calle de sentido único (OSM), la señal de límite pasa a «prohibido el paso» (disco rojo con barra blanca) =====
    Precauciones contra falsos avisos: solo con >7 km/h y rumbo GPS válido; si hay cualquier vía (p. ej. la otra calzada de una autovía) que admita nuestro sentido a poca distancia de la
    que lo prohíbe, no avisa; y exige 3 comprobaciones seguidas (1,5 s). Se quita tras 4 comprobaciones seguidas correctas. */
