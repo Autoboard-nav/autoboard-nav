@@ -85,8 +85,10 @@ body.dia #bLupa{background:rgba(227,232,238,.96);border-color:#c7cfd8}
 #ajustes details.grp{border-top:1px solid #2b323a}
 #ajustes details.grp>summary{display:flex;justify-content:space-between;align-items:center;list-style:none;cursor:pointer;padding:14px 2px;min-height:48px;font:700 16px system-ui;-webkit-tap-highlight-color:transparent}
 #ajustes details.grp>summary::-webkit-details-marker{display:none}
-#ajustes details.grp>summary::after{content:'▾';font-size:18px;opacity:.7;transition:transform .15s}
-#ajustes details.grp[open]>summary::after{transform:rotate(180deg)}
+#ajustes details.grp>summary::after{content:'';width:16px;height:16px;background:no-repeat center/contain url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 4l4 4 4-4' stroke='%23aab3bd' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E")}
+#ajustes details.grp[open]{background:rgba(90,162,255,.10);border-left:3px solid #5aa2ff;border-radius:8px;margin:4px 0;padding:0 8px 4px}
+#ajustes details.grp[open]>summary{color:#5aa2ff}
+#ajustes details.grp[open]>summary::after{width:30px;height:30px;border-radius:8px;background:rgba(90,162,255,.22) no-repeat center/14px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 2L10 10M10 2L2 10' stroke='%235aa2ff' stroke-width='2.2' stroke-linecap='round' fill='none'/%3E%3C/svg%3E")}
 #ajustes details.grp>.fila:first-of-type{border-top:0}
 #ajustes #aCol{display:flex;gap:8px}
 #ajustes #aCol i{width:30px;height:30px;border-radius:50%;border:3px solid transparent;display:block}
@@ -116,13 +118,13 @@ body.dia #bLupa{background:rgba(227,232,238,.96);border-color:#c7cfd8}
 <div id="calleAct" class="tarj"></div>
 <div id="ctl">
   <select id="esc"><option value="A">Cruce urbano · giro dcha.</option><option value="B">Autopista · salida dcha.</option><option value="R">GPS real · TomTom</option></select>
-  <button id="bStop" title="Detener la ruta">✕ Ruta</button><button id="bAj" title="Ajustes">⚙</button><button id="bMas">⋯</button><button id="bPausa">⏸</button><button id="bVel">30 km/h</button><button id="bCam">Cámara</button><button id="bReinicia">⟲</button>
+  <button id="bStop" title="Detener la ruta"><svg viewBox="0 0 12 12" width="1em" height="1em" aria-hidden="true" style="vertical-align:-.12em"><path d="M2 2L10 10M10 2L2 10" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg> Ruta</button><button id="bAj" title="Ajustes">⚙</button><button id="bMas">⋯</button><button id="bPausa">⏸</button><button id="bVel">30 km/h</button><button id="bCam">Cámara</button><button id="bReinicia">⟲</button>
 </div>
 
 <div id="halo"></div>
 <button id="bLupa" title="Buscar dirección · desliza hacia abajo para ir a casa" aria-label="Buscar dirección">🔍</button>
 <div id="radarEd" class="tarj"><b>Radar</b><div style="color:var(--sub);font-size:13px;margin-top:4px">Velocidad máxima (km/h). Vacío = la de la vía.</div><input id="radV" type="number" inputmode="numeric" min="10" max="150"><div class="bt"><button id="radOk">Guardar</button><button id="radDel">Borrar</button><button id="radNo">Cancelar</button></div></div>
-<div id="ajustes" class="tarj"><div class="cab"><b>Ajustes</b><button id="aCerrar">✕</button></div>
+<div id="ajustes" class="tarj"><div class="cab"><b>Ajustes</b><button id="aCerrar" aria-label="Cerrar"><svg viewBox="0 0 12 12" width="1em" height="1em" aria-hidden="true" style="vertical-align:-.12em"><path d="M2 2L10 10M10 2L2 10" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg></button></div>
   <details class="grp"><summary>🚗 Coche</summary>
   <div class="fila"><span>Marcador</span><button id="aMar"></button></div>
   <div class="fila"><span>Color</span><span id="aCol"></span></div>
@@ -165,7 +167,7 @@ body.dia #bLupa{background:rgba(227,232,238,.96);border-color:#c7cfd8}
   <div class="fila"><span>Forzar actualización</span><button id="aUpd">Actualizar</button></div>
   </details>
 </div>
-<div id="dest" class="tarj"><div style="display:flex;gap:8px"><input id="destQ" placeholder="Buscar destino…" autocomplete="off"><button id="destX">✕</button></div><div id="destL"></div></div>
+<div id="dest" class="tarj"><div style="display:flex;gap:8px"><input id="destQ" placeholder="Buscar destino…" autocomplete="off"><button id="destX" aria-label="Cerrar"><svg viewBox="0 0 12 12" width="1em" height="1em" aria-hidden="true" style="vertical-align:-.12em"><path d="M2 2L10 10M10 2L2 10" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg></button></div><div id="destL"></div></div>
 <script>
 'use strict';
 /* =====================================================================
@@ -190,7 +192,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-11 · 10:20 · PWA independiente del mapa 3D';
+const VERSION='2026-12-11 · 18:20 · X en vez de cuadrados y grupos de ajustes con color';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
