@@ -152,7 +152,6 @@ body.dia #bLupa{background:rgba(227,232,238,.96);border-color:#c7cfd8}
   <div class="fila"><span>Avisos de obras y averías en la ruta</span><button id="aInc"></button></div>
   </details>
   <details class="grp"><summary>🔗 Enlace y apps</summary>
-  <div class="fila"><span>App de mapa 3D (AutoBoard)</span><button id="aMapa">Abrir</button></div>
   <div class="fila"><span>Código de enlace</span><input id="enlCod" type="text" maxlength="24" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="mín. 6 letras o números" style="width:9.5em;font:inherit;padding:6px 8px;border-radius:8px;border:1px solid #8a94a0;background:transparent;color:inherit"></div>
   <div class="fila"><span>Enlace con 3D-Driver y Lecoauto</span><span><button id="enlGen">Generar</button> <button id="enlCop">Copiar</button></span></div>
   <div class="fila"><span>Estado del enlace</span><b id="enlEst" style="font-size:.8em;text-align:right">Sin código</b></div>
@@ -191,7 +190,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-11 · 09:40 · ajustes agrupados + lupa + PWA actualiza';
+const VERSION='2026-12-11 · 10:20 · PWA independiente del mapa 3D';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -1269,7 +1268,6 @@ $('aGlbQ').onclick=async()=>{ try{ await idb('readwrite',st=>st.delete('coche'))
 $('aGlbR').onclick=()=>{ CFG.glbRot=((CFG.glbRot||0)+90)%360; guardaCfg(); refAj(); };
 $('aCamP').onclick=()=>{ CFG.camParada=CFG.camParada===false; guardaCfg(); refAj(); };
 $('aCamV').onclick=()=>{ CFG.camVel=CFG.camVel===false; guardaCfg(); refAj(); };
-$('aMapa').onclick=()=>{ try{ localStorage.setItem('ab.app','mapa'); }catch(e){} location.href='../?app=mapa'; };   /* una sola app a la vez: aquí se cierra Carriles y se abre el mapa 3D (que queda como app de arranque) */
 document.querySelectorAll('#ajustes details.grp').forEach(d=>d.addEventListener('toggle',()=>{ if(d.open) document.querySelectorAll('#ajustes details.grp').forEach(o=>{ if(o!==d) o.open=false; }); }));   /* ajustes en 5 grupos plegados: solo se despliega el que necesitas */
 $('aInc').onclick=()=>{ CFG.avInc=CFG.avInc===false; guardaCfg(); Inc.reinicia(); refAj(); };
 $('aUpd').onclick=async()=>{ $('aUpd').textContent='…'; try{ const rs=await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r=>r.unregister())); const ks=await caches.keys(); await Promise.all(ks.map(k=>caches.delete(k))); }catch(e){}

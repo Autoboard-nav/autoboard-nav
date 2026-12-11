@@ -17,8 +17,8 @@
 <title>[AUTOPISTA PRUEBAS] autoboard-next · Fase 11 · v78 codriver</title>
 <script>
 /* v267: tamaño de pantalla (como el zoom del navegador). Por defecto 100 % = igual que siempre. Se cambia en Ajustes → Aspecto del mapa. ?uizoom=100 lo restablece. */
-/* arranque limpio: se abre UNA sola app a la vez (este mapa 3D o Carriles), nunca las dos; se recuerda la última elegida. ?app=mapa / ?app=carriles lo fuerza. */
-(function(){ try{ var a=(location.search.match(/[?&]app=(mapa|carriles)/)||[])[1]; if(a) localStorage.setItem('ab.app',a); if(localStorage.getItem('ab.app')==='carriles') location.replace('carriles/?real=1'); }catch(e){} })();
+/* apps separadas: el mapa 3D nunca redirige a Carriles (cada una es su propia PWA). Se limpia la elección guardada por la versión anterior. */
+try{ localStorage.removeItem('ab.app'); }catch(e){}
 (function(){ try{
   var q=(location.search.match(/[?&]uizoom=(\d{2,3})/)||[])[1]; if(q){ localStorage.setItem('ui_zoom',q); }
   var z=parseInt(localStorage.getItem('ui_zoom'),10); z=(z>=100&&z<=160)?z:100;
@@ -506,10 +506,6 @@ body.noche #radEd .chip{background:#2d353d;border-color:#3a434c;color:#e8edf2} b
 <div id="panelAjustes">
   <button class="cerrarPanel" id="btnCerrarAjustes"><svg class="xsvg" viewBox="0 0 12 12" width="1em" height="1em" aria-hidden="true"><path d="M2 2L10 10M10 2L2 10" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg></button>
   <h2>⚙️ Ajustes</h2>
-  <div class="seccion">Cambiar de app</div>
-  <button class="ajuste" id="btnIrCarriles" onclick="try{localStorage.setItem('ab.app','carriles')}catch(e){};location.href='carriles/?real=1'">🛣️ Abrir Carriles (carretera, GPS real) · se recuerda al abrir</button>
-  <div class="seccion">Versión de esta app</div>
-  <button class="ajuste" id="btnVerRoot">🔖 Versión: <b id="verRoot"></b> · toca para forzar actualización</button>
   <div class="seccion">Visualización</div>
   <button class="ajuste on" id="btnEdificios">🏢 Edificios: ON</button>
   <button class="ajuste on" id="btnHitos">🏛️ Edificios singulares: ON</button>
@@ -7909,7 +7905,7 @@ window.__tramos=(function(){
 </script>
 <script>
 /* PWA: registra el service worker (solo en https o localhost). Si falla, la app funciona igual. */
-const AB_VERSION='2026-12-11 · 09:20 · mapa 3D · SW sin caché HTTP';
+const AB_VERSION='2026-12-11 · 10:20 · mapa 3D · PWA independiente';
 try{ document.getElementById('verRoot').textContent=AB_VERSION; document.getElementById('btnVerRoot').onclick=async()=>{ try{ const ks=await caches.keys(); await Promise.all(ks.map(k=>caches.delete(k))); const rs=await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r=>r.unregister())); }catch(e){} location.reload(); }; }catch(e){}
 if('serviceWorker' in navigator && (location.protocol==='https:'||location.hostname==='localhost')){
   window.addEventListener('load',()=>{ try{ navigator.serviceWorker.register('sw.js').catch(()=>{}); }catch(e){} });
