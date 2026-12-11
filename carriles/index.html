@@ -611,6 +611,10 @@ function iconoManiobra(ctx,w,tipo,color,rotEx){
   ctx.clearRect(0,0,w,w); ctx.save(); ctx.translate(w/2,w/2); const k=w/96; ctx.scale(k,k); ctx.strokeStyle=color; ctx.fillStyle=color; ctx.lineWidth=9; ctx.lineCap='round'; ctx.lineJoin='round';
   if(rotEx>0){ iconoRotonda(ctx,rotEx,color); ctx.restore(); return; }
   const dir={right:1,left:-1,exit:1,slight_right:0.5,slight_left:-0.5,straight:0}[tipo]||0;
+  if(Math.abs(dir)===0.5){   /* giro suave: tronco recto + diagonal; la cabeza se alinea con la diagonal (antes salía deformada, sobre todo a la izquierda) */
+    const sg=Math.sign(dir), bx=-5*sg, by=2, tx=19*sg, ty=-24, th=Math.atan2(ty-by,tx-bx);
+    ctx.beginPath(); ctx.moveTo(bx,34); ctx.lineTo(bx,by); ctx.lineTo(tx,ty); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(tx+16*Math.cos(th+2.35),ty+16*Math.sin(th+2.35)); ctx.lineTo(tx,ty); ctx.lineTo(tx+16*Math.cos(th-2.35),ty+16*Math.sin(th-2.35)); ctx.stroke(); ctx.restore(); return; }
   ctx.beginPath(); ctx.moveTo(-6*dir,34); ctx.lineTo(-6*dir,4); if(dir===0){ ctx.lineTo(0,-24); } else { ctx.lineTo(-6*dir,-8); ctx.lineTo(26*dir,-8); }  ctx.stroke();
   ctx.beginPath(); if(dir===0){ ctx.moveTo(-14,-14); ctx.lineTo(0,-32); ctx.lineTo(14,-14); } else if(Math.abs(dir)===1){ ctx.moveTo(18*dir,-24); ctx.lineTo(36*dir,-8); ctx.lineTo(18*dir,8); } else { ctx.moveTo(12*Math.sign(dir),-26); ctx.lineTo(28*Math.sign(dir),-8); ctx.lineTo(8*Math.sign(dir),-2); } ctx.stroke(); ctx.restore();
 }
