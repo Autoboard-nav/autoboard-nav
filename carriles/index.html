@@ -157,14 +157,14 @@ const TEMAS={
 const COL=Object.assign({azul:'#1f63ee',azul2:'#3b8bff',naranja:'#ffa31a'},TEMAS.noche);
 const rgbaDe=(hex,a)=>{ const n=parseInt(hex.slice(1),16); return 'rgba('+((n>>16)&255)+','+((n>>8)&255)+','+(n&255)+','+a+')'; };
 const $=id=>document.getElementById(id);
-const cv=$('escena'), gMain=cv.getContext('2d'); let g=gMain, VW=0, VH=0, camH=26, RAD=250, RAT=40;   /* g: contexto activo (principal o recuadro) */
+const cv=$('escena'), gMain=cv.getContext('2d'); let g=gMain, VW=0, VH=0, camH=26, RAD=250, RADF=250, RADFm=250, RAT=40;   /* RADF: alcance hacia delante; sube a ~560 m cuando hay un cruce con carriles azules cerca */   /* g: contexto activo (principal o recuadro) */
 let W=0,H=0,DPR=1;
 function resize(){ DPR=Math.min(2,window.devicePixelRatio||1); W=innerWidth; H=innerHeight; cv.width=Math.round(W*DPR); cv.height=Math.round(H*DPR); }
 addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-10 · 21:30 · coche 74/64 % y cámara que se aleja con la velocidad';
+const VERSION='2026-12-11 · 06:05 · carriles azules desde 540 m antes del cruce';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -304,7 +304,7 @@ function trazo(pts,ancho,color,alpha,capIni){      /* línea gruesa en el mundo,
 function rangos(r,cx,cy,hdx,hdy){      /* índices de estaciones visibles agrupados en tramos continuos */
   const out=[]; let ini=-1;
   const rots=(esc.rots&&esc.roads[0]===r)?esc.rots:null;   /* la vía de la ruta no se pinta dentro de la glorieta: ahí manda el anillo */
-  for(let i=0;i<r.st.length;i++){ const p=r.st[i], dx=p.x-cx, dy=p.y-cy, f=dx*hdx+dy*hdy, ok=(f>-RAT&&f<RAD&&Math.abs(dx*hdy-dy*hdx)<RAD)&&!(rots&&rots.some(q=>(p.x-q.x)*(p.x-q.x)+(p.y-q.y)*(p.y-q.y)<q.R*q.R));
+  for(let i=0;i<r.st.length;i++){ const p=r.st[i], dx=p.x-cx, dy=p.y-cy, f=dx*hdx+dy*hdy, ok=(f>-RAT&&f<RADF&&Math.abs(dx*hdy-dy*hdx)<RAD)&&!(rots&&rots.some(q=>(p.x-q.x)*(p.x-q.x)+(p.y-q.y)*(p.y-q.y)<q.R*q.R));
     if(ok){ if(ini<0) ini=i; } else if(ini>=0){ out.push([Math.max(0,ini-1),i]); ini=-1; } }
   if(ini>=0) out.push([Math.max(0,ini-1),r.st.length-1]); return out; }
 function bandas(r,tr,clave1,clave2,color){   /* polígono entre dos bordes (p.ej. L y R) */
@@ -436,7 +436,7 @@ function dibuja(){
   const ang=Math.atan2(p.hy+q1.hy+q2.hy,p.hx+q1.hx+q2.hx), angC=Math.atan2(p.hy+esc.ruta.at(sCoche+3).hy,p.hx+esc.ruta.at(sCoche+3).hx);
   const suaviza1=(act,obj,tau)=>{ if(act===null||!isFinite(act)) return obj; let d=obj-act; while(d>Math.PI) d-=2*Math.PI; while(d<-Math.PI) d+=2*Math.PI; return act+d*(1-Math.exp(-dtF/tau)); };
   hdgSuave=suaviza1(hdgSuave,ang,[0.3,0.55,0.9][CFG.suave]||0.55); carHdg=suaviza1(carHdg,angC,0.12);
-  ponCamara(p.x,p.y,Math.cos(hdgSuave),Math.sin(hdgSuave),camAjustada(),(CFG.cPos||0.74)-0.10*(1-(CFG.camParada===false?1:movCam*movCam*(3-2*movCam))),null); RAD=250*kVel;   /* más lejos de la cámara = más carretera que dibujar. Coche al 74 % de la altura en marcha y al 64 % parado (misma transición suave que la cámara) */
+  ponCamara(p.x,p.y,Math.cos(hdgSuave),Math.sin(hdgSuave),camAjustada(),(CFG.cPos||0.74)-0.10*(1-(CFG.camParada===false?1:movCam*movCam*(3-2*movCam))),null); RAD=250*kVel; { const mn=esc.maniobras&&esc.maniobras.find(m=>m.s>sCoche-4); RADFm=(mn&&mn.lanes&&mn.lanes.length>=2&&mn.s-sCoche<580)?Math.max(RAD,580):RAD; RADF=RADFm; }   /* más lejos de la cámara = más carretera que dibujar. Coche al 74 % de la altura en marcha y al 64 % parado (misma transición suave que la cámara) */
   escena(p,sCoche,'principal');
   coche(p);
   /* niebla de lejanía */
@@ -512,7 +512,7 @@ function escena(p,sRef,modo){
   for(const {r} of R){ const seg=r.perfil.filter(x=>x.lanes); for(const sg of seg){
       const fin=(r.perfil[r.perfil.indexOf(sg)+1]||{s:r.path.len}).s, tope=Math.min(fin,Math.min(...esc.paradas.filter(x=>x.road===r&&x.s>=sg.s-2).map(x=>x.s),fin));
       const sIni=Math.max(sg.s-2,0), sFin=Math.min(fin,tope);
-      let stRange=r.st.filter(z=>z.s>=sIni&&z.s<=sFin&&Math.hypot(z.x-p.x,z.y-p.y)<RAD), capIni=false;
+      let stRange=r.st.filter(z=>z.s>=sIni&&z.s<=sFin&&Math.hypot(z.x-p.x,z.y-p.y)<RADF), capIni=false;
       if(modo!=='cruce'&&r===esc.roads[0]){ const s0=sRef+1.5; if(s0>=sIni&&s0<sFin){ const k0=Math.max(0,Math.min(r.st.length-2,Math.floor(s0/PASO))), a0=r.st[k0], b0=r.st[k0+1], tt=(s0-a0.s)/((b0.s-a0.s)||1), Lp=(u,v)=>u+(v-u)*tt, hx0=Lp(a0.hx,b0.hx), hy0=Lp(a0.hy,b0.hy), hl=Math.hypot(hx0,hy0)||1;
           stRange=[{s:s0,x:Lp(a0.x,b0.x),y:Lp(a0.y,b0.y),hx:hx0/hl,hy:hy0/hl,izq:Lp(a0.izq,b0.izq)},...stRange.filter(z=>z.s>s0)]; capIni=true; } }
       if(stRange.length>1){
@@ -623,12 +623,12 @@ function dibujaCruce(m,lanes,dist){
   const c=$('cruce'), w=c.clientWidth, h=c.clientHeight; if(!w||!h) return;
   if(c.width!==Math.round(w*DPR)||c.height!==Math.round(h*DPR)){ c.width=Math.round(w*DPR); c.height=Math.round(h*DPR); }
   const x=c.getContext('2d'); x.setTransform(1,0,0,1,0,0); x.clearRect(0,0,c.width,c.height); x.fillStyle='#202329'; x.fillRect(0,0,c.width,c.height);
-  g=x; VW=c.width; VH=c.height; RAD=130; RAT=26;
+  g=x; VW=c.width; VH=c.height; RAD=130; RADF=130; RAT=26;
   const sRef=Math.max(0,m.s-37), p=esc.ruta.at(sRef), q=esc.ruta.at(Math.min(esc.ruta.len,sRef+12)), d=Math.hypot(q.x-p.x,q.y-p.y)||1;
   ponCamara(p.x,p.y,(q.x-p.x)/d,(q.y-p.y)/d,camCruce,0.92,0.64);
   escena(p,sRef,'cruce');
   const gr=x.createLinearGradient(0,0,0,VH*0.30); gr.addColorStop(0,'#202329'); gr.addColorStop(1,'rgba(32,35,41,0)'); x.fillStyle=gr; x.fillRect(0,0,VW,VH*0.30);
-  g=gMain; RAD=250*kVel; RAT=40;
+  g=gMain; RAD=250*kVel; RADF=RADFm; RAT=40;
 }
 function dibujaTira(lanes){
   const c=$('carrilesStrip'), x=c.getContext('2d'), w=c.width, h=c.height; x.clearRect(0,0,w,h);
@@ -757,7 +757,7 @@ function escenarioReal(j){
       tope=m.s-7; paradas.push({s:tope}); }
     else if(m.lanes.length>=2){ tope=m.s-2; paradas.push({s:tope,oculta:true}); }
     if(m.lanes.length>=2){
-      const a=Math.max(fin+TAPER+4,m.s-380), b=m.s+TAPER+12; if(m.s-a<25) continue;   /* el azul de carriles se ve desde más lejos y aguanta hasta la maniobra */
+      const a=Math.max(fin+TAPER+4,m.s-540), b=m.s+TAPER+12; if(m.s-a<25) continue;   /* el azul de carriles se ve desde más lejos y aguanta hasta la maniobra */
       const L=m.lanes.length; let idx=m.lanes.map((l,i)=>l.follow?i:-1).filter(i=>i>=0); const li=idx.length?idx.reduce((p,c)=>p+c,0)/idx.length:(m.tipo==='left'?0:L-1);
       const cx=L*LW/2-(li+0.5)*LW;
       bTT.push({s0:a,s1:b,n:L,cx,lanes:m.lanes}); fin=b;
