@@ -627,7 +627,7 @@ body.noche #radEd .chip{background:#2d353d;border-color:#3a434c;color:#e8edf2} b
   <button class="ajuste" id="btnFluidez" style="background:#27384a">📊 Medir fluidez al conducir (60 s)</button>
   <div id="fluDiag" style="font-size:11px;opacity:.9;padding:2px 14px;white-space:pre-wrap"></div>
   <button class="ajuste on" id="btnWake">💡 Pantalla siempre encendida: ON</button>
-  <div class="seccion">Versión v288 · BOTONES EDITABLES (app única, 3D apagado por defecto)</div>
+  <div class="seccion">Versión <span id="verRoot2">v288</span> · botones editables (app única, 3D apagado por defecto)</div>
   <div class="info" style="font-size:10px;opacity:.6;padding:2px 14px 8px">Modelo 3D Tesla Supercharger: «Tesla Charging Station» de Sketcher (Sketchfab), licencia CC BY 4.0.</div>
 </div>
 
@@ -7916,8 +7916,8 @@ window.__tramos=(function(){
 </script>
 <script>
 /* PWA: registra el service worker (solo en https o localhost). Si falla, la app funciona igual. */
-const AB_VERSION='2026-12-11 · 22:55 · mapa 3D · ⭐ favorito desde la ruta';
-try{ document.getElementById('verRoot').textContent=AB_VERSION; document.getElementById('btnVerRoot').onclick=async()=>{ try{ const ks=await caches.keys(); await Promise.all(ks.map(k=>caches.delete(k))); const rs=await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r=>r.unregister())); }catch(e){} location.reload(); }; }catch(e){}
+const AB_VERSION='2026-12-12 · 00:10 · mapa 3D · ⭐ favorito desde la ruta';
+try{ document.getElementById('verRoot').textContent=AB_VERSION; document.getElementById('verRoot2').textContent=AB_VERSION; document.getElementById('btnVerRoot').onclick=async()=>{ try{ const ks=await caches.keys(); await Promise.all(ks.map(k=>caches.delete(k))); const rs=await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r=>r.unregister())); }catch(e){} location.reload(); }; }catch(e){}
 if('serviceWorker' in navigator && (location.protocol==='https:'||location.hostname==='localhost')){
   window.addEventListener('load',()=>{ try{ navigator.serviceWorker.register('sw.js').catch(()=>{}); }catch(e){} });
 }
