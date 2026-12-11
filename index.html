@@ -17,6 +17,8 @@
 <title>[AUTOPISTA PRUEBAS] autoboard-next · Fase 11 · v78 codriver</title>
 <script>
 /* v267: tamaño de pantalla (como el zoom del navegador). Por defecto 100 % = igual que siempre. Se cambia en Ajustes → Aspecto del mapa. ?uizoom=100 lo restablece. */
+/* arranque limpio: se abre UNA sola app a la vez (este mapa 3D o Carriles), nunca las dos; se recuerda la última elegida. ?app=mapa / ?app=carriles lo fuerza. */
+(function(){ try{ var a=(location.search.match(/[?&]app=(mapa|carriles)/)||[])[1]; if(a) localStorage.setItem('ab.app',a); if(localStorage.getItem('ab.app')==='carriles') location.replace('carriles/?real=1'); }catch(e){} })();
 (function(){ try{
   var q=(location.search.match(/[?&]uizoom=(\d{2,3})/)||[])[1]; if(q){ localStorage.setItem('ui_zoom',q); }
   var z=parseInt(localStorage.getItem('ui_zoom'),10); z=(z>=100&&z<=160)?z:100;
@@ -504,6 +506,8 @@ body.noche #radEd .chip{background:#2d353d;border-color:#3a434c;color:#e8edf2} b
 <div id="panelAjustes">
   <button class="cerrarPanel" id="btnCerrarAjustes"><svg class="xsvg" viewBox="0 0 12 12" width="1em" height="1em" aria-hidden="true"><path d="M2 2L10 10M10 2L2 10" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg></button>
   <h2>⚙️ Ajustes</h2>
+  <div class="seccion">Cambiar de app</div>
+  <button class="ajuste" id="btnIrCarriles" onclick="try{localStorage.setItem('ab.app','carriles')}catch(e){};location.href='carriles/?real=1'">🛣️ Abrir Carriles (carretera, GPS real) · se recuerda al abrir</button>
   <div class="seccion">Visualización</div>
   <button class="ajuste on" id="btnEdificios">🏢 Edificios: ON</button>
   <button class="ajuste on" id="btnHitos">🏛️ Edificios singulares: ON</button>

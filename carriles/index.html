@@ -117,6 +117,7 @@ body.dia #bLupa{background:rgba(227,232,238,.96);border-color:#c7cfd8}
 <button id="bLupa" title="Buscar dirección · desliza hacia abajo para ir a casa" aria-label="Buscar dirección">🔍</button>
 <div id="radarEd" class="tarj"><b>Radar</b><div style="color:var(--sub);font-size:13px;margin-top:4px">Velocidad máxima (km/h). Vacío = la de la vía.</div><input id="radV" type="number" inputmode="numeric" min="10" max="150"><div class="bt"><button id="radOk">Guardar</button><button id="radDel">Borrar</button><button id="radNo">Cancelar</button></div></div>
 <div id="ajustes" class="tarj"><div class="cab"><b>Ajustes</b><button id="aCerrar">✕</button></div>
+  <div class="fila"><span>App de mapa 3D (AutoBoard)</span><button id="aMapa">Abrir</button></div>
   <div class="fila"><span>Carriles bus y bici</span><button id="aBB"></button></div>
   <div class="fila"><span>Aviso de exceso de velocidad</span><button id="aLim"></button></div>
   <div class="fila"><span>Tolerancia (km/h sobre el límite)</span><span class="step"><button id="tolM">−</button><b id="tolV"></b><button id="tolP">+</button></span></div>
@@ -174,7 +175,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-11 · 07:15 · lupa, rotonda, avisos de obras, azul 540 m, flechas, contramano y calles prohibidas';
+const VERSION='2026-12-11 · 08:10 · cambio de app: mapa 3D o Carriles, una sola a la vez';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -1251,6 +1252,7 @@ $('aGlbQ').onclick=async()=>{ try{ await idb('readwrite',st=>st.delete('coche'))
 $('aGlbR').onclick=()=>{ CFG.glbRot=((CFG.glbRot||0)+90)%360; guardaCfg(); refAj(); };
 $('aCamP').onclick=()=>{ CFG.camParada=CFG.camParada===false; guardaCfg(); refAj(); };
 $('aCamV').onclick=()=>{ CFG.camVel=CFG.camVel===false; guardaCfg(); refAj(); };
+$('aMapa').onclick=()=>{ try{ localStorage.setItem('ab.app','mapa'); }catch(e){} location.href='../?app=mapa'; };   /* una sola app a la vez: aquí se cierra Carriles y se abre el mapa 3D (que queda como app de arranque) */
 $('aInc').onclick=()=>{ CFG.avInc=CFG.avInc===false; guardaCfg(); Inc.reinicia(); refAj(); };
 $('aUpd').onclick=async()=>{ $('aUpd').textContent='…'; try{ const rs=await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r=>r.unregister())); const ks=await caches.keys(); await Promise.all(ks.map(k=>caches.delete(k))); }catch(e){}
   const u=new URL(location.href); u.searchParams.set('_',Date.now()); location.replace(u.toString()); };   /* borra service worker y cachés y recarga con una URL nueva: sirve cuando la PWA se queda con una versión vieja */
