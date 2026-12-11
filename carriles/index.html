@@ -191,7 +191,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-11 · 09:05 · ajustes agrupados y plegables';
+const VERSION='2026-12-11 · 09:40 · ajustes agrupados + lupa + PWA actualiza';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -1189,11 +1189,12 @@ async function libreArranca(){
 }
 function paraRuta(){ esc=null; dest=null; fuera=0; pidiendo=false; ultRuta=-1e9; document.body.classList.remove('conruta'); try{ localStorage.removeItem('carriles_dest'); }catch(e){} $('panel').style.display='none'; avisa('Ruta detenida · elige destino con 📍'); }
 $('bStop').onclick=paraRuta; $('bMas').onclick=()=>document.body.classList.toggle('ctlAb'); $('destX').onclick=closeDest; /* lupa: toque = abre el buscador; deslizar hacia abajo = ir a casa */
-(()=>{ const b=$('bLupa'); let x0=0,y0=0,dy=0,arr=false,mov=false;
+(()=>{ const b=$('bLupa'); let x0=0,y0=0,dy=0,arr=false,mov=false,tAb=0;
   b.addEventListener('pointerdown',e=>{ x0=e.clientX; y0=e.clientY; dy=0; arr=true; mov=false; try{ b.setPointerCapture(e.pointerId); }catch(_){} });
   b.addEventListener('pointermove',e=>{ if(!arr) return; const dx=e.clientX-x0; dy=e.clientY-y0; if(dy>8&&dy>Math.abs(dx)){ mov=true; b.style.transition='none'; b.style.transform='translateY('+Math.min(dy,90)+'px)'; } });
-  const fin=e=>{ if(!arr) return; arr=false; b.style.transition=''; b.style.transform=''; if(mov&&dy>55) iraCasa(); else { if(!real){ $('esc').value='R'; $('esc').onchange({target:$('esc')}); } else abreDest(); } mov=false; };   /* solo un arrastre claro (>55 px hacia abajo) va a casa; cualquier otro gesto, aunque el dedo se mueva 10-55 px, es un toque y abre el buscador */
-  b.addEventListener('pointerup',fin); b.addEventListener('pointercancel',()=>{ const era=arr&&!(mov&&dy>12); arr=false; b.style.transition=''; b.style.transform=''; mov=false; if(era&&real) abreDest(); }); })();   /* el navegador cancelaba el gesto (pantalla táctil del coche) y el toque se perdía */
+  const fin=e=>{ if(!arr) return; arr=false; b.style.transition=''; b.style.transform=''; if(mov&&dy>55) iraCasa(); else { tAb=performance.now(); if(!real){ $('esc').value='R'; $('esc').onchange({target:$('esc')}); } else abreDest(); } mov=false; };   /* solo un arrastre claro (>55 px hacia abajo) va a casa; cualquier otro gesto, aunque el dedo se mueva 10-55 px, es un toque y abre el buscador */
+  b.addEventListener('pointerup',fin); b.addEventListener('click',()=>{ if(performance.now()-tAb>700&&real&&$('dest').style.display!=='block'){ tAb=performance.now(); abreDest(); } });   /* red de seguridad: si el navegador no entrega bien los eventos de puntero (algunas PWA/pantallas), el clic normal también abre el buscador */
+   b.addEventListener('pointercancel',()=>{ const era=arr&&!(mov&&dy>12); arr=false; b.style.transition=''; b.style.transform=''; mov=false; if(era&&real) abreDest(); }); })();   /* el navegador cancelaba el gesto (pantalla táctil del coche) y el toque se perdía */
 function casaGuardada(){ try{ const c=JSON.parse(localStorage.getItem('casa_destino')||'null'); return c&&c.lat?c:null; }catch(e){ return null; } }
 function iraCasa(){ if(!real){ $('esc').value='R'; $('esc').onchange({target:$('esc')}); return; } const c=casaGuardada();
   if(c){ avisa('Yendo a casa…'); fijaDest({lat:c.lat,lon:c.lon,nombre:'🏠 '+(c.nombre||'Casa')}); } else { abreDest(); avisa('Aún no hay casa: pulsa 🏠 junto a una dirección'); } }
