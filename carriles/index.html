@@ -52,6 +52,8 @@ body.dia #avInc .inc i{color:#b86a00}
 #ajustes .step{display:flex;align-items:center;gap:8px}#ajustes .step button{min-width:44px;width:44px;padding:9px 0}#ajustes .step b{min-width:74px;text-align:center}
 @keyframes pulsoLim{0%{box-shadow:0 0 0 0 rgba(255,70,55,.85)}70%{box-shadow:0 0 0 14px rgba(255,70,55,0)}100%{box-shadow:0 0 0 0 rgba(255,70,55,0)}}
 #limite.sobre #senal{animation:pulsoLim 1s infinite}
+#senal.contra{background:#d32f2f;border:4px solid #fff;box-shadow:0 0 0 4px #d32f2f;color:transparent;position:relative}
+#senal.contra::after{content:'';position:absolute;left:7px;right:7px;top:50%;height:11px;margin-top:-5.5px;background:#fff;border-radius:2px}
 #limite.sobre #vel{color:#ff5a4d}
 #vel{font-size:44px;font-weight:700;line-height:1;text-shadow:0 2px 8px rgba(0,0,0,.6)}
 #vel small{font-size:14px;color:var(--sub);font-weight:500;margin-left:4px}
@@ -172,7 +174,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-11 · 05:05 · lupa: un toque abre el buscador';
+const VERSION='2026-12-11 · 06:45 · señal de sentido prohibido en contramano';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -430,7 +432,7 @@ let errFrame=0;
 function frame(t){
   const dt=Math.min(0.1,(t-(ultT||t))/1000); ultT=t; dtF=Math.max(0.004,dt); pasoTema(dt);
   if(esc){
-    pasoMov(dt,(pausa&&!esc.real)?0:vel*3.6); pasoVel(dt,(pausa&&!esc.real)?0:vel*3.6); Inc.frame();
+    pasoMov(dt,(pausa&&!esc.real)?0:vel*3.6); pasoVel(dt,(pausa&&!esc.real)?0:vel*3.6); Inc.frame(); Sent.frame();
     if(esc.real) actualizaReal(dt); else { if(!pausa) sCoche+=vel*dt; if(sCoche>=esc.ruta.len-2) sCoche=esc.rutaSInicio; }
     try{ dibuja(); hud(); errFrame=0; }catch(e){ if(!errFrame++){ console.log('frame',e); avisa('Error de dibujo: '+(e&&e.message||e)); } }   /* un fallo no debe matar el bucle: antes la pantalla quedaba congelada */
   }
@@ -668,7 +670,7 @@ function hud(){
   $('cruceBox').style.display=hayC?'block':'none'; $('carrilesBox').style.display=hayC?'block':'none';
   if(hayC){ dibujaCruce(m,m.lanes,d); dibujaTira(m.lanes); }
   $('sig').style.display=sg?'flex':'none'; if(sg){ $('sigCalle').textContent=sg.calle; $('sigDist').textContent=fmtDist(sg.s-sCoche); iconoManiobra($('sigIco').getContext('2d'),60,sg.tipo==='exit'?'straight':sg.tipo,COL.icono,sg.rot?sg.ex:0); }
-  $('vel').firstChild.nodeValue=Math.round(vel*3.6); { const lm=esc.limiteAt?esc.limiteAt(sCoche):esc.limite; $('senal').textContent=lm; const nl=parseInt(lm); $('limite').classList.toggle('sobre',!!CFG.avisoLim&&isFinite(nl)&&vel*3.6>nl+(CFG.tol||0)); }   /* aviso: por encima del límite + tolerancia (ajustable, también negativa) → número rojo y señal que pulsa */
+  $('vel').firstChild.nodeValue=Math.round(vel*3.6); { const lm=esc.limiteAt?esc.limiteAt(sCoche):esc.limite, cx=Sent.contra, sn=$('senal'); if(sn.classList.contains('contra')!==cx) sn.classList.toggle('contra',cx); sn.textContent=cx?'':lm; const nl=parseInt(lm); $('limite').classList.toggle('sobre',!cx&&!!CFG.avisoLim&&isFinite(nl)&&vel*3.6>nl+(CFG.tol||0)); }   /* aviso: por encima del límite + tolerancia (ajustable, también negativa) → número rojo y señal que pulsa */
   { let al=false; if(CFG.avisoLim&&esc.radares) for(const r of esc.radares){ const d=r.s-sCoche; if(d<-15||d>500) continue; const ef=radEf(r); if(ef.del||ef.v==null) continue; if(vel*3.6>ef.v+(CFG.tol||0)){ al=true; break; } } $('halo').classList.toggle('on',al); }   /* a <500 m de un radar y por encima de su velocidad: halo rojo que respira */
   const rest=Math.max(0,esc.ruta.len-sCoche); const mins=esc.real?Math.max(1,Math.round(esc.tt*(rest/(esc.ruta.len-(esc.sIni||0)))/60)):esc.totalMin, nw=new Date(); const f2=d=>String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); $('hora').textContent=f2(nw); $('llega').textContent=f2(new Date(nw.getTime()+mins*60000));
   if(esc.real){ $('eta').textContent=Math.max(1,Math.round(esc.tt*(rest/(esc.ruta.len-(esc.sIni||0)))/60))+' min'; $('restante').textContent=(rest/1000).toFixed(1).replace('.',',')+' km'; } else { $('eta').textContent=esc.totalMin+' min'; $('restante').textContent=esc.totalKm.toFixed(1).replace('.',',')+' km'; }
@@ -1333,6 +1335,23 @@ const Inc=(function(){
     if(CFG.avInc!==false&&esc&&esc.real&&!esc.libre&&E.ruta===esc.ruta) v=E.lista.filter(q=>q.s1>=sCoche-20&&q.s0-sCoche<=VISTA).slice(0,2);
     const txt=v.map(q=>{ const d=q.s0-sCoche; return '<div class="inc"><span>'+q.ico+'</span><b>'+q.nom+(q.via?' · '+q.via:'')+'</b><i>'+(d<=30?'ahora':fmtDist(d))+'</i></div>'; }).join('');
     if(txt===E.txt&&!f) return; E.txt=txt; el.innerHTML=txt; el.style.display=txt?'flex':'none'; };
+/* ===== sentido prohibido: si vamos en contra de una calle de sentido único (OSM), la señal de límite pasa a «prohibido el paso» (disco rojo con barra blanca) =====
+   Precauciones contra falsos avisos: solo con >7 km/h y rumbo GPS válido; si hay cualquier vía (p. ej. la otra calzada de una autovía) que admita nuestro sentido a poca distancia de la
+   que lo prohíbe, no avisa; y exige 3 comprobaciones seguidas (1,5 s). Se quita tras 4 comprobaciones seguidas correctas. */
+const Sent=(function(){
+  const E={contra:false,malas:0,buenas:0,t:0,tCarga:-1e9,avisado:false};
+  function evalua(){ const G=LIBRE.graf, O=LIBRE.o; if(!G||!O||!fix) return null; const q=aXY(fix.lat,fix.lon,O); if(Math.hypot(q[0],q[1])>1000) return null;   /* sin datos de esta zona */
+    const x=q[0], y=q[1], hx=Math.sin(fix.hd*DEG), hy=Math.cos(fix.hd*DEG); let opo=null, ok=null;
+    for(const w of G.ways) for(let i=0;i+1<w.xy.length;i++){ const a=w.xy[i], b=w.xy[i+1], dx=b[0]-a[0], dy=b[1]-a[1], L2=dx*dx+dy*dy; if(L2<0.01) continue;
+      let t=((x-a[0])*dx+(y-a[1])*dy)/L2; t=Math.max(0,Math.min(1,t)); const d=Math.hypot(x-(a[0]+dx*t),y-(a[1]+dy*t)); if(d>30) continue; const dp=(dx*hx+dy*hy)/Math.sqrt(L2);
+      const permite=w.one===0||dp*w.one>0; if(permite){ if(Math.abs(dp)>0.5&&(!ok||d<ok)) ok=d; } else if(Math.abs(dp)>0.7&&d<=18&&(!opo||d<opo)) opo=d; }
+    if(opo===null) return false; return ok===null||ok>opo+12; }
+  E.frame=function(){ const ahora=performance.now(); if(ahora-E.t<500) return; E.t=ahora;
+    if(!real||!fix||fix.spd<2||!Number.isFinite(fix.hd)||fix.acc>25||(performance.now()-tFix)>4000){ if(E.contra||E.malas){ E.malas=0; E.buenas=0; E.contra=false; } return; }
+    if((!LIBRE.graf||!LIBRE.o||Math.hypot(...aXY(fix.lat,fix.lon,LIBRE.o))>600)&&!LIBRE.busy&&ahora-E.tCarga>20000&&ahora-LIBRE.tFallo>20000){ E.tCarga=ahora; libreCarga(fix.lat,fix.lon,true).catch(()=>{}); return; }
+    const r=evalua(); if(r===null) return;
+    if(r){ E.malas++; E.buenas=0; if(!E.contra&&E.malas>=3){ E.contra=true; if(!E.avisado){ avisa('⛔ Sentido prohibido'); } E.avisado=true; } }
+    else { E.buenas++; E.malas=0; if(E.contra&&E.buenas>=4){ E.contra=false; E.avisado=false; } else if(!E.contra) E.avisado=false; } };
   return E;
 })();
 
