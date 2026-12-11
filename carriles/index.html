@@ -82,6 +82,12 @@ body.dia #bLupa{background:rgba(227,232,238,.96);border-color:#c7cfd8}
 #ajustes .cab{position:sticky;top:-12px;z-index:2;background:var(--card);padding:6px 0;display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:16px}
 #ajustes .fila{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid #2b323a;font-size:15px}
 #ajustes button{background:#262c34;color:var(--txt);border:0;border-radius:10px;padding:9px 14px;font:600 14px system-ui;min-width:96px}
+#ajustes details.grp{border-top:1px solid #2b323a}
+#ajustes details.grp>summary{display:flex;justify-content:space-between;align-items:center;list-style:none;cursor:pointer;padding:14px 2px;min-height:48px;font:700 16px system-ui;-webkit-tap-highlight-color:transparent}
+#ajustes details.grp>summary::-webkit-details-marker{display:none}
+#ajustes details.grp>summary::after{content:'▾';font-size:18px;opacity:.7;transition:transform .15s}
+#ajustes details.grp[open]>summary::after{transform:rotate(180deg)}
+#ajustes details.grp>.fila:first-of-type{border-top:0}
 #ajustes #aCol{display:flex;gap:8px}
 #ajustes #aCol i{width:30px;height:30px;border-radius:50%;border:3px solid transparent;display:block}
 #ajustes #aCol i.on{border-color:#5aa2ff}
@@ -117,38 +123,48 @@ body.dia #bLupa{background:rgba(227,232,238,.96);border-color:#c7cfd8}
 <button id="bLupa" title="Buscar dirección · desliza hacia abajo para ir a casa" aria-label="Buscar dirección">🔍</button>
 <div id="radarEd" class="tarj"><b>Radar</b><div style="color:var(--sub);font-size:13px;margin-top:4px">Velocidad máxima (km/h). Vacío = la de la vía.</div><input id="radV" type="number" inputmode="numeric" min="10" max="150"><div class="bt"><button id="radOk">Guardar</button><button id="radDel">Borrar</button><button id="radNo">Cancelar</button></div></div>
 <div id="ajustes" class="tarj"><div class="cab"><b>Ajustes</b><button id="aCerrar">✕</button></div>
-  <div class="fila"><span>App de mapa 3D (AutoBoard)</span><button id="aMapa">Abrir</button></div>
-  <div class="fila"><span>Carriles bus y bici</span><button id="aBB"></button></div>
-  <div class="fila"><span>Aviso de exceso de velocidad</span><button id="aLim"></button></div>
-  <div class="fila"><span>Tolerancia (km/h sobre el límite)</span><span class="step"><button id="tolM">−</button><b id="tolV"></b><button id="tolP">+</button></span></div>
-  <div class="fila"><span>Radares borrados</span><button id="aRad"></button></div>
+  <details class="grp"><summary>🚗 Coche</summary>
   <div class="fila"><span>Marcador</span><button id="aMar"></button></div>
   <div class="fila"><span>Color</span><span id="aCol"></span></div>
-  <div class="fila"><span>Pantalla siempre encendida</span><button id="aWake"></button></div>
-  <div class="fila"><span>App</span><button id="aInst"></button></div>
-  <div class="fila"><span>Estado</span><b id="aEst" style="font-size:.8em;text-align:right"></b></div>
-  <div class="fila"><span>OpenStreetMap</span><b id="aOsm" style="font-size:.8em;text-align:right">—</b></div>
-  <div class="fila"><span>Código de enlace</span><input id="enlCod" type="text" maxlength="24" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="mín. 6 letras o números" style="width:9.5em;font:inherit;padding:6px 8px;border-radius:8px;border:1px solid #8a94a0;background:transparent;color:inherit"></div>
-  <div class="fila"><span>Enlace con 3D-Driver y Lecoauto</span><span><button id="enlGen">Generar</button> <button id="enlCop">Copiar</button></span></div>
-  <div class="fila"><span>Estado del enlace</span><b id="enlEst" style="font-size:.8em;text-align:right">Sin código</b></div>
-  <div class="fila"><span>Versión</span><b id="verV" style="font-size:.8em"></b></div>
-  <div class="fila"><span>Forzar actualización</span><button id="aUpd">Actualizar</button></div>
-  <div class="fila"><span>Inclinación del mapa</span><span class="step"><button id="incM">−</button><b id="incV"></b><button id="incP">+</button></span></div>
-  <div class="fila"><span>Zoom del mapa</span><span class="step"><button id="zomM">−</button><b id="zomV"></b><button id="zomP">+</button></span></div>
-  <div class="fila"><span>Coche · altura (menos = más plano)</span><span class="step"><button id="cAM">−</button><b id="cAV"></b><button id="cAP">+</button></span></div>
-  <div class="fila"><span>Coche · tamaño</span><span class="step"><button id="cTM">−</button><b id="cTV"></b><button id="cTP">+</button></span></div>
-  <div class="fila"><span>Coche · posición en pantalla</span><span class="step"><button id="cPM">−</button><b id="cPV"></b><button id="cPP">+</button></span></div>
   <div class="fila"><span>Coche 3D (GLB)</span><button id="aGlb"></button></div>
   <div class="fila"><span>Modelo GLB</span><span><button id="aGlbF">Elegir…</button> <button id="aGlbQ">Quitar</button></span></div>
   <div class="fila"><span>Modelo · girar frente</span><button id="aGlbR"></button></div>
   <input type="file" id="aGlbI" accept=".glb,model/gltf-binary" style="display:none">
+  <div class="fila"><span>Coche · altura (menos = más plano)</span><span class="step"><button id="cAM">−</button><b id="cAV"></b><button id="cAP">+</button></span></div>
+  <div class="fila"><span>Coche · tamaño</span><span class="step"><button id="cTM">−</button><b id="cTV"></b><button id="cTP">+</button></span></div>
+  <div class="fila"><span>Coche · posición en pantalla</span><span class="step"><button id="cPM">−</button><b id="cPV"></b><button id="cPP">+</button></span></div>
   <div class="fila"><span>Coche · restablecer</span><button id="cRes">Valores originales</button></div>
-  <div class="fila"><span>Nombres de calle en el asfalto</span><button id="aNom"></button></div>
+  </details>
+  <details class="grp"><summary>🎥 Cámara, mapa y tema</summary>
+  <div class="fila"><span>Inclinación del mapa</span><span class="step"><button id="incM">−</button><b id="incV"></b><button id="incP">+</button></span></div>
+  <div class="fila"><span>Zoom del mapa</span><span class="step"><button id="zomM">−</button><b id="zomV"></b><button id="zomP">+</button></span></div>
   <div class="fila"><span>Cámara baja y cercana al parar</span><button id="aCamP"></button></div>
   <div class="fila"><span>Cámara se aleja con la velocidad</span><button id="aCamV"></button></div>
-  <div class="fila"><span>Avisos de obras y averías en la ruta</span><button id="aInc"></button></div>
-  <div class="fila"><span>Tema día / noche</span><button id="aTema"></button></div>
   <div class="fila"><span>Suavidad de cámara</span><button id="aSuave"></button></div>
+  <div class="fila"><span>Tema día / noche</span><button id="aTema"></button></div>
+  </details>
+  <details class="grp"><summary>🚧 Avisos y ruta</summary>
+  <div class="fila"><span>Carriles bus y bici</span><button id="aBB"></button></div>
+  <div class="fila"><span>Nombres de calle en el asfalto</span><button id="aNom"></button></div>
+  <div class="fila"><span>Aviso de exceso de velocidad</span><button id="aLim"></button></div>
+  <div class="fila"><span>Tolerancia (km/h sobre el límite)</span><span class="step"><button id="tolM">−</button><b id="tolV"></b><button id="tolP">+</button></span></div>
+  <div class="fila"><span>Radares borrados</span><button id="aRad"></button></div>
+  <div class="fila"><span>Avisos de obras y averías en la ruta</span><button id="aInc"></button></div>
+  </details>
+  <details class="grp"><summary>🔗 Enlace y apps</summary>
+  <div class="fila"><span>App de mapa 3D (AutoBoard)</span><button id="aMapa">Abrir</button></div>
+  <div class="fila"><span>Código de enlace</span><input id="enlCod" type="text" maxlength="24" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="mín. 6 letras o números" style="width:9.5em;font:inherit;padding:6px 8px;border-radius:8px;border:1px solid #8a94a0;background:transparent;color:inherit"></div>
+  <div class="fila"><span>Enlace con 3D-Driver y Lecoauto</span><span><button id="enlGen">Generar</button> <button id="enlCop">Copiar</button></span></div>
+  <div class="fila"><span>Estado del enlace</span><b id="enlEst" style="font-size:.8em;text-align:right">Sin código</b></div>
+  </details>
+  <details class="grp"><summary>⚙️ Sistema</summary>
+  <div class="fila"><span>Pantalla siempre encendida</span><button id="aWake"></button></div>
+  <div class="fila"><span>App</span><button id="aInst"></button></div>
+  <div class="fila"><span>Estado</span><b id="aEst" style="font-size:.8em;text-align:right"></b></div>
+  <div class="fila"><span>OpenStreetMap</span><b id="aOsm" style="font-size:.8em;text-align:right">—</b></div>
+  <div class="fila"><span>Versión</span><b id="verV" style="font-size:.8em"></b></div>
+  <div class="fila"><span>Forzar actualización</span><button id="aUpd">Actualizar</button></div>
+  </details>
 </div>
 <div id="dest" class="tarj"><div style="display:flex;gap:8px"><input id="destQ" placeholder="Buscar destino…" autocomplete="off"><button id="destX">✕</button></div><div id="destL"></div></div>
 <script>
@@ -175,7 +191,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-11 · 08:10 · cambio de app: mapa 3D o Carriles, una sola a la vez';
+const VERSION='2026-12-11 · 09:05 · ajustes agrupados y plegables';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -1253,6 +1269,7 @@ $('aGlbR').onclick=()=>{ CFG.glbRot=((CFG.glbRot||0)+90)%360; guardaCfg(); refAj
 $('aCamP').onclick=()=>{ CFG.camParada=CFG.camParada===false; guardaCfg(); refAj(); };
 $('aCamV').onclick=()=>{ CFG.camVel=CFG.camVel===false; guardaCfg(); refAj(); };
 $('aMapa').onclick=()=>{ try{ localStorage.setItem('ab.app','mapa'); }catch(e){} location.href='../?app=mapa'; };   /* una sola app a la vez: aquí se cierra Carriles y se abre el mapa 3D (que queda como app de arranque) */
+document.querySelectorAll('#ajustes details.grp').forEach(d=>d.addEventListener('toggle',()=>{ if(d.open) document.querySelectorAll('#ajustes details.grp').forEach(o=>{ if(o!==d) o.open=false; }); }));   /* ajustes en 5 grupos plegados: solo se despliega el que necesitas */
 $('aInc').onclick=()=>{ CFG.avInc=CFG.avInc===false; guardaCfg(); Inc.reinicia(); refAj(); };
 $('aUpd').onclick=async()=>{ $('aUpd').textContent='…'; try{ const rs=await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r=>r.unregister())); const ks=await caches.keys(); await Promise.all(ks.map(k=>caches.delete(k))); }catch(e){}
   const u=new URL(location.href); u.searchParams.set('_',Date.now()); location.replace(u.toString()); };   /* borra service worker y cachés y recarga con una URL nueva: sirve cuando la PWA se queda con una versión vieja */
