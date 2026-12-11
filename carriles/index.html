@@ -174,7 +174,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-11 · 06:45 · señal de sentido prohibido en contramano';
+const VERSION='2026-12-11 · 07:15 · lupa, rotonda, avisos de obras, azul 540 m, flechas, contramano y calles prohibidas';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -317,8 +317,8 @@ function rangos(r,cx,cy,hdx,hdy){      /* índices de estaciones visibles agrupa
   for(let i=0;i<r.st.length;i++){ const p=r.st[i], dx=p.x-cx, dy=p.y-cy, f=dx*hdx+dy*hdy, ok=(f>-RAT&&f<RADF&&Math.abs(dx*hdy-dy*hdx)<RAD)&&!(rots&&rots.some(q=>(p.x-q.x)*(p.x-q.x)+(p.y-q.y)*(p.y-q.y)<q.R*q.R));
     if(ok){ if(ini<0) ini=i; } else if(ini>=0){ out.push([Math.max(0,ini-1),i]); ini=-1; } }
   if(ini>=0) out.push([Math.max(0,ini-1),r.st.length-1]); return out; }
-function bandas(r,tr,clave1,clave2,color){   /* polígono entre dos bordes (p.ej. L y R) */
-  const [a,b]=tr; const P=[]; for(let i=a;i<=b;i++) P.push(r.st[i][clave1]); for(let i=b;i>=a;i--) P.push(r.st[i][clave2]); llenar(P,color); }
+function bandas(r,tr,clave1,clave2,color,alpha){   /* polígono entre dos bordes (p.ej. L y R) */
+  const [a,b]=tr; const P=[]; for(let i=a;i<=b;i++) P.push(r.st[i][clave1]); for(let i=b;i>=a;i--) P.push(r.st[i][clave2]); llenar(P,color,alpha); }
 function enRot(x,y){ if(!esc||!esc.rots) return false; for(const r of esc.rots) if(Math.hypot(x-r.x,y-r.y)<r.R-0.4) return true; return false; }
 function enJunc(x,y){ for(const j of esc.junc){ if(j.o){ const dx=x-j.o.x, dy=y-j.o.y, u=dx*j.o.hx+dy*j.o.hy, v=dx*j.o.hy-dy*j.o.hx; if(Math.abs(u)<j.o.a&&(j.o.v0!==undefined?(v>j.o.v0&&v<j.o.v1):Math.abs(v)<j.o.b)) return true; } else if(x>j.x0-0.01&&x<j.x1+0.01&&y>j.y0-0.01&&y<j.y1+0.01) return true; } return false; }
 /* ¿este punto del borde de calzada cae en el tramo donde el acuerdo de una esquina ensancha el asfalto? (ahí la línea de borde no se pinta) */
@@ -352,7 +352,7 @@ function dibujaCarretera(r,fase,tr,carS){
       llenar([[X-z.hy*0.05,Y+z.hx*0.05,0],[X+z.hy*0.05,Y-z.hx*0.05,0],[X+z.hy*0.035,Y-z.hx*0.035,2.5],[X-z.hy*0.035,Y+z.hx*0.035,2.5]],'#aab2bc',1);   /* poste */
       llenar([[X,Y,2.5],[X-nx*0.9,Y-ny*0.9,2.5],[X-nx*0.9+z.hx*0.25,Y-ny*0.9+z.hy*0.25,2.5],[X+z.hx*0.25,Y+z.hy*0.25,2.5]],'#dfe6ee',1); }   /* brazo con la luminaria */
     return; }
-  if(fase==='asfalto'){ bandas(r,tr,'L','R',COL.asfalto);
+  if(fase==='asfalto'){ bandas(r,tr,'L','R',COL.asfalto); if(r.prohibida) bandas(r,tr,'L','R','#e23a3a',0.42);   /* calle en la que no se puede entrar (sentido único contrario): asfalto teñido de rojo */
     const [a,b]=tr; for(let ln=1;ln<6;ln+=2){ for(let i=a;i<b;i++){ const p=r.st[i], q=r.st[i+1]; if(enJunc(p.x,p.y)||enJunc(q.x,q.y)) continue; const kp=Math.floor(p.n+0.001), kq=Math.floor(q.n+0.001); if(ln>=kp||ln>=kq) continue;
       const f=(z,l)=>[z.x+z.hy*l,z.y-z.hx*l]; llenar([f(p,p.izq+ln*LW),f(q,q.izq+ln*LW),f(q,q.izq+(ln+1)*LW),f(p,p.izq+(ln+1)*LW)],COL.asfaltoClaro,0.55); } }
     if(CFG.bicibus&&r===esc.roads[0]&&esc.esp) for(const e of esc.esp){ if(e.s1<r.st[a].s||e.s0>r.st[b].s) continue;
@@ -960,8 +960,8 @@ function osmConstruye(E,els,sA,sB){
         if(s1-s0>=15&&s1>E.osm.hasta-1){ E.esp=E.esp||[]; for(const e of espDeVia(t,sb2>sa)){ const ex=E.esp.find(z=>z.tipo===e.tipo&&z.lado===e.lado&&z.s0<=s1+5&&z.s1>=s0-5); if(ex){ ex.s0=Math.min(ex.s0,s0); ex.s1=Math.max(ex.s1,s1); } else E.esp.push({tipo:e.tipo,lado:e.lado,s0,s1}); } } }
       a=b+1; }
     for(let a=0;a<n;){ if(nd[a].d<=7){ a++; continue; } let b=a; while(b+1<n&&nd[b+1].d>7) b++;
-      if(a>0) piezas.push({att:a-1,seq:xy.slice(a-1,b+1)});
-      if(b<n-1) piezas.push({att:b+1,seq:xy.slice(a,b+2).reverse()});
+      if(a>0) piezas.push({att:a-1,seq:xy.slice(a-1,b+1),rev:false});
+      if(b<n-1) piezas.push({att:b+1,seq:xy.slice(a,b+2).reverse(),rev:true});   /* rev: el tramo se recorre al revés de como está dibujada la vía en OSM */
       a=b+1; }
     for(const pz of piezas){
       if(el.nodes&&el.nodes.length===n&&nodosRuta.size&&!nodosRuta.has(el.nodes[pz.att])) continue;   /* otro nivel: no se dibuja */
@@ -976,7 +976,8 @@ function osmConstruye(E,els,sA,sB){
       if(rampa){ const pq=perfilEn(main,sAt), sd=((ddx*Pn.hy-ddy*Pn.hx)/ddl)>=0?1:-1; vEd=pq.cx+sd*pq.n*LW/2; }
       for(let s=0;s<=L;s+=PASO){ const q=path.at(s); let X=q.x, Y=q.y; if(vEd){ const k=1-sm(Math.min(1,s/60)); X+=Pn.hy*vEd*k; Y-=Pn.hx*vEd*k; } rs.push([X,Y]); }
       const one=t.oneway==='yes', ln=parseInt(t.lanes)||0, nL=one?Math.max(1,Math.min(3,ln||1)):Math.max(2,Math.min(4,ln||2));
-      const road=mkRoad({id:'O'+(k++),pts:rs,perfil:rampa?[{s:0,n:nL,cx:0},{s:Math.max(40,L),n:0.3,cx:0}]:[{s:0,n:nL,cx:0}],centro:!one&&nL%2===0&&!rampa,osm:true});   /* enlaces: acaban estrechándose, no cortados */ nuevas.push(road);
+      const sentOSM=(t.oneway==='yes'||t.oneway==='true'||t.oneway==='1'||t.highway==='motorway_link')?1:(t.oneway==='-1'?-1:0), prohibida=(sentOSM===1&&pz.rev)||(sentOSM===-1&&!pz.rev);   /* sentido único que llega hacia nuestra ruta: desde aquí no se puede entrar */
+      const road=mkRoad({id:'O'+(k++),pts:rs,perfil:rampa?[{s:0,n:nL,cx:0},{s:Math.max(40,L),n:0.3,cx:0}]:[{s:0,n:nL,cx:0}],centro:!one&&nL%2===0&&!rampa,osm:true,prohibida});   /* enlaces: acaban estrechándose, no cortados */ nuevas.push(road);
       const P=E.ruta.at(sAt), d0=path.at(Math.min(8,path.len)), dx=d0.x-seq[0][0], dy=d0.y-seq[0][1], dl=Math.hypot(dx,dy)||1;
       const dot=(dx*P.hy-dy*P.hx)/dl, sinT=Math.abs((dx*P.hy+dy*P.hx)/dl)||0, sinA=Math.abs(dx*P.hx+dy*P.hy)/dl;  /* dot: >0 sale por la derecha */
       const side=dot>=0?1:-1, w=lado(sAt), aa=Math.min(12,(nL*LW/2)/Math.max(0.5,Math.abs(dot)));
