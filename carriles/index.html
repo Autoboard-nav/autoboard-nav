@@ -192,7 +192,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-12 · 22:40 · incorporaciones: sin líneas cruzadas sobre la calzada';
+const VERSION='2026-12-12 · 22:55 · incorporaciones sin líneas cruzadas ni rojo';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -1002,7 +1002,7 @@ function osmConstruye(E,els,sA,sB){
       if(rampa){ const pq=perfilEn(main,sAt), sd=((ddx*Pn.hy-ddy*Pn.hx)/ddl)>=0?1:-1; vEd=pq.cx+sd*pq.n*LW/2; }
       for(let s=0;s<=L;s+=PASO){ const q=path.at(s); let X=q.x, Y=q.y; if(vEd){ const k=1-sm(Math.min(1,s/60)); X+=Pn.hy*vEd*k; Y-=Pn.hx*vEd*k; } rs.push([X,Y]); }
       const one=t.oneway==='yes', ln=parseInt(t.lanes)||0, nL=one?Math.max(1,Math.min(3,ln||1)):Math.max(2,Math.min(4,ln||2));
-      const sentOSM=(t.oneway==='yes'||t.oneway==='true'||t.oneway==='1'||t.highway==='motorway_link')?1:(t.oneway==='-1'?-1:0), nivel=(t.bridge&&t.bridge!=='no')||(t.tunnel&&t.tunnel!=='no')||(parseInt(t.layer)||0)!==0, prohibida=!nivel&&((sentOSM===1&&pz.rev)||(sentOSM===-1&&!pz.rev));   /* sentido único que llega hacia nuestra ruta: desde aquí no se puede entrar */
+      const sentOSM=(t.oneway==='yes'||t.oneway==='true'||t.oneway==='1'||t.highway==='motorway_link')?1:(t.oneway==='-1'?-1:0), nivel=(t.bridge&&t.bridge!=='no')||(t.tunnel&&t.tunnel!=='no')||(parseInt(t.layer)||0)!==0, prohibida=!nivel&&!rampa&&((sentOSM===1&&pz.rev)||(sentOSM===-1&&!pz.rev));   /* las rampas de autovía (entradas/salidas) no se tiñen de rojo: solo las calles */   /* sentido único que llega hacia nuestra ruta: desde aquí no se puede entrar */
       const road=mkRoad({id:'O'+(k++),pts:rs,perfil:rampa?[{s:0,n:nL,cx:0},{s:Math.max(40,L),n:0.3,cx:0}]:[{s:0,n:nL,cx:0}],centro:!one&&nL%2===0&&!rampa,osm:true,prohibida});   /* enlaces: acaban estrechándose, no cortados */ if(rampa) road.sClip=sClipRampa(rs,main,nL,L,E); nuevas.push(road);
       const P=E.ruta.at(sAt), d0=path.at(Math.min(8,path.len)), dx=d0.x-seq[0][0], dy=d0.y-seq[0][1], dl=Math.hypot(dx,dy)||1;
       const dot=(dx*P.hy-dy*P.hx)/dl, sinT=Math.abs((dx*P.hy+dy*P.hx)/dl)||0, sinA=Math.abs(dx*P.hx+dy*P.hy)/dl;  /* dot: >0 sale por la derecha */
