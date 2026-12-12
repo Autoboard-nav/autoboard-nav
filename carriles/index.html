@@ -192,7 +192,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-12 · 21:20 · puentes y túneles ya no salen en rojo';
+const VERSION='2026-12-12 · 22:10 · GPS: no arranca con fix impreciso, recoloca tras huecos, precarga delante';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -1027,20 +1027,30 @@ async function pedirRuta(){
     const k=await claveTT(); if(!k) throw new Error('sin clave TomTom');
     const hd=Number.isFinite(fix.hd)&&fix.spd>1.5?'&vehicleHeading='+Math.round(((fix.hd%360)+360)%360):'';
     const u='https://api.tomtom.com/routing/1/calculateRoute/'+fix.lat.toFixed(6)+','+fix.lon.toFixed(6)+':'+dest.lat.toFixed(6)+','+dest.lon.toFixed(6)+'/json?key='+k+'&routeType=fastest&traffic=true&travelMode=car&instructionsType=text&language=es-ES&sectionType=traffic&sectionType=speedLimit&sectionType=lanes&sectionType=motorway'+hd;
-    const r=await fetch(u); if(!r.ok) throw new Error('TomTom '+r.status); const sc=escenarioReal(await r.json()); if(!dest){ pidiendo=false; return; } if(!sc) throw new Error('ruta vacía');
+    const ac=new AbortController(), tmR=setTimeout(()=>ac.abort(),15000); let r; try{ r=await fetch(u,{signal:ac.signal}); } finally{ clearTimeout(tmR); } if(!r.ok) throw new Error('TomTom '+r.status); const sc=escenarioReal(await r.json()); if(!dest){ pidiendo=false; return; } if(!sc) throw new Error('ruta vacía');
     esc=sc; sCoche=sc.sIni||0; sGPS=sc.sIni||0; hdgSuave=null; carHdg=null; fuera=0; document.body.classList.remove('libre'); libreProv=false; osmVentana(); avisa('GPS real · '+(dest.nombre||'destino')); $('panel').style.display=''; document.body.classList.add('conruta');
   }catch(e){ avisa('Error de ruta: '+e.message); }
   pidiendo=false;
 }
+let tPrimero=0, fixPrev=null;
 function onFix(p){
-  const c=p.coords; if(c.accuracy>80&&fix) return;
-  fix={lat:c.latitude,lon:c.longitude,spd:Math.max(0,c.speed||0),hd:c.heading,acc:c.accuracy}; tFix=performance.now(); vel=fix.spd; if(!fix._t){ aplicaTema(); }
-  if(!esc||!esc.real){ if(dest&&!pidiendo&&tFix-ultRuta>4000) pedirRuta(); libreArranca(); return; }   /* mientras llega la ruta: carretera provisional en conducción libre */
+  const c=p.coords, ahora=performance.now(); if(!tPrimero) tPrimero=ahora;
+  if(c.accuracy>80&&fix&&ahora-tFix<8000) return;   /* un fix malo se ignora, salvo que lleve 8 s sin llegar uno bueno (túnel, cañón urbano): mejor una posición burda que una congelada */
+  let spd=Math.max(0,c.speed||0);
+  if(!(typeof c.speed==='number'&&isFinite(c.speed))&&fixPrev){ const dt=(p.timestamp-fixPrev.t)/1000; if(dt>0.3&&dt<6){ const q=aXY(c.latitude,c.longitude,{lat:fixPrev.lat,lon:fixPrev.lon}); const v=Math.hypot(q[0],q[1])/dt; if(v<70) spd=v; } }   /* algunos móviles dan speed=null al arrancar: se calcula con el desplazamiento entre fixes */
+  fixPrev={lat:c.latitude,lon:c.longitude,t:p.timestamp};
+  fix={lat:c.latitude,lon:c.longitude,spd,hd:c.heading,acc:c.accuracy}; tFix=ahora; vel=fix.spd; if(!fix._t){ aplicaTema(); }
+  const preciso=fix.acc<=60||ahora-tPrimero>12000;   /* la ruta/carretera NO se construyen con un primer fix impreciso (ubicación por red): salían desplazadas y no se recolocaban hasta reiniciar */
+  if(!esc||!esc.real){ if(!preciso){ avisa('Esperando GPS preciso…'); return; } if(dest&&!pidiendo&&tFix-ultRuta>4000) pedirRuta(); libreArranca(); return; }   /* mientras llega la ruta: carretera provisional en conducción libre */
   if(dest&&esc.libre&&!pidiendo&&tFix-ultRuta>4000) pedirRuta();
   const [x,y]=aXY(fix.lat,fix.lon,esc.origen), pts=esc.ruta.pts, cum=esc.ruta.cum;
   const i0=Math.max(0,Math.floor((sGPS-60)/PASO)), i1=Math.min(pts.length-1,Math.ceil((sGPS+300)/PASO)); let bi=-1,bd=1e9;
   for(let i=i0;i<=i1;i++){ const d=Math.hypot(pts[i][0]-x,pts[i][1]-y); if(d<bd){ bd=d; bi=i; } }
-  if(bi>=0&&bd<Math.max(35,fix.acc*1.5)){ sGPS=cum[bi]; fuera=0; const lv=esc.limiteAt(sGPS); if(lv!=='–') esc._lv=lv; }
+  const tol=Math.max(35,fix.acc*1.5);
+  if(!(bi>=0&&bd<tol)){ /* fuera de la ventana: tras un hueco de GPS el coche puede estar mucho más adelante; se busca en TODA la ruta el punto más cercano */
+    let bj=-1,bdj=1e9; for(let i=0;i<pts.length;i++){ const d=Math.hypot(pts[i][0]-x,pts[i][1]-y); if(d<tol){ const sc2=d+0.02*Math.abs(cum[i]-sGPS); if(sc2<bdj){ bdj=sc2; bj=i; } } }
+    if(bj>=0){ bi=bj; bd=Math.hypot(pts[bj][0]-x,pts[bj][1]-y); } }
+  if(bi>=0&&bd<tol){ sGPS=cum[bi]; fuera=0; const lv=esc.limiteAt(sGPS); if(lv!=='–') esc._lv=lv; }
   else if(++fuera>=3&&performance.now()-ultRuta>8000){ if(esc.libre||esc.llegado||!dest) libreArranca(); else{ avisa('Fuera de ruta · recalculando…'); libreProv=true; LIBRE.t=-1e9; libreArranca(); pedirRuta(); } }   /* mientras se recalcula, la carretera sigue: conducción libre provisional */
   if(esc.libre&&esc.ruta.len-sGPS<500) libreArranca();
 }
@@ -1048,6 +1058,8 @@ function actualizaReal(dt){
   if(!fix) return; const obj=sGPS+fix.spd*(performance.now()-tFix)/1000;
   sCoche+=(obj-sCoche)*Math.min(1,dt*4); sCoche=Math.max(0,Math.min(esc.ruta.len,sCoche)); vel=fix.spd;
   osmTag();
+  if(esc.libre&&fix.spd>6&&!LIBRE.busy&&LIBRE.o&&performance.now()-LIBRE.tFallo>20000&&performance.now()-(LIBRE.tPre||0)>12000){ const q0=aXY(fix.lat,fix.lon,LIBRE.o);
+    if(Math.hypot(q0[0],q0[1])>380){ LIBRE.tPre=performance.now(); const h=(Number.isFinite(fix.hd)?fix.hd:0)*DEG, ll=aLL(q0[0]+Math.sin(h)*500,q0[1]+Math.cos(h)*500,LIBRE.o); libreCarga(ll[0],ll[1],true).catch(()=>{}); } }   /* se descarga ya la zona de DELANTE (silencioso): al acabarse la carretera cargada, la siguiente ya está lista */
   if(esc.osm&&!esc.osm.pend&&esc.osm.hasta<esc.ruta.len&&sCoche>esc.osm.hasta-1200&&performance.now()-(esc.osm.t||0)>(esc.osm.fallos?15000:1000)) osmVentana();
   osmPrecarga();
   /* a 800 m del final: se descargan ya las vías de alrededor del destino, para que al acabar la ruta la carretera siga sin esperas */
