@@ -44,8 +44,7 @@ body.dia #avTramo .trb{background:#d5dbe2}
 #avTraf.mal b{color:#ff6b5e}
 #avAlt button{min-height:40px;padding:0 12px;border:0;border-radius:10px;background:#1f63ee;color:#fff;font:700 15px system-ui}
 #avAlt #altNo{background:#343c45;padding:0 12px}
-#mm{display:none;position:fixed;right:max(10px,env(safe-area-inset-right));top:calc(max(10px,env(safe-area-inset-top)) + 58px);width:170px;height:170px;border-radius:18px;border:1px solid #2b323a;box-shadow:0 4px 16px rgba(0,0,0,.4);z-index:6;pointer-events:none;background:var(--bg)}
-body.dia #mm{border-color:#c7cfd8;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+#mm{display:none;position:fixed;right:max(10px,env(safe-area-inset-right));top:calc(max(10px,env(safe-area-inset-top)) + 58px);width:96px;height:250px;z-index:6;pointer-events:none}
 #avInc{display:none;flex-direction:column;gap:5px;padding:7px 14px}
 #avInc .inc{display:flex;align-items:center;gap:10px;font-size:clamp(13px,1.7vw,16px);font-weight:700;white-space:nowrap}
 #avInc .inc span{font-size:1.25em}
@@ -217,7 +216,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-13 · 05:50 · incidentes en libre + pitidos del radar de tramo';
+const VERSION='2026-12-13 · 12:10 · minimapa solo línea, vertical, sin mapa ni recuadro';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -1159,41 +1158,35 @@ const Traf=(function(){
 })();
 /* ===== minimapa 2D fijo (norte arriba) con TODA la ruta: se dibuja una vez en una capa; cada medio segundo solo se pinta lo recorrido en gris, el punto del coche y los km que quedan ===== */
 const Mini=(function(){
-  const W=170, H=170; let cv=null, g=null, base=null, bg=null, dpr=1, t0=0, vis=false, sig='', sucio=true, V=null; const tilesC=new Map();
+  /* solo la línea de la ruta, sin mapa ni recuadro: la ruta se gira una vez para que salida→destino quede hacia arriba; el coche sube por ella */
+  const W=96, H=250, M=12; let cv=null, g=null, base=null, bg=null, dpr=1, t0=0, vis=false, sig='', sucio=true, V=null;
   function crea(){ cv=document.createElement('canvas'); cv.id='mm'; dpr=Math.min(2,window.devicePixelRatio||1); cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr); document.body.appendChild(cv); g=cv.getContext('2d'); base=document.createElement('canvas'); base.width=cv.width; base.height=cv.height; bg=base.getContext('2d'); }
-  function tesela(z,x,y,estilo){ const k=estilo+'/'+z+'/'+x+'/'+y; let t=tilesC.get(k); if(t) return t.ok?t.img:null;
-    const img=new Image(); t={img,ok:false}; img.onload=()=>{ t.ok=true; sucio=true; }; img.onerror=()=>{};
-    img.src='https://'+'abcd'[(x+y)&3]+'.basemaps.cartocdn.com/'+estilo+'/'+z+'/'+x+'/'+y+(dpr>1.5?'@2x':'')+'.png';
-    tilesC.set(k,t); if(tilesC.size>60){ const kk=tilesC.keys().next().value; tilesC.delete(kk); } return null; }
-  function vista(E){   /* encuadre fijo: toda la ruta dentro del cuadro */
-    const P=E.ruta.pts; let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9; for(let i=0;i<P.length;i+=3){ const x=P[i][0], y=P[i][1]; if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; }
-    const w=Math.max(700,x1-x0), h=Math.max(700,y1-y0), mpp=Math.max(w/(W*0.84),h/(H*0.84)); return {cx:(x0+x1)/2,cy:(y0+y1)/2,mpp}; }
-  const pant=(v,x,y)=>[W/2+(x-v.cx)/v.mpp, H/2-(y-v.cy)/v.mpp];
+  function vista(E){   /* ángulo para que la cuerda salida→destino apunte arriba (si es un bucle, el eje principal) y escala que mete la ruta en el rectángulo */
+    const P=E.ruta.pts, n=P.length-1; let dx=P[n][0]-P[0][0], dy=P[n][1]-P[0][1];
+    if(Math.hypot(dx,dy)<0.25*E.ruta.len){ let sx=0,sy=0,sxx=0,syy=0,sxy=0,N=0; for(let i=0;i<=n;i+=3){ sx+=P[i][0]; sy+=P[i][1]; N++; } const mx=sx/N, my=sy/N; for(let i=0;i<=n;i+=3){ const a=P[i][0]-mx, b=P[i][1]-my; sxx+=a*a; syy+=b*b; sxy+=a*b; } const th=0.5*Math.atan2(2*sxy,sxx-syy); dx=Math.cos(th); dy=Math.sin(th); if(dx*(P[n][0]-P[0][0])+dy*(P[n][1]-P[0][1])<0){ dx=-dx; dy=-dy; } }
+    const ang=Math.atan2(dx,dy), c=Math.cos(ang), sn=Math.sin(ang);   /* rota (x,y)->(u,v): v=hacia destino */
+    let u0=1e9,u1=-1e9,v0=1e9,v1=-1e9; for(let i=0;i<=n;i+=3){ const u=P[i][0]*c-P[i][1]*sn, v=P[i][0]*sn+P[i][1]*c; if(u<u0)u0=u; if(u>u1)u1=u; if(v<v0)v0=v; if(v>v1)v1=v; }
+    const k=Math.min((W-2*M)/Math.max(300,u1-u0),(H-2*M)/Math.max(300,v1-v0)); return {c,sn,k,cu:(u0+u1)/2,cv:(v0+v1)/2}; }
+  const pant=(v,x,y)=>{ const u=x*v.c-y*v.sn, w=x*v.sn+y*v.c; return [W/2+(u-v.cu)*v.k, H/2-(w-v.cv)*v.k]; };
   function pinta(E,dia){
-    const v=V; bg.setTransform(dpr,0,0,dpr,0,0); bg.clearRect(0,0,W,H); bg.fillStyle=dia?'#e6ebf1':'#15181d'; bg.fillRect(0,0,W,H);
-    const ll=aLL(v.cx,v.cy,E.origen), lat=ll[0], zf=Math.log2(156543.03*Math.cos(lat*DEG)/v.mpp), z=Math.max(3,Math.min(17,Math.round(zf))), n=Math.pow(2,z), mTile=156543.03*Math.cos(lat*DEG)/n*256, estilo=dia?'light_nolabels':'dark_nolabels';
-    const lon=ll[1], tx=(lon+180)/360*n, ty=(1-Math.log(Math.tan(lat*DEG)+1/Math.cos(lat*DEG))/Math.PI)/2*n, rad=Math.ceil(Math.hypot(W,H)*0.5*v.mpp/mTile)+1;
-    if(rad<=5){ for(let a=-rad;a<=rad;a++) for(let b=-rad;b<=rad;b++){ const X=Math.floor(tx)+a, Y=Math.floor(ty)+b; if(Y<0||Y>=n) continue; const img=tesela(z,((X%n)+n)%n,Y,estilo); if(!img) continue;
-        const lo=X/n*360-180, la=Math.atan(Math.sinh(Math.PI*(1-2*Y/n)))/DEG, q=aXY(la,lo,E.origen), s=pant(v,q[0],q[1]), px=mTile/v.mpp; bg.drawImage(img,s[0],s[1],px+0.6,px+0.6); } }
-    bg.fillStyle=dia?'rgba(230,235,241,.30)':'rgba(21,24,29,.38)'; bg.fillRect(0,0,W,H);
+    const v=V; bg.setTransform(dpr,0,0,dpr,0,0); bg.clearRect(0,0,W,H);
     const P=E.ruta.pts, k=Math.max(1,Math.ceil(12/PASO)), trazo=(a,b,col,w)=>{ bg.beginPath(); let m=false; for(let i=Math.max(0,Math.floor(a/PASO));i<=Math.min(P.length-1,Math.ceil(b/PASO));i+=k){ const s=pant(v,P[i][0],P[i][1]); if(!m){ bg.moveTo(s[0],s[1]); m=true; } else bg.lineTo(s[0],s[1]); } if(m){ bg.strokeStyle=col; bg.lineWidth=w; bg.lineCap='round'; bg.lineJoin='round'; bg.stroke(); } };
-    trazo(0,E.ruta.len,dia?'#0b2a66':'#061a40',5.4); trazo(0,E.ruta.len,'#3b8bff',3.4);
-    for(const t of (E.trafico||[])) trazo(t.s0,t.s1,t.cat==='ROAD_CLOSURE'?'#8b0000':t.mag>=3?'#e23a3a':'#ffb020',3.4);
-    const f=pant(v,P[P.length-1][0],P[P.length-1][1]); bg.beginPath(); bg.arc(f[0],f[1],4,0,7); bg.fillStyle='#fff'; bg.fill(); bg.lineWidth=2; bg.strokeStyle='#1f63ee'; bg.stroke();
-    bg.font='6px system-ui,sans-serif'; bg.fillStyle=dia?'rgba(40,50,60,.7)':'rgba(255,255,255,.45)'; bg.textAlign='right'; bg.fillText('© OpenStreetMap · CARTO',W-4,H-3);
+    trazo(0,E.ruta.len,dia?'rgba(255,255,255,.95)':'rgba(0,0,0,.7)',7); trazo(0,E.ruta.len,'#3b8bff',4);
+    for(const t of (E.trafico||[])){ const c=t.cat==='ROAD_CLOSURE'?'#8b0000':t.mag>=3?'#e23a3a':'#ffb020'; trazo(t.s0,t.s1,c,4.4); }
+    const f=pant(v,P[P.length-1][0],P[P.length-1][1]); bg.beginPath(); bg.arc(f[0],f[1],4.2,0,7); bg.fillStyle='#fff'; bg.fill(); bg.lineWidth=2; bg.strokeStyle='#1f63ee'; bg.stroke();
   }
   function paso(){
     const on=CFG.mm!==false&&esc&&esc.real&&!esc.libre&&esc.ruta&&esc.origen&&fix;
     if(!on){ if(vis&&cv){ cv.style.display='none'; vis=false; } return; }
     const now=performance.now(); if(now-t0<500) return; t0=now; if(!cv) crea(); if(!vis){ cv.style.display='block'; vis=true; }
     const E=esc, dia=document.body.classList.contains('dia'), s2=(E.trafico||[]).map(t=>Math.round(t.s0/50)+'-'+Math.round(t.s1/50)+t.mag).join()+(dia?'d':'n');
-    if(E._mmV!==V||sig!==s2||!V||E._mmV===undefined){ if(!E._mmV){ E._mmV=vista(E); } if(V!==E._mmV||sig!==s2) sucio=true; V=E._mmV; sig=s2; }
+    if(!E._mmV) E._mmV=vista(E); if(V!==E._mmV||sig!==s2){ sucio=true; V=E._mmV; sig=s2; }
     if(sucio){ pinta(E,dia); sucio=false; }
     g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0,0,W,H); g.drawImage(base,0,0,W,H);
     const P=E.ruta.pts, k=Math.max(1,Math.ceil(12/PASO)); g.beginPath(); let m=false; for(let i=0;i<=Math.min(P.length-1,Math.ceil(sCoche/PASO));i+=k){ const s=pant(V,P[i][0],P[i][1]); if(!m){ g.moveTo(s[0],s[1]); m=true; } else g.lineTo(s[0],s[1]); }
-    if(m){ g.strokeStyle='rgba(120,128,138,.95)'; g.lineWidth=3.4; g.lineCap='round'; g.lineJoin='round'; g.stroke(); }
-    const p=E.ruta.at(sCoche), c=pant(V,p.x,p.y), a=Math.atan2(p.hx,p.hy); g.save(); g.translate(c[0],c[1]); g.rotate(a); g.beginPath(); g.moveTo(0,-6.5); g.lineTo(4.8,5); g.lineTo(0,2.4); g.lineTo(-4.8,5); g.closePath(); g.fillStyle='#ff3b30'; g.fill(); g.lineWidth=1.3; g.strokeStyle='#fff'; g.lineJoin='round'; g.stroke(); g.restore();
-    const rest=Math.max(0,E.ruta.len-sCoche), txt=rest>=1000?(rest/1000).toFixed(rest>=10000?0:1).replace('.',',')+' km':Math.round(rest/10)*10+' m'; g.font='bold 11px system-ui,sans-serif'; g.textAlign='left'; g.textBaseline='alphabetic'; const w=g.measureText(txt).width+10; g.fillStyle=dia?'rgba(255,255,255,.85)':'rgba(21,24,29,.82)'; g.beginPath(); g.roundRect?g.roundRect(5,H-22,w,16,6):g.rect(5,H-22,w,16); g.fill(); g.fillStyle=dia?'#161a20':'#f2f5f8'; g.fillText(txt,10,H-10);
+    if(m){ g.strokeStyle='rgba(135,142,152,.98)'; g.lineWidth=4; g.lineCap='round'; g.lineJoin='round'; g.stroke(); }
+    const p=E.ruta.at(sCoche), c=pant(V,p.x,p.y), a=Math.atan2(p.hx*V.c-p.hy*V.sn, p.hx*V.sn+p.hy*V.c);   /* rumbo de la ruta en pantalla */
+    g.save(); g.translate(c[0],c[1]); g.rotate(a); g.beginPath(); g.moveTo(0,-7); g.lineTo(5,5.5); g.lineTo(0,2.6); g.lineTo(-5,5.5); g.closePath(); g.fillStyle='#ff3b30'; g.fill(); g.lineWidth=1.4; g.strokeStyle='#fff'; g.lineJoin='round'; g.stroke(); g.restore();
   }
   return {paso,oculta(){ if(cv) cv.style.display='none'; vis=false; },reinicia(){ t0=0; sucio=true; }};
 })();
