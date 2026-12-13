@@ -39,6 +39,11 @@ html,body{touch-action:pan-x pan-y;margin:0;height:100%;background:var(--bg);col
 #avTramo .trb i{display:block;height:100%;background:#ff9f1c;width:0;transition:width .4s linear}
 #avTramo.mal .trb i{background:#e23a3a}#avTramo.mal .tr1 i{color:#ff6b5e}
 body.dia #avTramo .trb{background:#d5dbe2}
+#avTraf,#avAlt{display:none;align-items:center;gap:10px;padding:8px 14px;font-weight:700;font-size:clamp(14px,1.8vw,17px);white-space:nowrap}
+#avTraf b,#avAlt b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+#avTraf.mal b{color:#ff6b5e}
+#avAlt button{min-height:40px;padding:0 12px;border:0;border-radius:10px;background:#1f63ee;color:#fff;font:700 15px system-ui}
+#avAlt #altNo{background:#343c45;padding:0 12px}
 #avInc{display:none;flex-direction:column;gap:5px;padding:7px 14px}
 #avInc .inc{display:flex;align-items:center;gap:10px;font-size:clamp(13px,1.7vw,16px);font-weight:700;white-space:nowrap}
 #avInc .inc span{font-size:1.25em}
@@ -119,6 +124,8 @@ body.dia #bLupa{background:rgba(227,232,238,.96);border-color:#c7cfd8}
   <div id="sig" class="tarj"><canvas id="sigIco" width="60" height="60"></canvas><div id="sigCalle"></div><div id="sigDist"></div></div>
   <div id="avInc" class="tarj"></div>
   <div id="avTramo" class="tarj"></div>
+  <div id="avTraf" class="tarj"></div>
+  <div id="avAlt" class="tarj"></div>
 </div>
 <div id="limite"><div id="senal">50</div><div id="vel">0<small>km/h</small></div></div>
 <div id="barra" class="tarj"><div class="dt"><b id="hora">--:--</b><small>HORA</small></div><div class="dt"><b id="llega">--:--</b><small>LLEGADA</small></div><div class="dt"><b id="eta">—</b><small>RESTANTE</small></div><div class="dt"><b id="restante"></b><small>DISTANCIA</small></div></div>
@@ -162,6 +169,7 @@ body.dia #bLupa{background:rgba(227,232,238,.96);border-color:#c7cfd8}
   <div class="fila"><span>Radares borrados</span><button id="aRad"></button></div>
   <div class="fila"><span>Avisos de obras y averías en la ruta</span><button id="aInc"></button></div>
   <div class="fila"><span>Radar de tramo: aviso, media y banda en el arcén</span><button id="aTram"></button></div>
+  <div class="fila"><span>Retenciones por delante y ruta alternativa</span><button id="aTraf"></button></div>
   <div class="fila"><span>Tramo propio: marcar INICIO aquí</span><button id="tmIni">Marcar</button></div>
   <div class="fila"><span>Tramo propio: marcar FIN aquí</span><button id="tmFin">Marcar</button></div>
   <div class="fila"><span>Tramos propios guardados</span><button id="tmN"></button></div>
@@ -205,7 +213,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-12 · 23:30 · radar de tramo: aviso, media, progreso y banda en el arcén';
+const VERSION='2026-12-13 · 03:30 · retenciones por delante y ruta alternativa';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -814,7 +822,8 @@ function escenarioReal(j){
   const road=mkRoad({id:'RUTA',pts,perfil:armaPerfil(bTT,[],ruta.len)});
   paradas.forEach(p=>{ p.road=road; });
   const tt=(rt.summary&&rt.summary.travelTimeInSeconds)||ruta.len/12;
-  return {nombre:'REAL',real:true,sIni,calleIni:((ins[0]&&(ins[0].street||(ins[0].roadNumbers||[]).join(' · ')))||'').slice(0,60),rots,bTT,osmSegs:[],osm:{hasta:0,pend:false,fallos:0},esp:[],origen:o,roads:[road,...cruces],junc:juncs,zebras:[],islas,paradas,ruta,rutaSInicio:0,limite:'–',limites,
+  const trafico=secs.filter(x=>String(x.sectionType).toUpperCase()==='TRAFFIC').map(x=>({s0:sDe(x.startPointIndex),s1:sDe(x.endPointIndex),mag:x.magnitudeOfDelay||0,delay:x.delayInSeconds||0,cat:x.simpleCategory||''})).filter(t=>t.s1>t.s0&&(t.mag>=2||t.cat==='ROAD_CLOSURE'));
+  return {nombre:'REAL',real:true,trafico,sIni,calleIni:((ins[0]&&(ins[0].street||(ins[0].roadNumbers||[]).join(' · ')))||'').slice(0,60),rots,bTT,osmSegs:[],osm:{hasta:0,pend:false,fallos:0},esp:[],origen:o,roads:[road,...cruces],junc:juncs,zebras:[],islas,paradas,ruta,rutaSInicio:0,limite:'–',limites,
     autoEn(s){ if(autoR.some(r=>s>=r.s0&&s<=r.s1)) return true; const l=this.limiteAt(s); return typeof l==='number'&&l>=90; },limiteAt(s){ for(const l of this.limites) if(s>=l.s0&&s<=l.s1) return l.v; return this._lv||this.limite; },tt,totalMin:Math.round(tt/60),totalKm:ruta.len/1000,maniobras:man};
 }
 /* =====================================================================
@@ -1087,10 +1096,68 @@ function onFix(p){
   else if(++fuera>=3&&performance.now()-ultRuta>8000){ if(esc.libre||esc.llegado||!dest) libreArranca(); else{ avisa('Fuera de ruta · recalculando…'); libreProv=true; LIBRE.t=-1e9; libreArranca(); pedirRuta(); } }   /* mientras se recalcula, la carretera sigue: conducción libre provisional */
   if(esc.libre&&esc.ruta.len-sGPS<500) libreArranca();
 }
+/* ===== tráfico por delante + ruta alternativa (TomTom): solo red cada pocos minutos y tarjetas de texto, sin dibujo extra ===== */
+const Traf=(function(){
+  let tPaso=0, tAlt=0, E0=null, cand=null, desc={}, pide=false, ult='';
+  const cT=()=>$('avTraf'), cA=()=>$('avAlt');
+  const fmt=m=>m>=1000?(m/1000).toFixed(1).replace('.',',')+' km':Math.max(10,Math.round(m/10)*10)+' m';
+  function pS(lat,lon,E){ const q=aXY(lat,lon,E.origen), p=E.ruta.pts; let bd=1e9,bi=-1; for(let i=0;i<p.length;i++){ const d=(p[i][0]-q[0])**2+(p[i][1]-q[1])**2; if(d<bd){ bd=d; bi=i; } } return bd<=900?E.ruta.cum[bi]:null; }
+  function oculta(el){ if(el.style.display==='flex') el.style.display='none'; }
+  function tarjetaTrafico(){
+    const E=esc, L=(E.trafico||[]).filter(t=>t.s1>sCoche&&t.s0-sCoche<=20000).sort((a,b)=>a.s0-b.s0), c=cT();
+    if(!L.length){ oculta(c); return; }
+    let t=L[0], delay=t.delay, fin=t.s1; for(let i=1;i<L.length&&L[i].s0-fin<1500;i++){ delay+=L[i].delay; fin=Math.max(fin,L[i].s1); }
+    const cerr=t.cat==='ROAD_CLOSURE', dentro=sCoche>=t.s0, min=Math.round(delay/60), grave=cerr||t.mag>=3;
+    const txt=cerr?('Carretera cortada en '+fmt(Math.max(0,t.s0-sCoche))):dentro?('En retención · quedan '+fmt(fin-sCoche)+(min>=1?' · +'+min+' min':'')):('Retención en '+fmt(t.s0-sCoche)+(min>=1?' · +'+min+' min':''));
+    const sig=txt+grave; if(sig===ult) return; ult=sig; c.style.display='flex'; c.classList.toggle('mal',grave); c.innerHTML='<span>'+(cerr?'⛔':'🚗')+'</span><b>'+txt+'</b>';
+  }
+  function tarjetaAlt(){
+    const c=cA(); if(!cand){ oculta(c); return; }
+    if(performance.now()-cand.t>240000){ cand=null; oculta(c); return; }
+    if(c.dataset.sig===cand.sig&&c.style.display==='flex') return; c.dataset.sig=cand.sig; c.style.display='flex';
+    c.innerHTML='<span>↪</span><b>Otra ruta −'+Math.round(cand.ahorro/60)+' min'+(Math.abs(cand.dKm)>=0.5?' · '+(cand.dKm>0?'+':'−')+Math.abs(cand.dKm).toFixed(1).replace('.',',')+' km':'')+'</b><button id="altOk">Aceptar</button><button id="altNo" aria-label="Descartar"><svg viewBox="0 0 12 12" width="1em" height="1em"><path d="M2 2L10 10M10 2L2 10" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg></button>';
+    $('altOk').onclick=acepta; $('altNo').onclick=()=>{ desc[cand.sig]=performance.now(); cand=null; oculta(c); };
+  }
+  function acepta(){
+    if(!cand||!esc) return; const c=cand, vieja=esc; let sc=null; try{ sc=escenarioReal(c.json); }catch(e){}
+    const aviso=t=>{ avisa(t); cand=null; oculta(cA()); };
+    if(!sc){ aviso('La alternativa ya no es válida'); return; }
+    const q=aXY(fix.lat,fix.lon,sc.origen), p=sc.ruta.pts; let bd=1e9,bi=-1; for(let i=0;i<p.length;i++){ const d=(p[i][0]-q[0])**2+(p[i][1]-q[1])**2; if(d<bd){ bd=d; bi=i; } }
+    if(bd>1600){ aviso('La alternativa ya no es válida'); return; }
+    const sP=sc.ruta.cum[bi]; let sDiv=sc.ruta.len; { const o2=vieja.origen, pv=vieja.ruta.pts; for(let i=0;i<p.length;i++){ const ll=aLL(p[i][0],p[i][1],sc.origen), qq=aXY(ll[0],ll[1],o2); let m=1e9; for(let k=0;k<pv.length;k+=2){ const d=(pv[k][0]-qq[0])**2+(pv[k][1]-qq[1])**2; if(d<m) m=d; } if(m>625){ sDiv=sc.ruta.cum[i]; break; } } }
+    if(sP>sDiv-60){ aviso('Ya has pasado el desvío'); return; }
+    esc=sc; sCoche=sP; sGPS=sP; hdgSuave=null; carHdg=null; fuera=0; osmVentana(); aviso('Ruta alternativa activada');
+  }
+  async function pideAlternativa(){
+    if(pide||!dest||!fix||!esc||!esc.real||esc.libre||typeof pidiendo!=='undefined'&&pidiendo) return; pide=true; const E=esc;
+    try{ const k=await claveTT(); if(!k) return;
+      const hd=Number.isFinite(fix.hd)&&fix.spd>1.5?'&vehicleHeading='+Math.round(((fix.hd%360)+360)%360):'';
+      const u='https://api.tomtom.com/routing/1/calculateRoute/'+fix.lat.toFixed(6)+','+fix.lon.toFixed(6)+':'+dest.lat.toFixed(6)+','+dest.lon.toFixed(6)+'/json?key='+k+'&routeType=fastest&traffic=true&travelMode=car&instructionsType=text&language=es-ES&maxAlternatives=2&sectionType=traffic&sectionType=speedLimit&sectionType=lanes&sectionType=motorway'+hd;
+      const ac=new AbortController(), tm=setTimeout(()=>ac.abort(),15000); let r; try{ r=await fetch(u,{signal:ac.signal}); } finally{ clearTimeout(tm); } if(!r.ok) return; const j=await r.json(); if(esc!==E||!j.routes||!j.routes.length) return;
+      const solap=rt=>{ const pts=(rt.legs[0].points||[]), n=pts.length; let dentro=0,tot=0; for(let i=0;i<n;i+=Math.max(1,Math.round(n/80))){ tot++; if(pS(pts[i].latitude,pts[i].longitude,E)!=null) dentro++; } return tot?dentro/tot:0; };
+      const inf=j.routes.map(rt=>({rt,ov:solap(rt),t:(rt.summary||{}).travelTimeInSeconds||0,len:(rt.summary||{}).lengthInMeters||0}));
+      const cur=inf.filter(x=>x.ov>=0.85).sort((a,b)=>b.ov-a.ov)[0]; if(!cur) return;
+      /* datos de tráfico frescos de NUESTRA ruta: se proyectan sobre la ruta activa */
+      try{ const pts=cur.rt.legs[0].points, nt=[]; for(const x of (cur.rt.sections||[])){ if(String(x.sectionType).toUpperCase()!=='TRAFFIC') continue; const a=pts[x.startPointIndex], b=pts[x.endPointIndex]; if(!a||!b) continue; const s0=pS(a.latitude,a.longitude,E), s1=pS(b.latitude,b.longitude,E); if(s0==null||s1==null||s1<=s0) continue; const mag=x.magnitudeOfDelay||0, cat=x.simpleCategory||''; if(mag>=2||cat==='ROAD_CLOSURE') nt.push({s0,s1,mag,delay:x.delayInSeconds||0,cat}); } E.trafico=nt; ult=''; }catch(e){}
+      const otras=inf.filter(x=>x!==cur&&x.ov<0.85).sort((a,b)=>a.t-b.t)[0];
+      if(otras&&cur.t-otras.t>=300){ const sig=Math.round(otras.t/30)+'_'+Math.round(otras.len/200); if(!(desc[sig]&&performance.now()-desc[sig]<900000)){ cand={json:{routes:[otras.rt]},sig,ahorro:cur.t-otras.t,dKm:(otras.len-cur.len)/1000,t:performance.now()}; } else cand=null; }
+      else if(cand&&performance.now()-cand.t>60000) cand=null;
+    }catch(e){} finally{ pide=false; tAlt=performance.now(); }
+  }
+  function paso(){
+    const c=cT(), a=cA(); if(CFG.avTraf===false||!esc||!esc.real||esc.libre||!dest){ oculta(c); oculta(a); ult=''; return; }
+    const ahora=performance.now(); if(ahora-tPaso<500) return; tPaso=ahora; if(E0!==esc){ E0=esc; tAlt=ahora; }   /* ruta nueva: la primera comprobación de alternativas, a los 2,5–7 min */
+    tarjetaTrafico(); tarjetaAlt();
+    const hayJam=(esc.trafico||[]).some(t=>t.s1>sCoche&&t.s0-sCoche<=30000);
+    if(!pide&&vel>3&&ahora-tAlt>(hayJam?150000:420000)) pideAlternativa();
+  }
+  return {paso,forza(){ tAlt=-1e9; },reinicia(){ cand=null; ult=''; oculta(cT()); oculta(cA()); }};
+})();
 /* ===== radar de tramo: lista (OSM + propios), aviso con media en vivo, barra de progreso y banda naranja en el arcén ===== */
 let TRAMOS=[]; try{ TRAMOS=JSON.parse(localStorage.getItem('carriles_tramos')||'[]')||[]; }catch(e){ TRAMOS=[]; } let tramosVer=1, tramoIni=null;
 const guardaTramos=()=>{ try{ localStorage.setItem('carriles_tramos',JSON.stringify(TRAMOS)); }catch(e){} tramosVer++; };
-function refTram(){ $('aTram').textContent=CFG.avTramo===false?'No':'Sí'; $('tmN').textContent=TRAMOS.length?(TRAMOS.length+' · borrar el último'):'ninguno'; $('tmIni').textContent=tramoIni?'Marcado ✓':'Marcar'; }
+function refTram(){ $('aTraf').textContent=CFG.avTraf===false?'No':'Sí'; $('aTram').textContent=CFG.avTramo===false?'No':'Sí'; $('tmN').textContent=TRAMOS.length?(TRAMOS.length+' · borrar el último'):'ninguno'; $('tmIni').textContent=tramoIni?'Marcado ✓':'Marcar'; }
+$('aTraf').onclick=()=>{ CFG.avTraf=CFG.avTraf===false; guardaCfg(); Traf.reinicia(); refAj(); };
 $('aTram').onclick=()=>{ CFG.avTramo=CFG.avTramo===false; guardaCfg(); refAj(); };
 $('tmIni').onclick=()=>{ if(!fix){ avisa('Sin GPS todavía'); return; } const l=esc&&esc.limiteAt?esc.limiteAt(sCoche):null; tramoIni={lat:fix.lat,lon:fix.lon,v:typeof l==='number'?l:null}; avisa('Inicio de tramo marcado'); refAj(); };
 $('tmFin').onclick=()=>{ if(!fix||!tramoIni){ avisa(tramoIni?'Sin GPS todavía':'Primero marca el inicio'); return; } TRAMOS.push({lat0:tramoIni.lat,lon0:tramoIni.lon,lat1:fix.lat,lon1:fix.lon,v:tramoIni.v}); tramoIni=null; guardaTramos(); avisa('Tramo guardado'); refAj(); };
@@ -1134,7 +1201,7 @@ function bandaTramos(sRef){
 function actualizaReal(dt){
   if(!fix) return; const obj=sGPS+fix.spd*(performance.now()-tFix)/1000;
   sCoche+=(obj-sCoche)*Math.min(1,dt*4); sCoche=Math.max(0,Math.min(esc.ruta.len,sCoche)); vel=fix.spd;
-  osmTag(); try{ Tram.paso(); }catch(e){}
+  osmTag(); try{ Tram.paso(); }catch(e){} try{ Traf.paso(); }catch(e){}
   if(esc.libre&&fix.spd>6&&!LIBRE.busy&&LIBRE.o&&performance.now()-LIBRE.tFallo>20000&&performance.now()-(LIBRE.tPre||0)>12000){ const q0=aXY(fix.lat,fix.lon,LIBRE.o);
     if(Math.hypot(q0[0],q0[1])>380){ LIBRE.tPre=performance.now(); const h=(Number.isFinite(fix.hd)?fix.hd:0)*DEG, ll=aLL(q0[0]+Math.sin(h)*500,q0[1]+Math.cos(h)*500,LIBRE.o); libreCarga(ll[0],ll[1],true).catch(()=>{}); } }   /* se descarga ya la zona de DELANTE (silencioso): al acabarse la carretera cargada, la siguiente ya está lista */
   if(esc.osm&&!esc.osm.pend&&esc.osm.hasta<esc.ruta.len&&sCoche>esc.osm.hasta-1200&&performance.now()-(esc.osm.t||0)>(esc.osm.fallos?15000:1000)) osmVentana();
