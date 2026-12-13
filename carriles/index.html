@@ -190,6 +190,7 @@ body.dia #bLupa{background:rgba(227,232,238,.96);border-color:#c7cfd8}
   <div class="fila"><span>OpenStreetMap</span><b id="aOsm" style="font-size:.8em;text-align:right">—</b></div>
   <div class="fila"><span>Versión</span><b id="verV" style="font-size:.8em"></b></div>
   <div class="fila"><span>Forzar actualización</span><button id="aUpd">Actualizar</button></div>
+  <div class="fila"><span>Diagnóstico de carriles (se guarda solo)</span><button id="aDiag"></button></div>
   </details>
 </div>
 <div id="dest" class="tarj"><div style="display:flex;gap:8px"><input id="destQ" placeholder="Buscar destino…" autocomplete="off"><button id="destX" aria-label="Cerrar"><svg viewBox="0 0 12 12" width="1em" height="1em" aria-hidden="true" style="vertical-align:-.12em"><path d="M2 2L10 10M10 2L2 10" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg></button></div><div id="destL"></div></div>
@@ -217,7 +218,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-13 · 12:40 · túneles: ambiente + GPS estimado';
+const VERSION='2026-12-13 · 13:00 · carriles: filtro de embudos + diagnóstico automático';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -820,7 +821,7 @@ function escenarioReal(j){
       const a=Math.max(fin+TAPER+4,m.s-540), b=m.s+TAPER+12; if(m.s-a<25) continue;   /* el azul de carriles se ve desde más lejos y aguanta hasta la maniobra */
       const L=m.lanes.length; let idx=m.lanes.map((l,i)=>l.follow?i:-1).filter(i=>i>=0); const li=idx.length?idx.reduce((p,c)=>p+c,0)/idx.length:(m.tipo==='left'?0:L-1);
       const cx=L*LW/2-(li+0.5)*LW;
-      bTT.push({s0:a,s1:b,n:L,cx,lanes:m.lanes}); fin=b;
+      bTT.push({s0:a,s1:b,n:L,cx,lanes:m.lanes,tipo:m.tipo,sMan:Math.round(m.s)}); fin=b;
     }
   }
   for(const j of juncs){ if(j.turnS===undefined) continue; const bl=bTT.find(b=>j.turnS-10>=b.s0&&j.turnS-10<=b.s1), n=bl?bl.n:2, cx=bl?bl.cx:-LW/2, vL=cx-n*LW/2, vR=cx+n*LW/2;
@@ -971,10 +972,28 @@ function osmPerfil(E,els,sA,sB){
     mu.push(xy[xy.length-1]); const nd=mu.map(q=>cerca(q[0],q[1])), n=nd.length;
     for(let a=0,run=0;a<n;){ if(nd[a].d>4){ a++; continue; } let b=a; while(b+1<n&&nd[b+1].d<=4) b++;
       if(b>a){ const sa=cum[nd[a].i], sb=cum[nd[b].i], mismo=sb>sa, info=lanesDeVia(t,mismo), key=el.id+'#'+(run++);
-        if(info&&Math.abs(sb-sa)>=10){ const s0=Math.min(sa,sb), s1=Math.max(sa,sb); E.osmSegs=E.osmSegs.filter(x=>x.key!==key); E.osmSegs.push({key,s0,s1,n:info.n,cx:info.cx,lanes:info.lanes,op:info.op}); cambio=true; } }
+        if(info&&Math.abs(sb-sa)>=10){ const s0=Math.min(sa,sb), s1=Math.max(sa,sb); E.osmSegs=E.osmSegs.filter(x=>x.key!==key); let dm=0; for(let q=a;q<=b;q++) dm+=nd[q].d; dm/=(b-a+1); E.osmSegs.push({key,s0,s1,n:info.n,cx:info.cx,lanes:info.lanes,op:info.op,dm,hw:t.highway,lt:t.lanes||'',lf:t['lanes:forward']||'',lb:t['lanes:backward']||'',nom:(t.ref||t.name||'')}); cambio=true; } }
       a=b+1; } }
-  if(cambio){ const m=E.roads[0]; m.perfil=armaPerfil(E.bTT,E.osmSegs,E.ruta.len); llenaSt(m); }
+  if(cambio){ suavizaOS(E); const m=E.roads[0]; m.perfil=armaPerfil(E.bTT,E.osmSegs,E.ruta.len); llenaSt(m); try{ diagCarriles(E); }catch(e){} }
 }
+/* un tramo corto de OSM con distinto nº de carriles entre dos tramos iguales (el «embudo» ante salidas/incorporaciones) se trata como ruido: toma el valor de sus vecinos */
+function suavizaOS(E){
+  const L=E.osmSegs.slice().sort((a,b)=>a.s0-b.s0);
+  for(let i=1;i<L.length-1;i++){ const a=L[i-1], b=L[i], c=L[i+1]; if(b.s1-b.s0>=150||b.fix) continue; if(b.s0-a.s1>25||c.s0-b.s1>25) continue; if(a.n===c.n&&a.n!==b.n&&(a.lanes||null)===(c.lanes||null)){ b.o_n=b.n; b.n=a.n; b.cx=a.cx; b.op=a.op; b.lanes=a.lanes; b.fix=true; } }
+}
+/* diagnóstico automático: si el perfil de carriles tiene un hundimiento (n baja y vuelve a subir en <160 m) o llega a 4+, se guarda el contexto para poder revisarlo luego (Ajustes → Copiar diagnóstico) */
+const DIAG=(()=>{ try{ return JSON.parse(localStorage.getItem('carriles_diag')||'[]')||[]; }catch(e){ return []; } })();
+function diagCarriles(E){
+  if(!E.real||!E.roads[0]) return; const P=E.roads[0].perfil; let hit=null;
+  for(let i=1;i+1<P.length;i++){ const a=P[i-1], b=P[i], c=P[i+1]; if(b.n<a.n&&b.n<c.n&&c.s-b.s<160){ hit={tipo:'embudo',s:b.s}; break; } }
+  if(!hit) for(const q of P) if(q.n>=4){ hit={tipo:'4+',s:q.s}; break; }
+  if(!hit) return; const pt=E.ruta.at(hit.s), ll=aLL(pt.x,pt.y,E.origen), clave=ll[0].toFixed(3)+','+ll[1].toFixed(3)+hit.tipo; if(DIAG.some(d=>d.k===clave)) return;
+  const w=x=>x.s1>=hit.s-400&&x.s0<=hit.s+400||x.s>=hit.s-400&&x.s<=hit.s+400;
+  DIAG.push({k:clave,t:new Date().toISOString().slice(0,16),tipo:hit.tipo,lat:+ll[0].toFixed(5),lon:+ll[1].toFixed(5),s:Math.round(hit.s),
+    perfil:P.filter(w).map(q=>[Math.round(q.s),q.n,q.op||0,q.lanes?1:0]),
+    osm:E.osmSegs.filter(w).map(q=>({s0:Math.round(q.s0),s1:Math.round(q.s1),n:q.n,hw:q.hw,lanes:q.lt,lf:q.lf,lb:q.lb,dm:+(q.dm||0).toFixed(1),via:q.nom,suav:q.fix?q.o_n:undefined})),
+    tt:(E.bTT||[]).filter(w).map(q=>({s0:Math.round(q.s0),s1:Math.round(q.s1),n:q.n,man:q.tipo,sMan:q.sMan,follow:q.lanes.map(l=>l.follow?1:0).join('')}))});
+  while(DIAG.length>12) DIAG.shift(); try{ localStorage.setItem('carriles_diag',JSON.stringify(DIAG)); }catch(e){} }
 /* incorporaciones/salidas: las marcas de la rampa NO se pintan mientras su carril aún solapa la calzada principal (se cruzaban con las líneas de los carriles). Devuelve la s (desde el nodo) a partir de la cual la rampa ya está fuera de la calzada, o null */
 function sClipRampa(rs,main,nL,L,E2){
   const E1=E2||esc, pts=E1.ruta.pts, cum=E1.ruta.cum; let acum=0;
@@ -1199,12 +1218,13 @@ const Mini=(function(){
 /* ===== radar de tramo: lista (OSM + propios), aviso con media en vivo, barra de progreso y banda naranja en el arcén ===== */
 let TRAMOS=[]; try{ TRAMOS=JSON.parse(localStorage.getItem('carriles_tramos')||'[]')||[]; }catch(e){ TRAMOS=[]; } let tramosVer=1, tramoIni=null;
 const guardaTramos=()=>{ try{ localStorage.setItem('carriles_tramos',JSON.stringify(TRAMOS)); }catch(e){} tramosVer++; };
-function refTram(){ $('aMM').textContent=CFG.mm===false?'No':'Sí'; $('aTraf').textContent=CFG.avTraf===false?'No':'Sí'; $('aTram').textContent=CFG.avTramo===false?'No':'Sí'; $('aPit').textContent=CFG.pitidos===false?'No':'Sí'; $('aTun').textContent=CFG.tunel===false?'No':'Sí'; $('tmN').textContent=TRAMOS.length?(TRAMOS.length+' · borrar el último'):'ninguno'; $('tmIni').textContent=tramoIni?'Marcado ✓':'Marcar'; }
+function refTram(){ $('aMM').textContent=CFG.mm===false?'No':'Sí'; $('aTraf').textContent=CFG.avTraf===false?'No':'Sí'; $('aTram').textContent=CFG.avTramo===false?'No':'Sí'; $('aPit').textContent=CFG.pitidos===false?'No':'Sí'; $('aTun').textContent=CFG.tunel===false?'No':'Sí'; $('aDiag').textContent=DIAG.length?('Copiar ('+DIAG.length+')'):'Sin casos'; $('tmN').textContent=TRAMOS.length?(TRAMOS.length+' · borrar el último'):'ninguno'; $('tmIni').textContent=tramoIni?'Marcado ✓':'Marcar'; }
 $('aMM').onclick=()=>{ CFG.mm=CFG.mm===false; guardaCfg(); if(CFG.mm===false) Mini.oculta(); else Mini.reinicia(); refAj(); };
 $('aTraf').onclick=()=>{ CFG.avTraf=CFG.avTraf===false; guardaCfg(); Traf.reinicia(); refAj(); };
 $('aTram').onclick=()=>{ CFG.avTramo=CFG.avTramo===false; guardaCfg(); refAj(); };
 $('aPit').onclick=()=>{ CFG.pitidos=CFG.pitidos===false; guardaCfg(); refAj(); if(CFG.pitidos!==false) Pit.toca('alerta'); };
 $('aTun').onclick=()=>{ CFG.tunel=CFG.tunel===false; guardaCfg(); refAj(); };
+$('aDiag').onclick=async()=>{ const t=JSON.stringify(DIAG); try{ await navigator.clipboard.writeText(t); avisa('Diagnóstico copiado ('+DIAG.length+')'); }catch(e){ const ta=document.createElement('textarea'); ta.value=t; ta.style.cssText='position:fixed;left:8px;right:8px;top:20%;height:40%;z-index:99;font-size:12px'; ta.onblur=()=>ta.remove(); document.body.appendChild(ta); ta.focus(); ta.select(); avisa('Copia el texto'); } };
 $('aPitT').onclick=()=>{ Pit.toca('alerta',true); };
 $('tmIni').onclick=()=>{ if(!fix){ avisa('Sin GPS todavía'); return; } const l=esc&&esc.limiteAt?esc.limiteAt(sCoche):null; tramoIni={lat:fix.lat,lon:fix.lon,v:typeof l==='number'?l:null}; avisa('Inicio de tramo marcado'); refAj(); };
 $('tmFin').onclick=()=>{ if(!fix||!tramoIni){ avisa(tramoIni?'Sin GPS todavía':'Primero marca el inicio'); return; } TRAMOS.push({lat0:tramoIni.lat,lon0:tramoIni.lon,lat1:fix.lat,lon1:fix.lon,v:tramoIni.v}); tramoIni=null; guardaTramos(); avisa('Tramo guardado'); refAj(); };
