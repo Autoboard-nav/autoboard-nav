@@ -190,7 +190,7 @@ body.dia #bLupa{background:rgba(227,232,238,.96);border-color:#c7cfd8}
   <div class="fila"><span>OpenStreetMap</span><b id="aOsm" style="font-size:.8em;text-align:right">—</b></div>
   <div class="fila"><span>Versión</span><b id="verV" style="font-size:.8em"></b></div>
   <div class="fila"><span>Forzar actualización</span><button id="aUpd">Actualizar</button></div>
-  <div class="fila"><span>Diagnóstico de carriles (se guarda solo)</span><button id="aDiag"></button></div>
+  <div class="fila"><span>Diagnóstico de carriles (se guarda solo)</span><button id="aDiag"></button> <button id="aDiagV">Ver</button></div>
   </details>
 </div>
 <div id="dest" class="tarj"><div style="display:flex;gap:8px"><input id="destQ" placeholder="Buscar destino…" autocomplete="off"><button id="destX" aria-label="Cerrar"><svg viewBox="0 0 12 12" width="1em" height="1em" aria-hidden="true" style="vertical-align:-.12em"><path d="M2 2L10 10M10 2L2 10" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg></button></div><div id="destL"></div></div>
@@ -218,7 +218,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-13 · 13:00 · carriles: filtro de embudos + diagnóstico automático';
+const VERSION='2026-12-13 · 14:50 · enlaces cortos fuera del perfil + visor de diagnóstico';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -972,7 +972,7 @@ function osmPerfil(E,els,sA,sB){
     mu.push(xy[xy.length-1]); const nd=mu.map(q=>cerca(q[0],q[1])), n=nd.length;
     for(let a=0,run=0;a<n;){ if(nd[a].d>4){ a++; continue; } let b=a; while(b+1<n&&nd[b+1].d<=4) b++;
       if(b>a){ const sa=cum[nd[a].i], sb=cum[nd[b].i], mismo=sb>sa, info=lanesDeVia(t,mismo), key=el.id+'#'+(run++);
-        if(info&&Math.abs(sb-sa)>=10){ const s0=Math.min(sa,sb), s1=Math.max(sa,sb); E.osmSegs=E.osmSegs.filter(x=>x.key!==key); let dm=0; for(let q=a;q<=b;q++) dm+=nd[q].d; dm/=(b-a+1); E.osmSegs.push({key,s0,s1,n:info.n,cx:info.cx,lanes:info.lanes,op:info.op,dm,hw:t.highway,lt:t.lanes||'',lf:t['lanes:forward']||'',lb:t['lanes:backward']||'',nom:(t.ref||t.name||'')}); cambio=true; } }
+        if(info&&Math.abs(sb-sa)>=(/_link$/.test(t.highway||'')?150:10)){ const s0=Math.min(sa,sb), s1=Math.max(sa,sb); E.osmSegs=E.osmSegs.filter(x=>x.key!==key); let dm=0; for(let q=a;q<=b;q++) dm+=nd[q].d; dm/=(b-a+1); E.osmSegs.push({key,s0,s1,n:info.n,cx:info.cx,lanes:info.lanes,op:info.op,dm,hw:t.highway,lt:t.lanes||'',lf:t['lanes:forward']||'',lb:t['lanes:backward']||'',nom:(t.ref||t.name||'')}); cambio=true; } }
       a=b+1; } }
   if(cambio){ suavizaOS(E); const m=E.roads[0]; m.perfil=armaPerfil(E.bTT,E.osmSegs,E.ruta.len); llenaSt(m); try{ diagCarriles(E); }catch(e){} }
 }
@@ -1224,6 +1224,8 @@ $('aTraf').onclick=()=>{ CFG.avTraf=CFG.avTraf===false; guardaCfg(); Traf.reinic
 $('aTram').onclick=()=>{ CFG.avTramo=CFG.avTramo===false; guardaCfg(); refAj(); };
 $('aPit').onclick=()=>{ CFG.pitidos=CFG.pitidos===false; guardaCfg(); refAj(); if(CFG.pitidos!==false) Pit.toca('alerta'); };
 $('aTun').onclick=()=>{ CFG.tunel=CFG.tunel===false; guardaCfg(); refAj(); };
+function diagTexto(){ return DIAG.map((d,i)=>'#'+(i+1)+' '+d.tipo+' '+d.lat+','+d.lon+' s='+d.s+'\nperfil '+d.perfil.map(q=>q[0]+':'+q[1]+(q[2]?'+'+q[2]:'')).join(' ')+'\nosm '+d.osm.map(q=>q.s0+'-'+q.s1+' '+q.hw+' n'+q.n+' L'+(q.lanes||'-')+' d'+q.dm+(q.via?' '+q.via:'')+(q.suav!==undefined?' (suav '+q.suav+')':'')).join(' | ')+'\ntt '+d.tt.map(q=>q.s0+'-'+q.s1+' n'+q.n+' '+q.man+' '+q.follow).join(' | ')).join('\n\n')||'Sin casos'; }
+$('aDiagV').onclick=()=>{ const w=document.createElement('div'); w.style.cssText='position:fixed;inset:8px;z-index:99;background:#fff;color:#111;border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:6px;box-shadow:0 8px 30px rgba(0,0,0,.4)'; const ta=document.createElement('textarea'); ta.readOnly=true; ta.value=diagTexto(); ta.style.cssText='flex:1;font:12px/1.25 monospace;width:100%;resize:none'; const b=document.createElement('button'); b.textContent='Cerrar'; b.onclick=()=>w.remove(); const bb=document.createElement('button'); bb.textContent='Borrar casos'; bb.onclick=()=>{ DIAG.length=0; try{ localStorage.removeItem('carriles_diag'); }catch(e){} ta.value='Sin casos'; refAj(); }; const r=document.createElement('div'); r.style.cssText='display:flex;gap:8px'; r.append(b,bb); w.append(ta,r); document.body.appendChild(w); };
 $('aDiag').onclick=async()=>{ const t=JSON.stringify(DIAG); try{ await navigator.clipboard.writeText(t); avisa('Diagnóstico copiado ('+DIAG.length+')'); }catch(e){ const ta=document.createElement('textarea'); ta.value=t; ta.style.cssText='position:fixed;left:8px;right:8px;top:20%;height:40%;z-index:99;font-size:12px'; ta.onblur=()=>ta.remove(); document.body.appendChild(ta); ta.focus(); ta.select(); avisa('Copia el texto'); } };
 $('aPitT').onclick=()=>{ Pit.toca('alerta',true); };
 $('tmIni').onclick=()=>{ if(!fix){ avisa('Sin GPS todavía'); return; } const l=esc&&esc.limiteAt?esc.limiteAt(sCoche):null; tramoIni={lat:fix.lat,lon:fix.lon,v:typeof l==='number'?l:null}; avisa('Inicio de tramo marcado'); refAj(); };
