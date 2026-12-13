@@ -172,6 +172,7 @@ body.dia #bLupa{background:rgba(227,232,238,.96);border-color:#c7cfd8}
   <div class="fila"><span>Radares borrados</span><button id="aRad"></button></div>
   <div class="fila"><span>Avisos de obras y averías en la ruta</span><button id="aInc"></button></div>
   <div class="fila"><span>Radar de tramo: aviso, media y banda en el arcén</span><button id="aTram"></button></div>
+  <div class="fila"><span>Pitidos del radar de tramo (a 500 m, al entrar, si pasas de media, al salir)</span><button id="aPit"></button> <button id="aPitT">Probar</button></div>
   <div class="fila"><span>Retenciones por delante y ruta alternativa</span><button id="aTraf"></button></div>
   <div class="fila"><span>Tramo propio: marcar INICIO aquí</span><button id="tmIni">Marcar</button></div>
   <div class="fila"><span>Tramo propio: marcar FIN aquí</span><button id="tmFin">Marcar</button></div>
@@ -216,7 +217,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-13 · 05:10 · incidentes también en conducción libre';
+const VERSION='2026-12-13 · 05:50 · incidentes en libre + pitidos del radar de tramo';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -1199,10 +1200,12 @@ const Mini=(function(){
 /* ===== radar de tramo: lista (OSM + propios), aviso con media en vivo, barra de progreso y banda naranja en el arcén ===== */
 let TRAMOS=[]; try{ TRAMOS=JSON.parse(localStorage.getItem('carriles_tramos')||'[]')||[]; }catch(e){ TRAMOS=[]; } let tramosVer=1, tramoIni=null;
 const guardaTramos=()=>{ try{ localStorage.setItem('carriles_tramos',JSON.stringify(TRAMOS)); }catch(e){} tramosVer++; };
-function refTram(){ $('aMM').textContent=CFG.mm===false?'No':'Sí'; $('aTraf').textContent=CFG.avTraf===false?'No':'Sí'; $('aTram').textContent=CFG.avTramo===false?'No':'Sí'; $('tmN').textContent=TRAMOS.length?(TRAMOS.length+' · borrar el último'):'ninguno'; $('tmIni').textContent=tramoIni?'Marcado ✓':'Marcar'; }
+function refTram(){ $('aMM').textContent=CFG.mm===false?'No':'Sí'; $('aTraf').textContent=CFG.avTraf===false?'No':'Sí'; $('aTram').textContent=CFG.avTramo===false?'No':'Sí'; $('aPit').textContent=CFG.pitidos===false?'No':'Sí'; $('tmN').textContent=TRAMOS.length?(TRAMOS.length+' · borrar el último'):'ninguno'; $('tmIni').textContent=tramoIni?'Marcado ✓':'Marcar'; }
 $('aMM').onclick=()=>{ CFG.mm=CFG.mm===false; guardaCfg(); if(CFG.mm===false) Mini.oculta(); else Mini.reinicia(); refAj(); };
 $('aTraf').onclick=()=>{ CFG.avTraf=CFG.avTraf===false; guardaCfg(); Traf.reinicia(); refAj(); };
 $('aTram').onclick=()=>{ CFG.avTramo=CFG.avTramo===false; guardaCfg(); refAj(); };
+$('aPit').onclick=()=>{ CFG.pitidos=CFG.pitidos===false; guardaCfg(); refAj(); if(CFG.pitidos!==false) Pit.toca('alerta'); };
+$('aPitT').onclick=()=>{ Pit.toca('alerta',true); };
 $('tmIni').onclick=()=>{ if(!fix){ avisa('Sin GPS todavía'); return; } const l=esc&&esc.limiteAt?esc.limiteAt(sCoche):null; tramoIni={lat:fix.lat,lon:fix.lon,v:typeof l==='number'?l:null}; avisa('Inicio de tramo marcado'); refAj(); };
 $('tmFin').onclick=()=>{ if(!fix||!tramoIni){ avisa(tramoIni?'Sin GPS todavía':'Primero marca el inicio'); return; } TRAMOS.push({lat0:tramoIni.lat,lon0:tramoIni.lon,lat1:fix.lat,lon1:fix.lon,v:tramoIni.v}); tramoIni=null; guardaTramos(); avisa('Tramo guardado'); refAj(); };
 $('tmN').onclick=()=>{ if(TRAMOS.length){ TRAMOS.pop(); guardaTramos(); avisa('Último tramo borrado'); refAj(); } };
@@ -1213,21 +1216,33 @@ function tramosActualiza(){
     TRAMOS.forEach((t,k)=>{ const a=pr(t.lat0,t.lon0), b=pr(t.lat1,t.lon1); if(a!=null&&b!=null&&b-a>100) E._tmMan.push({key:'m'+k,s0:a,s1:b,v:t.v,nombre:'',propio:true}); }); }
   E.tramos=[...(E.tramosOSM||[]),...(E._tmMan||[])].filter(t=>t.s1>t.s0);
 }
+/* pitidos con Web Audio: sin ficheros, solo osciladores de ~0,1 s; el contexto se crea al primer toque (los navegadores lo exigen) */
+const Pit=(function(){
+  let ac=null; const PAT={aviso:[[880,.12]],entra:[[880,.1],[1175,.14]],alerta:[[1568,.12],[0,.06],[1568,.12],[0,.06],[1568,.18]],fin:[[660,.18]]};
+  function abre(){ try{ if(!ac){ const C=window.AudioContext||window.webkitAudioContext; if(!C) return null; ac=new C(); } if(ac.state==='suspended') ac.resume(); return ac; }catch(e){ return null; } }
+  ['pointerdown','touchstart','keydown'].forEach(ev=>addEventListener(ev,abre,{passive:true}));
+  function toca(k,forzar){ if(!forzar&&CFG.pitidos===false) return; const c=abre(); if(!c||c.state!=='running') return; let t=c.currentTime+0.02;
+    for(const [f,d] of PAT[k]||[]){ if(f>0){ const o=c.createOscillator(), g=c.createGain(); o.type='sine'; o.frequency.value=f; g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(0.35,t+0.01); g.gain.setValueAtTime(0.35,t+d-0.02); g.gain.linearRampToValueAtTime(0,t+d); o.connect(g); g.connect(c.destination); o.start(t); o.stop(t+d+0.02); } t+=d; } }
+  return {toca};
+})();
 const Tram=(function(){
-  let ent=null, prevS=0, fin=null, tTxt=0, ult='';
+  let ent=null, prevS=0, fin=null, tTxt=0, ult='', pk=null, pAp=false, pEn=false, tMal=-1e9, pFin=false;
   const box=()=>$('avTramo');
   function oculta(){ const b=box(); if(b.style.display==='flex') b.style.display='none'; ult=''; }
   function paso(){
     if(CFG.avTramo===false||!esc||!esc.real||!esc.ruta){ oculta(); return; }
     tramosActualiza(); const ahora=performance.now(), L=esc.tramos||[];
     const act=L.find(t=>sCoche>=t.s0-600&&sCoche<=t.s1);
-    if(!act){ ent=null; if(fin&&ahora-fin.t<7000){ mu('fin',fin.txt,1,false); } else { fin=null; oculta(); } prevS=sCoche; return; }
+    if(!act){ ent=null; if(pk&&fin&&!pFin){ pFin=true; Pit.toca('fin'); } if(fin&&ahora-fin.t<7000){ mu('fin',fin.txt,1,false); } else { fin=null; oculta(); } prevS=sCoche; return; }
     const v=act.v||(()=>{ const l=esc.limiteAt?esc.limiteAt(act.s0):null; return typeof l==='number'?l:null; })(), tot=act.s1-act.s0;
-    if(sCoche<act.s0){ ent=null; mu('ap','Radar de tramo en '+Math.round(act.s0-sCoche)+' m'+(v?' · '+v:''),0,false); }
+    if(pk!==act.key){ pk=act.key; pAp=false; pEn=false; tMal=-1e9; pFin=false; }
+    if(sCoche<act.s0){ ent=null; if(!pAp&&act.s0-sCoche<=520){ pAp=true; Pit.toca('aviso'); } mu('ap','Radar de tramo en '+Math.round(act.s0-sCoche)+' m'+(v?' · '+v:''),0,false); }
     else{
       if(!ent||ent.k!==act.key){ ent=(prevS<act.s0+40&&prevS>0)?{k:act.key,t:ahora}:{k:act.key,t:null}; }
+      if(ent.t&&!pEn){ pEn=true; Pit.toca('entra'); }
       const dist=sCoche-act.s0, rest=Math.max(0,act.s1-sCoche), seg=ent.t?(ahora-ent.t)/1000:0, media=ent.t&&seg>8?dist/seg*3.6:null, mal=media!=null&&v&&media>v;
       const txt='Tramo · '+(rest>=1000?(rest/1000).toFixed(1).replace('.',',')+' km':Math.round(rest/10)*10+' m')+(media!=null?' · media <i>'+Math.round(media)+'</i>'+(v?'/'+v:''):(ent.t?' · calculando…':' · en curso'));
+      if(mal&&ahora-tMal>25000){ tMal=ahora; Pit.toca('alerta'); }
       mu('en',txt,Math.min(1,dist/tot),mal); if(media!=null) fin={t:ahora,txt:'Fin de tramo · media '+Math.round(media)+(v?'/'+v:'')+(v&&media>v?' ⚠':'')}; else fin=null; }
     prevS=sCoche; }
   function mu(k,txt,prog,mal){ const b=box(); const sig=k+'|'+txt+'|'+Math.round(prog*100)+'|'+mal; if(sig===ult){ return; } if(performance.now()-tTxt<250&&k==='en') return; tTxt=performance.now(); ult=sig;
