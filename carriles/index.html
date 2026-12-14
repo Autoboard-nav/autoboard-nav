@@ -218,7 +218,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-14 · 18:40 · calles transversales nacen en el borde y acaban estrechándose';
+const VERSION='2026-12-14 · 19:30 · glorietas ajustadas a la geometría real de OSM';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -811,7 +811,7 @@ function escenarioReal(j){
   for(const m of man){ if(m.arribo) continue;
     const turn=(m.tipo==='left'||m.tipo==='right')&&!m.rot;
     let tope=null;
-    if(m.rot){ const A=anilloRotonda(ruta,m.s); if(A){ cruces.push(mkRoad({id:'ROT'+cruces.length,pts:A.pts,perfil:[{s:0,n:2,cx:0}],paso:1})); islas.push(A.isla); rots.push({x:A.cx,y:A.cy,R:A.R+LW+0.6}); } tope=m.s-6; paradas.push({s:tope,oculta:true}); }
+    if(m.rot){ const A=anilloRotonda(ruta,m.s); if(A){ cruces.push(mkRoad({id:'ROT'+cruces.length,pts:A.pts,perfil:[{s:0,n:2,cx:0}],paso:1})); islas.push(A.isla); rots.push({x:A.cx,y:A.cy,R:A.R+LW+0.6,id:'ROT'+(cruces.length-1)}); } tope=m.s-6; paradas.push({s:tope,oculta:true}); }
     if(turn){ const P=ruta.at(m.s), H=ruta.at(Math.max(0,m.s-8)), hxx=H.hx, hyy=H.hy, rx=hyy, ry=-hxx;
       cruces.push(mkRoad({id:'X'+cruces.length,pts:lineaRecta([P.x-rx*70,P.y-ry*70],[P.x+rx*70,P.y+ry*70],PASO),perfil:[{s:0,n:2,cx:0}],centro:true,sTurn:m.s}));
       juncs.push({o:{x:P.x,y:P.y,hx:hxx,hy:hyy,a:3.5,v0:-LW,v1:LW},turnS:m.s});   /* cruce con la calle transversal (2 carriles); el ancho y las esquinas se ajustan al perfil real más abajo */
@@ -914,7 +914,7 @@ async function osmVentana(){
   if(E!==esc) return;
   E.osm.pend=false;
   if(!j||!Array.isArray(j.elements)){ E.osm.fallos++; osmTag(); return; }
-  try{ osmPerfil(E,j.elements,sA,sB); osmConstruye(E,j.elements,sA,sB); E.osm.hasta=sB; E.osm.ok=(E.osm.ok||0)+1; E.osm.fallos=0; }catch(e){ E.osm.fallos++; osmErr='datos'; console.log('osm',e); }
+  try{ osmRotondas(E,j.elements); osmPerfil(E,j.elements,sA,sB); osmConstruye(E,j.elements,sA,sB); E.osm.hasta=sB; E.osm.ok=(E.osm.ok||0)+1; E.osm.fallos=0; }catch(e){ E.osm.fallos++; osmErr='datos'; console.log('osm',e); }
   osmTag();
 }
 /* Carriles bus (verde) y bici (rojo) de la vía por la que va la ruta. mismo=true si la ruta recorre la vía en su sentido de dibujo en OSM. Devuelve [{tipo,lado:'d'|'i'}] en lados físicos. */
@@ -960,6 +960,21 @@ function lanesDeVia(t,mismo){
   if(arr&&arr.length===nD){ const L=arr.map(x=>{ const ds=[]; for(const k of x.split(';')){ const d=TURN_OSM[k.trim()]; if(d&&!ds.includes(d)) ds.push(d); } return {dirs:ds,follow:0}; });
     if(L.some(l=>l.dirs.some(d=>d!=='straight'))) lanes=[...Array(nOp).fill(0).map(()=>({dirs:[],follow:0})),...L]; }
   return {n,cx,lanes,op:nOp};
+}
+/* glorietas: el anillo se estimaba solo con la trayectoria de la ruta (1.ª salida → casi recto → radio y centro inventados, coche sobre la isla). Con OSM se ajusta un círculo a la geometría real de la glorieta */
+function osmRotondas(E,els){
+  if(!E.rots||!E.rots.length||!E.origen) return; const o=E.origen;
+  E.rots.forEach((q,i)=>{ if(q.osm||!q.id) return; const P=[], lanes=[];
+    for(const el of els){ if(el.type!=='way'||!el.geometry||(el.tags||{}).junction!=='roundabout') continue;
+      for(const g of el.geometry){ const a=aXY(g.lat,g.lon,o); if(Math.hypot(a[0]-q.x,a[1]-q.y)<q.R+25) P.push(a); } const l=parseInt((el.tags||{}).lanes); if(l) lanes.push(l); }
+    if(P.length<8) return; let sx=0,sy=0; for(const a of P){ sx+=a[0]; sy+=a[1]; } const n=P.length, mx=sx/n, my=sy/n; let Suu=0,Svv=0,Suv=0,Suuu=0,Svvv=0,Suvv=0,Svuu=0;
+    for(const a of P){ const u=a[0]-mx, v=a[1]-my; Suu+=u*u; Svv+=v*v; Suv+=u*v; Suuu+=u*u*u; Svvv+=v*v*v; Suvv+=u*v*v; Svuu+=v*u*u; }
+    const det=Suu*Svv-Suv*Suv; if(Math.abs(det)<1e-6) return; const uc=((Suuu+Suvv)*Svv-(Svvv+Svuu)*Suv)/(2*det), vc=((Svvv+Svuu)*Suu-(Suuu+Suvv)*Suv)/(2*det), cx=mx+uc, cy=my+vc, R=Math.sqrt(uc*uc+vc*vc+(Suu+Svv)/n);
+    let e2=0; for(const a of P){ const d=Math.hypot(a[0]-cx,a[1]-cy)-R; e2+=d*d; } if(!(R>=5&&R<=50)||Math.sqrt(e2/n)>2.5||Math.hypot(cx-q.x,cy-q.y)>35) return;   /* ajuste dudoso: se deja el estimado */
+    const nl=Math.max(1,Math.min(3,lanes.length?Math.max(...lanes):2)), pts=[]; for(let a=0;a<=372;a+=3) pts.push([cx+R*Math.cos(a*DEG),cy+R*Math.sin(a*DEG)]);
+    const k=E.roads.findIndex(r=>r.id===q.id); if(k<0) return; E.roads[k]=mkRoad({id:q.id,pts,perfil:[{s:0,n:nl,cx:0}],paso:1});
+    const isla=[]; for(let a=0;a<360;a+=5) isla.push([cx+Math.max(2,R-nl*LW/2-1.1)*Math.cos(a*DEG),cy+Math.max(2,R-nl*LW/2-1.1)*Math.sin(a*DEG)]); if(E.islas) E.islas[i]=isla;
+    q.x=cx; q.y=cy; q.R=R+nl*LW/2+0.6; q.osm=true; });
 }
 /* recorre las vías OSM que coinciden con la ruta y actualiza el perfil de la vía principal (antes de colocar cruces y pasos) */
 function osmPerfil(E,els,sA,sB){
