@@ -218,7 +218,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-15 · 09:10 · cruces oblicuos: esquinas centradas donde la calle cruza el borde';
+const VERSION='2026-12-15 · 09:30 · alternativas: avisa si no cargan las calles y permite reintentar';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -1695,10 +1695,10 @@ const Alt=(function(){
       +'#altPan .op.sel{background:rgba(80,130,255,.18)}#altPan .op i{width:26px;height:6px;border-radius:3px;flex:none}#altPan .op span{flex:1;min-width:0}#altPan .op small{display:block;font-weight:600;opacity:.75;font-size:13px}#altPan .mal{color:#ff6b5e}#altPan .bien{color:#43d17a}';
     document.head.appendChild(st);
     pan=document.createElement('div'); pan.id='altPan';
-    pan.innerHTML='<div class="cab"><b id="altTit">Rutas alternativas</b><button id="altMenos" aria-label="Alejar">−</button><button id="altMas" aria-label="Acercar">+</button><button id="altUsa">Usar esta ruta</button><button id="altX" aria-label="Cerrar"><svg viewBox="0 0 12 12" width="1em" height="1em"><path d="M2 2L10 10M10 2L2 10" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg></button></div><canvas id="altCv"></canvas><div id="altLs"></div>';
+    pan.innerHTML='<div class="cab"><b id="altTit">Rutas alternativas</b><button id="altRe" style="display:none">Reintentar calles</button><button id="altMenos" aria-label="Alejar">−</button><button id="altMas" aria-label="Acercar">+</button><button id="altUsa">Usar esta ruta</button><button id="altX" aria-label="Cerrar"><svg viewBox="0 0 12 12" width="1em" height="1em"><path d="M2 2L10 10M10 2L2 10" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg></button></div><canvas id="altCv"></canvas><div id="altLs"></div>';
     document.body.appendChild(pan); cv=$('altCv'); g=cv.getContext('2d'); lista=$('altLs'); btn=$('altUsa'); titulo=$('altTit');
     $('altX').onclick=cierra; btn.onclick=usa;
-    $('altMas').onclick=()=>{ zoom=Math.min(14,zoom*1.6); pinta(); }; $('altMenos').onclick=()=>{ zoom=Math.max(0.4,zoom/1.6); pinta(); };
+    $('altRe').onclick=()=>{ if(D&&D.E) cargaCtx(D,D.E,true); }; $('altMas').onclick=()=>{ zoom=Math.min(14,zoom*1.6); pinta(); }; $('altMenos').onclick=()=>{ zoom=Math.max(0.4,zoom/1.6); pinta(); };
     const elige=e=>{ if(!D||!caja) return; const r=cv.getBoundingClientRect(), x=e.clientX-r.left, y=e.clientY-r.top; let bd=40,bi=-1;
       D.rutas.forEach((q,i)=>{ for(let k=0;k<q.px.length;k+=2){ const d=Math.hypot(q.px[k][0]-x,q.px[k][1]-y); if(d<bd){ bd=d; bi=i; } } }); if(bi>=0){ sel=bi; pinta(); } };
     cv.onpointerdown=e=>{ drag={x:e.clientX,y:e.clientY,px:pX,py:pY,mov:false}; try{ cv.setPointerCapture(e.pointerId); }catch(_){} };
@@ -1722,10 +1722,12 @@ const Alt=(function(){
     const dia=document.body.classList.contains('dia'), halo=dia?'#ffffff':'#0b0f14';
     if(D.ctx){ const gris=dia?'#8a95a3':'#5b6674'; g.globalAlpha=0.85; for(const w of D.ctx.vias){ g.beginPath(); w.xy.forEach((p,i)=>{ const q=caja(p); if(i) g.lineTo(q[0],q[1]); else g.moveTo(q[0],q[1]); }); g.strokeStyle=gris; g.lineWidth=w.w*Math.min(2,Math.max(0.8,Math.sqrt(zoom))); g.stroke(); } g.globalAlpha=1;
       g.textAlign='center'; g.textBaseline='middle'; g.lineWidth=3; for(const l of D.ctx.rotulos){ const q=caja(l.p); if(q[0]<-20||q[0]>W+20||q[1]<-10||q[1]>H+10) continue; g.font=(l.ref?'700 11px':'600 '+(l.gr?14:12)+'px')+' system-ui'; g.strokeStyle=halo; g.strokeText(l.t,q[0],q[1]); g.fillStyle=l.ref?(dia?'#4a5563':'#9aa7b6'):(dia?'#2b3440':'#cfd6df'); g.fillText(l.t,q[0],q[1]); } }
+    $('altRe').style.display=(D.ctxMsg&&/^No se pudieron/.test(D.ctxMsg))?'block':'none';
     const orden=D.rutas.map((q,i)=>i).sort((x,y)=>(x===sel)-(y===sel));   /* la elegida se pinta encima */
     for(const i of orden){ const q=D.rutas[i], on=i===sel; traza(q.px,halo,on?12:9,1); traza(q.px,q.col,on?7:4.5,on?1:0.7); }
     for(const t of D.jams) traza(t.px,t.mag>=3?'#ff3b30':'#ff9f0a',sel===0?7:4.5,0.95);   /* retenciones sobre tu ruta */
     for(const a of D.avisos){ const p=caja([a.x,a.y]); g.beginPath(); g.arc(p[0],p[1],15,0,7); g.fillStyle='#d92d20'; g.fill(); g.lineWidth=2.5; g.strokeStyle='#fff'; g.stroke(); g.font='17px system-ui'; g.textAlign='center'; g.textBaseline='middle'; g.fillStyle='#fff'; g.fillText(a.ico,p[0],p[1]+1); }
+    if(D.ctxMsg){ g.font='600 13px system-ui'; g.textAlign='left'; g.textBaseline='top'; g.lineWidth=3; g.strokeStyle=halo; g.strokeText(D.ctxMsg,12,10); g.fillStyle=dia?'#4a5563':'#9aa7b6'; g.fillText(D.ctxMsg,12,10); }
     const f=caja(D.fin); g.beginPath(); g.arc(f[0],f[1],7,0,7); g.fillStyle='#fff'; g.fill(); g.lineWidth=3; g.strokeStyle='#161a20'; g.stroke();
     const c=caja(D.car); g.beginPath(); g.arc(c[0],c[1],9,0,7); g.fillStyle='#fff'; g.fill(); g.lineWidth=4; g.strokeStyle='#2d7ff9'; g.stroke();
     lista.innerHTML=''; D.rutas.forEach((q,i)=>{ const d=document.createElement('div'); d.className='op'+(i===sel?' sel':''); d.onclick=()=>{ sel=i; pinta(); };
@@ -1758,20 +1760,21 @@ const Alt=(function(){
     return {rutas,avisos,jams,car,fin};
   }
   /* contexto: carreteras principales y nombres de pueblos/barrios de la zona (una consulta Overpass con caché); sin esto la pantalla es solo líneas en blanco */
-  async function cargaCtx(d,E){
+  async function cargaCtx(d,E,ligero){
+    d.E=E; d.ctxMsg='Cargando calles…'; if(D===d) pinta();
     try{ let a=1e9,b=1e9,c=-1e9,e=-1e9; const todo=[]; for(const q of d.rutas) todo.push(...q.xy); for(const p of d.avisos) todo.push([p.x,p.y]);
       for(const p of todo){ a=Math.min(a,p[0]); c=Math.max(c,p[0]); b=Math.min(b,p[1]); e=Math.max(e,p[1]); }
       const mx=Math.max(400,(c-a)*0.18), my=Math.max(400,(e-b)*0.18), lo=aLL(a-mx,b-my,E.origen), hi=aLL(c+mx,e+my,E.origen), diag=Math.hypot(c-a+2*mx,e-b+2*my);
-      if(diag>60000) return; const f=v=>v.toFixed(3), bb=f(lo[0])+','+f(lo[1])+','+f(hi[0])+','+f(hi[1]), vias=diag<9000?'motorway|trunk|primary|secondary|tertiary':'motorway|trunk|primary|secondary';
+      if(diag>60000){ d.ctxMsg='Zona demasiado grande para dibujar las calles'; if(D===d) pinta(); return; } const f=v=>v.toFixed(3), bb=f(lo[0])+','+f(lo[1])+','+f(hi[0])+','+f(hi[1]), vias=(!ligero&&diag<9000)?'motorway|trunk|primary|secondary|tertiary':(ligero||diag>=30000)?'motorway|trunk|primary':'motorway|trunk|primary|secondary';
       const q='[out:json][timeout:25];(way["highway"~"^('+vias+')$"]('+bb+');node["place"~"^(city|town|village|suburb|neighbourhood)$"]('+bb+'););out geom qt;';
-      const j=await osmPide(q); if(!j||!j.elements||D!==d) return;
+      const j=await osmPide(q); if(D!==d) return; if(!j||!j.elements){ d.ctxMsg='No se pudieron cargar las calles'+(osmErr?' ('+String(osmErr).slice(0,70)+')':''); pinta(); return; }
       const ancho={motorway:2.8,trunk:2.4,primary:2,secondary:1.5,tertiary:1.1}, V=[], R=[], refs=new Set();
       for(const el of j.elements){ const t=el.tags||{};
         if(el.type==='way'&&el.geometry&&el.geometry.length>1){ const xy=el.geometry.map(p=>aXY(p.lat,p.lon,E.origen)); V.push({xy,w:ancho[t.highway]||1.2});
           const ref=(t.ref||'').split(';')[0].trim(); if(ref&&!refs.has(ref)&&/^(motorway|trunk|primary)$/.test(t.highway)){ refs.add(ref); R.push({p:xy[Math.floor(xy.length/2)],t:ref,ref:true}); } }
         else if(el.type==='node'&&t.name&&isFinite(el.lat)&&/^(city|town|village|suburb|neighbourhood)$/.test(t.place||'')){ R.push({p:aXY(el.lat,el.lon,E.origen),t:t.name,gr:/^(city|town)$/.test(t.place)}); } }
-      d.ctx={vias:V,rotulos:R}; pinta();
-    }catch(err){ /* sin red de Overpass: se queda solo con las líneas */ }
+      d.ctx={vias:V,rotulos:R}; d.ctxMsg=V.length?'':'No hay calles principales en esta zona'; pinta();
+    }catch(err){ if(D===d){ d.ctxMsg='No se pudieron cargar las calles ('+String(err&&err.message||err).slice(0,50)+')'; pinta(); } }
   }
   async function abre(){
     if(!esc||!esc.real||esc.libre||!dest||!fix){ avisa('Las alternativas necesitan una ruta con destino'); return; }
