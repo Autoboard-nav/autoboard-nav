@@ -218,7 +218,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-15 · 09:30 · alternativas: avisa si no cargan las calles y permite reintentar';
+const VERSION='2026-12-15 · 09:50 · rotondas: arcos OSM del anillo solo se quitan si el círculo ajustado los sustituye';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -971,9 +971,10 @@ function lanesDeVia(t,mismo){
 /* glorietas: el anillo se estimaba solo con la trayectoria de la ruta (1.ª salida → casi recto → radio y centro inventados, coche sobre la isla). Con OSM se ajusta un círculo a la geometría real de la glorieta */
 function osmRotondas(E,els){
   if(!E.rots||!E.rots.length||!E.origen) return; const o=E.origen;
-  E.rots.forEach((q,i)=>{ if(q.osm||!q.id) return; const P=[], lanes=[];
+  E.rotOk=E.rotOk||new Set();
+  E.rots.forEach((q,i)=>{ if(q.osm||!q.id) return; const P=[], lanes=[], ids=[];
     for(const el of els){ if(el.type!=='way'||!el.geometry||(el.tags||{}).junction!=='roundabout') continue;
-      for(const g of el.geometry){ const a=aXY(g.lat,g.lon,o); if(Math.hypot(a[0]-q.x,a[1]-q.y)<q.R+25) P.push(a); } const l=parseInt((el.tags||{}).lanes); if(l) lanes.push(l); }
+      for(const g of el.geometry){ const a=aXY(g.lat,g.lon,o); if(Math.hypot(a[0]-q.x,a[1]-q.y)<q.R+25) P.push(a); } const l=parseInt((el.tags||{}).lanes); if(l) lanes.push(l); ids.push(el.id); }
     if(P.length<8) return; let sx=0,sy=0; for(const a of P){ sx+=a[0]; sy+=a[1]; } const n=P.length, mx=sx/n, my=sy/n; let Suu=0,Svv=0,Suv=0,Suuu=0,Svvv=0,Suvv=0,Svuu=0;
     for(const a of P){ const u=a[0]-mx, v=a[1]-my; Suu+=u*u; Svv+=v*v; Suv+=u*v; Suuu+=u*u*u; Svvv+=v*v*v; Suvv+=u*v*v; Svuu+=v*u*u; }
     const det=Suu*Svv-Suv*Suv; if(Math.abs(det)<1e-6) return; const uc=((Suuu+Suvv)*Svv-(Svvv+Svuu)*Suv)/(2*det), vc=((Svvv+Svuu)*Suu-(Suuu+Suvv)*Suv)/(2*det), cx=mx+uc, cy=my+vc, R=Math.sqrt(uc*uc+vc*vc+(Suu+Svv)/n);
@@ -981,7 +982,7 @@ function osmRotondas(E,els){
     const nl=Math.max(1,Math.min(3,lanes.length?Math.max(...lanes):2)), pts=[]; for(let a=0;a<=372;a+=3) pts.push([cx+R*Math.cos(a*DEG),cy+R*Math.sin(a*DEG)]);
     const k=E.roads.findIndex(r=>r.id===q.id); if(k<0) return; E.roads[k]=mkRoad({id:q.id,pts,perfil:[{s:0,n:nl,cx:0}],paso:1});
     const isla=[]; for(let a=0;a<360;a+=5) isla.push([cx+Math.max(2,R-nl*LW/2-1.1)*Math.cos(a*DEG),cy+Math.max(2,R-nl*LW/2-1.1)*Math.sin(a*DEG)]); if(E.islas) E.islas[i]=isla;
-    q.x=cx; q.y=cy; q.R=R+nl*LW/2+0.6; q.osm=true; });
+    q.x=cx; q.y=cy; q.R=R+nl*LW/2+0.6; q.osm=true; for(const id of ids) E.rotOk.add(id); });   /* anillos OSM sustituidos por el círculo ajustado */
 }
 /* recorre las vías OSM que coinciden con la ruta y actualiza el perfil de la vía principal (antes de colocar cruces y pasos) */
 function osmPerfil(E,els,sA,sB){
@@ -1079,7 +1080,7 @@ function osmConstruye(E,els,sA,sB){
       if(b<n-1) piezas.push({att:b+1,seq:xy.slice(a,b+2).reverse(),rev:true});   /* rev: el tramo se recorre al revés de como está dibujada la vía en OSM */
       a=b+1; }
     for(const pz of piezas){
-      if(t.junction==='roundabout') continue;   /* el anillo de la rotonda ya se dibuja aparte (osmRotondas / E.rots): sus arcos fuera de la ruta salían como ganchos */
+      if(t.junction==='roundabout'&&E.rotOk&&E.rotOk.has(el.id)) continue;   /* solo si el círculo ajustado ya sustituye al anillo OSM (sus arcos salían como ganchos); si el ajuste no valió, los arcos OSM siguen dibujando la rotonda */
       if(el.nodes&&el.nodes.length===n&&nodosRuta.size&&!nodosRuta.has(el.nodes[pz.att])) continue;   /* otro nivel: no se dibuja */
       const sAt=cum[nd[pz.att].i]; if(sAt<=E.osm.hasta||sAt>sB||sAt<12) continue;
       if(nd[pz.att].d>5.5) continue;                          /* no nace en la ruta: sería un tramo flotando en el aire */
