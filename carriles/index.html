@@ -218,7 +218,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-15 · 03:40 · pantalla de alternativas con carreteras y pueblos de fondo, zoom y arrastre';
+const VERSION='2026-12-15 · 08:55 · ruta pintada con color en retenciones y obras';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -582,10 +582,17 @@ function escena(p,sRef,modo){
   if(Tun.k>0.01){ g.save(); g.setTransform(1,0,0,1,0,0); g.fillStyle='rgba(2,6,14,'+(0.22*Tun.k).toFixed(3)+')'; g.fillRect(0,0,VW,VH); g.restore(); }
   if(cinta.length>1&&!esc.libre){
     if(grande){ trazo(cinta,2.6,'#7a4a00',0.55); trazo(cinta,1.9,COL.naranja,0.97); trazo(cinta,0.7,'#ffd58a',0.95); }
-    else { const N=cinta.length, K=6;       /* opaca junto al coche y se desvanece con la distancia */
-      for(let i=0;i<N-1;i+=K){ const seg=cinta.slice(i,Math.min(N,i+K+1)), f=Math.max(0,1-i/N*1.15), a1=0.28+0.62*f; trazo(seg,1.9,COL.azul2,a1*0.9,i===0); trazo(seg,1.1,'#9cc4ff',Math.min(0.95,a1),i===0); } }
+    else { const N=cinta.length, K=6, TR=tramosColor(sa,sb);       /* opaca junto al coche y se desvanece con la distancia */
+      for(let i=0;i<N-1;i+=K){ const seg=cinta.slice(i,Math.min(N,i+K+1)), f=Math.max(0,1-i/N*1.15), a1=0.28+0.62*f, cc=TR.length?colorEn(TR,sa+2*i+6):null;
+        trazo(seg,1.9,cc?cc[0]:COL.azul2,a1*0.9,i===0); trazo(seg,1.1,cc?cc[1]:'#9cc4ff',Math.min(0.95,a1),i===0); } }
   }
 }
+/* ruta con color donde hay retención o aviso: rojo = retención fuerte/accidente, naranja = retención moderada/avería, rojo oscuro = corte, amarillo = obras/carril cortado */
+function tramosColor(sa,sb){ const T=[]; if(!esc||!esc.real||esc.libre) return T;
+  for(const t of (esc.trafico||[])){ if(t.s1<sa||t.s0>sb) continue; T.push(t.cat==='ROAD_CLOSURE'?[t.s0,t.s1,'#b3001b','#ff8a96']:t.mag>=3?[t.s0,t.s1,'#ff3b30','#ffb3ad']:[t.s0,t.s1,'#ff9f0a','#ffd9a0']); }
+  if(typeof Inc!=='undefined'&&Inc.ruta===esc.ruta&&Inc.lista) for(const q of Inc.lista){ if(q.s1<sa||q.s0>sb) continue; const c=q.cat===9||q.cat===7?['#ffd60a','#fff3a6']:q.cat===8?['#b3001b','#ff8a96']:q.cat===1?['#ff3b30','#ffb3ad']:['#ff9f0a','#ffd9a0']; T.push([q.s0-8,Math.max(q.s1,q.s0+25)+8,c[0],c[1]]); }   /* los avisos van después: pisan a la retención */
+  return T; }
+function colorEn(T,s){ let r=null; for(const t of T) if(s>=t[0]&&s<=t[1]) r=[t[2],t[3]]; return r; }
 function mezcla(hex,f){ const n=parseInt(hex.slice(1),16), r=(n>>16)&255, g2=(n>>8)&255, b=n&255; const m=v=>Math.max(0,Math.min(255,Math.round(v*f))); return 'rgb('+m(r)+','+m(g2)+','+m(b)+')'; }
 
 /* ===== coche 3D (modelo GLB) =====
