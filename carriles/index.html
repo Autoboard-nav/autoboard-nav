@@ -589,7 +589,7 @@ function escena(p,sRef,modo){
 }
 /* ruta con color donde hay retención o aviso: rojo = retención fuerte/accidente, naranja = retención moderada/avería, rojo oscuro = corte, amarillo = obras/carril cortado */
 function tramosColor(sa,sb){ const T=[]; if(!esc||!esc.real||esc.libre) return T;
-  for(const t of (esc.trafico||[])){ if(t.s1<sa||t.s0>sb) continue; T.push(t.cat==='ROAD_CLOSURE'?[t.s0,t.s1,'#b3001b','#ff8a96']:t.mag>=3?[t.s0,t.s1,'#ff3b30','#ffb3ad']:[t.s0,t.s1,'#ff9f0a','#ffd9a0']); }
+  for(const t of (esc.trafico||[]).slice().sort((x,y)=>(x.cat==='ROAD_CLOSURE')-(y.cat==='ROAD_CLOSURE')||x.mag-y.mag)){ if(t.s1<sa||t.s0>sb) continue; T.push(t.cat==='ROAD_CLOSURE'?[t.s0,t.s1,'#b3001b','#ff8a96']:t.mag>=3?[t.s0,t.s1,'#ff3b30','#ffb3ad']:[t.s0,t.s1,'#ff9f0a','#ffd9a0']); }
   if(typeof Inc!=='undefined'&&Inc.ruta===esc.ruta&&Inc.lista) for(const q of Inc.lista){ if(q.s1<sa||q.s0>sb) continue; const c=q.cat===9||q.cat===7?['#ffd60a','#fff3a6']:q.cat===8?['#b3001b','#ff8a96']:q.cat===1?['#ff3b30','#ffb3ad']:['#ff9f0a','#ffd9a0']; T.push([q.s0-8,Math.max(q.s1,q.s0+25)+8,c[0],c[1]]); }   /* los avisos van después: pisan a la retención */
   return T; }
 function colorEn(T,s){ let r=null; for(const t of T) if(s>=t[0]&&s<=t[1]) r=[t[2],t[3]]; return r; }
