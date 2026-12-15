@@ -218,7 +218,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-15 · 01:50 · filtro de embudos con vecinos a distancia y calles intrusas';
+const VERSION='2026-12-15 · 02:05 · filtro de embudos (v2) sin tocar rotondas';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -987,7 +987,7 @@ function osmPerfil(E,els,sA,sB){
     mu.push(xy[xy.length-1]); const nd=mu.map(q=>cerca(q[0],q[1])), n=nd.length;
     for(let a=0,run=0;a<n;){ if(nd[a].d>4){ a++; continue; } let b=a; while(b+1<n&&nd[b+1].d<=4) b++;
       if(b>a){ const sa=cum[nd[a].i], sb=cum[nd[b].i], mismo=sb>sa, info=lanesDeVia(t,mismo), key=el.id+'#'+(run++);
-        if(info&&Math.abs(sb-sa)>=(/_link$/.test(t.highway||'')?150:10)){ const s0=Math.min(sa,sb), s1=Math.max(sa,sb); E.osmSegs=E.osmSegs.filter(x=>x.key!==key); let dm=0; for(let q=a;q<=b;q++) dm+=nd[q].d; dm/=(b-a+1); E.osmSegs.push({key,s0,s1,n:info.n,cx:info.cx,lanes:info.lanes,op:info.op,dm,hw:t.highway,lt:t.lanes||'',lf:t['lanes:forward']||'',lb:t['lanes:backward']||'',nom:(t.ref||t.name||'')}); cambio=true; } }
+        if(info&&Math.abs(sb-sa)>=(/_link$/.test(t.highway||'')?150:10)){ const s0=Math.min(sa,sb), s1=Math.max(sa,sb); E.osmSegs=E.osmSegs.filter(x=>x.key!==key); let dm=0; for(let q=a;q<=b;q++) dm+=nd[q].d; dm/=(b-a+1); E.osmSegs.push({key,s0,s1,n:info.n,cx:info.cx,lanes:info.lanes,op:info.op,dm,hw:t.highway,lt:t.lanes||'',lf:t['lanes:forward']||'',lb:t['lanes:backward']||'',nom:(t.ref||t.name||''),rb:t.junction==='roundabout'}); cambio=true; } }
       a=b+1; } }
   if(cambio){ suavizaOS(E); const m=E.roads[0]; m.perfil=armaPerfil(E.bTT,E.osmSegs,E.ruta.len); llenaSt(m); try{ diagCarriles(E); }catch(e){} }
 }
@@ -996,8 +996,8 @@ function suavizaOS(E){
   /* Tramos cortos (<150 m) cuyo nº de carriles baja respecto a los vecinos (hasta 120 m de hueco) son casi siempre otra calle o enlace pegada a la ruta: toman el valor de los vecinos.
      Caso especial: una calle distinta (otro nombre/ref) a >1,6 m de la ruta que da menos carriles que la vía principal también se corrige con un solo vecino. */
   const L=E.osmSegs.slice().sort((a,b)=>a.s0-b.s0);
-  for(let i=0;i<L.length;i++){ const b=L[i]; if(b.s1-b.s0>=150||b.fix) continue;
-    let pv=null, nx=null; for(let j=i-1;j>=0;j--){ if(b.s0-L[j].s1>120) break; if(L[j].s1<=b.s0+5&&!L[j].fix){ pv=L[j]; break; } } for(let j=i+1;j<L.length;j++){ if(L[j].s0-b.s1>120) break; if(L[j].s0>=b.s1-5&&!L[j].fix){ nx=L[j]; break; } }
+  for(let i=0;i<L.length;i++){ const b=L[i]; if(b.s1-b.s0>=150||b.fix||b.rb) continue;
+    let pv=null, nx=null; for(let j=i-1;j>=0;j--){ if(b.s0-L[j].s1>120) break; if(L[j].s1<=b.s0+5&&!L[j].fix&&!L[j].rb){ pv=L[j]; break; } } for(let j=i+1;j<L.length;j++){ if(L[j].s0-b.s1>120) break; if(L[j].s0>=b.s1-5&&!L[j].fix&&!L[j].rb){ nx=L[j]; break; } }
     let src=null;
     if(pv&&nx&&b.n<Math.min(pv.n,nx.n)) src=pv.n<=nx.n?pv:nx;
     else if((pv||nx)&&b.dm>1.6){ const o=(pv&&nx)?(pv.n>=nx.n?pv:nx):(pv||nx); if(b.n<o.n&&(b.s1-b.s0<40||(pv&&pv.nom!==b.nom)||(nx&&nx.nom!==b.nom))) src=o; }
