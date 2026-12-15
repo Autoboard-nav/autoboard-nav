@@ -218,7 +218,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-15 · 09:50 · rotondas: arcos OSM del anillo solo se quitan si el círculo ajustado los sustituye';
+const VERSION='2026-12-15 · 13:40 · rotondas: el círculo OSM solo se usa si la ruta pasa por el carril exterior';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -979,7 +979,11 @@ function osmRotondas(E,els){
     for(const a of P){ const u=a[0]-mx, v=a[1]-my; Suu+=u*u; Svv+=v*v; Suv+=u*v; Suuu+=u*u*u; Svvv+=v*v*v; Suvv+=u*v*v; Svuu+=v*u*u; }
     const det=Suu*Svv-Suv*Suv; if(Math.abs(det)<1e-6) return; const uc=((Suuu+Suvv)*Svv-(Svvv+Svuu)*Suv)/(2*det), vc=((Svvv+Svuu)*Suu-(Suuu+Suvv)*Suv)/(2*det), cx=mx+uc, cy=my+vc, R=Math.sqrt(uc*uc+vc*vc+(Suu+Svv)/n);
     let e2=0; for(const a of P){ const d=Math.hypot(a[0]-cx,a[1]-cy)-R; e2+=d*d; } if(!(R>=5&&R<=50)||Math.sqrt(e2/n)>2.5||Math.hypot(cx-q.x,cy-q.y)>35) return;   /* ajuste dudoso: se deja el estimado */
-    const nl=Math.max(1,Math.min(3,lanes.length?Math.max(...lanes):2)), pts=[]; for(let a=0;a<=372;a+=3) pts.push([cx+R*Math.cos(a*DEG),cy+R*Math.sin(a*DEG)]);
+    const nl=Math.max(1,Math.min(3,lanes.length?Math.max(...lanes):2));
+    /* la ruta debe pasar por el carril exterior del círculo OSM; si cruza la isleta o va por dentro, el círculo no encaja con ella y se conserva el anillo estimado (que nace de la propia ruta) */
+    { const rin=R-nl*LW/2-0.5, rr=[]; for(const pp of E.ruta.pts){ const r=Math.hypot(pp[0]-cx,pp[1]-cy); if(r<R+nl*LW/2+6) rr.push(r); }
+      if(rr.length>=3){ rr.sort((u,v)=>u-v); const med=rr[Math.floor(rr.length/2)], mn=rr[0]; if(mn<rin||med<R+(nl-1)*LW/2-LW*0.6){ q.osmRech=true; return; } } }
+    const pts=[]; for(let a=0;a<=372;a+=3) pts.push([cx+R*Math.cos(a*DEG),cy+R*Math.sin(a*DEG)]);
     const k=E.roads.findIndex(r=>r.id===q.id); if(k<0) return; E.roads[k]=mkRoad({id:q.id,pts,perfil:[{s:0,n:nl,cx:0}],paso:1});
     const isla=[]; for(let a=0;a<360;a+=5) isla.push([cx+Math.max(2,R-nl*LW/2-1.1)*Math.cos(a*DEG),cy+Math.max(2,R-nl*LW/2-1.1)*Math.sin(a*DEG)]); if(E.islas) E.islas[i]=isla;
     q.x=cx; q.y=cy; q.R=R+nl*LW/2+0.6; q.osm=true; for(const id of ids) E.rotOk.add(id); });   /* anillos OSM sustituidos por el círculo ajustado */
