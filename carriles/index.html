@@ -218,7 +218,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-14 · 19:30 · glorietas ajustadas a la geometría real de OSM';
+const VERSION='2026-12-15 · 01:50 · filtro de embudos con vecinos a distancia y calles intrusas';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -993,15 +993,22 @@ function osmPerfil(E,els,sA,sB){
 }
 /* un tramo corto de OSM con distinto nº de carriles entre dos tramos iguales (el «embudo» ante salidas/incorporaciones) se trata como ruido: toma el valor de sus vecinos */
 function suavizaOS(E){
+  /* Tramos cortos (<150 m) cuyo nº de carriles baja respecto a los vecinos (hasta 120 m de hueco) son casi siempre otra calle o enlace pegada a la ruta: toman el valor de los vecinos.
+     Caso especial: una calle distinta (otro nombre/ref) a >1,6 m de la ruta que da menos carriles que la vía principal también se corrige con un solo vecino. */
   const L=E.osmSegs.slice().sort((a,b)=>a.s0-b.s0);
-  for(let i=1;i<L.length-1;i++){ const a=L[i-1], b=L[i], c=L[i+1]; if(b.s1-b.s0>=150||b.fix) continue; if(b.s0-a.s1>25||c.s0-b.s1>25) continue; if(a.n===c.n&&a.n!==b.n&&(a.lanes||null)===(c.lanes||null)){ b.o_n=b.n; b.n=a.n; b.cx=a.cx; b.op=a.op; b.lanes=a.lanes; b.fix=true; } }
+  for(let i=0;i<L.length;i++){ const b=L[i]; if(b.s1-b.s0>=150||b.fix) continue;
+    let pv=null, nx=null; for(let j=i-1;j>=0;j--){ if(b.s0-L[j].s1>120) break; if(L[j].s1<=b.s0+5&&!L[j].fix){ pv=L[j]; break; } } for(let j=i+1;j<L.length;j++){ if(L[j].s0-b.s1>120) break; if(L[j].s0>=b.s1-5&&!L[j].fix){ nx=L[j]; break; } }
+    let src=null;
+    if(pv&&nx&&b.n<Math.min(pv.n,nx.n)) src=pv.n<=nx.n?pv:nx;
+    else if((pv||nx)&&b.dm>1.6){ const o=(pv&&nx)?(pv.n>=nx.n?pv:nx):(pv||nx); if(b.n<o.n&&(b.s1-b.s0<40||(pv&&pv.nom!==b.nom)||(nx&&nx.nom!==b.nom))) src=o; }
+    if(src){ b.o_n=b.n; b.n=src.n; b.cx=src.cx; b.op=src.op; b.lanes=src.lanes; b.fix=true; } }
 }
 /* diagnóstico automático: si el perfil de carriles tiene un hundimiento (n baja y vuelve a subir en <160 m) o llega a 4+, se guarda el contexto para poder revisarlo luego (Ajustes → Copiar diagnóstico) */
 const DIAG=(()=>{ try{ return JSON.parse(localStorage.getItem('carriles_diag')||'[]')||[]; }catch(e){ return []; } })();
 function diagCarriles(E){
   if(!E.real||!E.roads[0]) return; const P=E.roads[0].perfil; let hit=null;
   for(let i=1;i+1<P.length;i++){ const a=P[i-1], b=P[i], c=P[i+1]; if(b.n<a.n&&b.n<c.n&&c.s-b.s<160){ hit={tipo:'embudo',s:b.s}; break; } }
-  if(!hit) for(const q of P) if(q.n>=4){ hit={tipo:'4+',s:q.s}; break; }
+  if(!hit) for(const q of P) if(q.n>=4&&!E.osmSegs.some(o=>o.s0<=q.s+1&&o.s1>=q.s&&parseInt(o.lt)>=4)){ hit={tipo:'4+',s:q.s}; break; }
   if(!hit) return; const pt=E.ruta.at(hit.s), ll=aLL(pt.x,pt.y,E.origen), clave=ll[0].toFixed(3)+','+ll[1].toFixed(3)+hit.tipo; if(DIAG.some(d=>d.k===clave)) return;
   const w=x=>x.s1>=hit.s-400&&x.s0<=hit.s+400||x.s>=hit.s-400&&x.s<=hit.s+400;
   DIAG.push({k:clave,t:new Date().toISOString().slice(0,16),tipo:hit.tipo,lat:+ll[0].toFixed(5),lon:+ll[1].toFixed(5),s:Math.round(hit.s),
