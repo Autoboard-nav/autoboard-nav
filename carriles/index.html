@@ -218,7 +218,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-15 · 02:45 · línea de parada solo en semáforos reales de OSM';
+const VERSION='2026-12-15 · 03:10 · toca el aviso: pantalla con tu ruta y las alternativas';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -1204,7 +1204,7 @@ const Traf=(function(){
     const hayJam=(esc.trafico||[]).some(t=>t.s1>sCoche&&t.s0-sCoche<=30000);
     if(!pide&&vel>3&&ahora-tAlt>(hayJam?150000:420000)) pideAlternativa();
   }
-  return {paso,forza(){ tAlt=-1e9; },reinicia(){ cand=null; ult=''; oculta(cT()); oculta(cA()); }};
+  return {paso,forza(){ tAlt=-1e9; },usa(rt){ cand={json:{routes:[rt]},sig:'m',ahorro:0,dKm:0,t:performance.now()}; acepta(); },reinicia(){ cand=null; ult=''; oculta(cT()); oculta(cA()); }};
 })();
 /* ===== minimapa 2D fijo (norte arriba) con TODA la ruta: se dibuja una vez en una capa; cada medio segundo solo se pinta lo recorrido en gris, el punto del coche y los km que quedan ===== */
 const Mini=(function(){
@@ -1673,6 +1673,81 @@ const Inc=(function(){
   return E;
 })();
 
+/* ===== pantalla de rutas alternativas: se abre tocando el aviso de obras/avería/accidente o la retención. Solo líneas (sin mapa debajo): ruta actual en azul, avisos marcados y alternativas de TomTom con su diferencia de tiempo; una llamada por apertura ===== */
+const Alt=(function(){
+  const COLS=['#2ecc71','#f5a524','#b180ff','#ff7ab6'];
+  let pan=null, cv=null, g=null, lista=null, info=null, btn=null, titulo=null, D=null, sel=0, W=0, H=0, dpr=1, caja=null;
+  function crea(){
+    const st=document.createElement('style'); st.textContent='#altPan{position:fixed;inset:0;z-index:30;display:none;flex-direction:column;background:rgba(9,13,19,.99);color:#e8edf3;font:600 15px system-ui,sans-serif}'
+      +'body.dia #altPan{background:rgba(236,240,245,.98);color:#161a20}#altPan .cab{display:flex;align-items:center;gap:10px;padding:max(10px,env(safe-area-inset-top)) 14px 8px}#altPan .cab b{flex:1;font-size:17px}'
+      +'#altPan button{min-height:44px;padding:0 14px;border:0;border-radius:10px;background:#343c45;color:#fff;font:700 15px system-ui}#altPan #altUsa{background:#1f63ee;display:none}'
+      +'#altPan canvas{flex:1;min-height:0;width:100%;touch-action:manipulation}#altPan .op{display:flex;align-items:center;gap:10px;padding:10px 14px;border-top:1px solid rgba(128,140,155,.25)}'
+      +'#altPan .op.sel{background:rgba(80,130,255,.18)}#altPan .op i{width:26px;height:6px;border-radius:3px;flex:none}#altPan .op span{flex:1;min-width:0}#altPan .op small{display:block;font-weight:600;opacity:.75;font-size:13px}#altPan .mal{color:#ff6b5e}#altPan .bien{color:#43d17a}';
+    document.head.appendChild(st);
+    pan=document.createElement('div'); pan.id='altPan';
+    pan.innerHTML='<div class="cab"><b id="altTit">Rutas alternativas</b><button id="altUsa">Usar esta ruta</button><button id="altX" aria-label="Cerrar"><svg viewBox="0 0 12 12" width="1em" height="1em"><path d="M2 2L10 10M10 2L2 10" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg></button></div><canvas id="altCv"></canvas><div id="altLs"></div>';
+    document.body.appendChild(pan); cv=$('altCv'); g=cv.getContext('2d'); lista=$('altLs'); btn=$('altUsa'); titulo=$('altTit');
+    $('altX').onclick=cierra; btn.onclick=usa; cv.onclick=e=>{ if(!D||!caja) return; const r=cv.getBoundingClientRect(), x=e.clientX-r.left, y=e.clientY-r.top; let bd=40,bi=-1;
+      D.rutas.forEach((q,i)=>{ for(let k=0;k<q.px.length;k+=2){ const d=Math.hypot(q.px[k][0]-x,q.px[k][1]-y); if(d<bd){ bd=d; bi=i; } } }); if(bi>=0){ sel=bi; pinta(); } };
+    addEventListener('resize',()=>{ if(pan.style.display==='flex') ajusta(); });
+  }
+  function cierra(){ if(pan) pan.style.display='none'; D=null; }
+  const min=s=>Math.max(1,Math.round(s/60));
+  function ajusta(){ dpr=Math.min(2,window.devicePixelRatio||1); const r=cv.getBoundingClientRect(); W=Math.max(100,r.width); H=Math.max(100,r.height); cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr); if(D) pinta(); }
+  function proyecta(){   /* norte arriba, escala común a todas las rutas y avisos */
+    let a=1e9,b=1e9,c=-1e9,d=-1e9; const pts=[]; for(const q of D.rutas) for(const p of q.xy) pts.push(p); for(const p of D.avisos) pts.push([p.x,p.y]); pts.push(D.car); pts.push(D.fin);
+    for(const p of pts){ a=Math.min(a,p[0]); c=Math.max(c,p[0]); b=Math.min(b,p[1]); d=Math.max(d,p[1]); }
+    const M=34, k=Math.min((W-2*M)/Math.max(50,c-a),(H-2*M)/Math.max(50,d-b)), ox=(W-(c-a)*k)/2-a*k, oy=(H+(d-b)*k)/2+b*k;
+    caja=p=>[ox+p[0]*k,oy-p[1]*k]; for(const q of D.rutas) q.px=q.xy.map(caja); for(const t of D.jams) t.px=t.xy.map(caja);
+  }
+  function traza(px,col,w,al){ if(px.length<2) return; g.beginPath(); g.moveTo(px[0][0],px[0][1]); for(let i=1;i<px.length;i++) g.lineTo(px[i][0],px[i][1]); g.strokeStyle=col; g.lineWidth=w; g.globalAlpha=al==null?1:al; g.stroke(); g.globalAlpha=1; }
+  function pinta(){
+    if(!D) return; g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0,0,W,H); g.lineCap='round'; g.lineJoin='round'; proyecta();
+    const dia=document.body.classList.contains('dia'), halo=dia?'#ffffff':'#0b0f14';
+    const orden=D.rutas.map((q,i)=>i).sort((x,y)=>(x===sel)-(y===sel));   /* la elegida se pinta encima */
+    for(const i of orden){ const q=D.rutas[i], on=i===sel; traza(q.px,halo,on?12:9,1); traza(q.px,q.col,on?7:4.5,on?1:0.7); }
+    for(const t of D.jams) traza(t.px,t.mag>=3?'#ff3b30':'#ff9f0a',sel===0?7:4.5,0.95);   /* retenciones sobre tu ruta */
+    for(const a of D.avisos){ const p=caja([a.x,a.y]); g.beginPath(); g.arc(p[0],p[1],15,0,7); g.fillStyle='#d92d20'; g.fill(); g.lineWidth=2.5; g.strokeStyle='#fff'; g.stroke(); g.font='17px system-ui'; g.textAlign='center'; g.textBaseline='middle'; g.fillStyle='#fff'; g.fillText(a.ico,p[0],p[1]+1); }
+    const f=caja(D.fin); g.beginPath(); g.arc(f[0],f[1],7,0,7); g.fillStyle='#fff'; g.fill(); g.lineWidth=3; g.strokeStyle='#161a20'; g.stroke();
+    const c=caja(D.car); g.beginPath(); g.arc(c[0],c[1],9,0,7); g.fillStyle='#fff'; g.fill(); g.lineWidth=4; g.strokeStyle='#2d7ff9'; g.stroke();
+    lista.innerHTML=''; D.rutas.forEach((q,i)=>{ const d=document.createElement('div'); d.className='op'+(i===sel?' sel':''); d.onclick=()=>{ sel=i; pinta(); };
+      d.innerHTML='<i style="background:'+q.col+'"></i><span>'+q.nom+'<small>'+q.txt+'</small></span>'; lista.appendChild(d); });
+    btn.style.display=sel>0&&D.rutas[sel].rt?'block':'none';
+  }
+  async function trae(){
+    const k=await claveTT(); if(!k) throw new Error('sin clave TomTom');
+    const hd=Number.isFinite(fix.hd)&&fix.spd>1.5?'&vehicleHeading='+Math.round(((fix.hd%360)+360)%360):'';
+    const u='https://api.tomtom.com/routing/1/calculateRoute/'+fix.lat.toFixed(6)+','+fix.lon.toFixed(6)+':'+dest.lat.toFixed(6)+','+dest.lon.toFixed(6)+'/json?key='+k+'&routeType=fastest&traffic=true&travelMode=car&instructionsType=text&language=es-ES&maxAlternatives=3&sectionType=traffic&sectionType=speedLimit&sectionType=lanes&sectionType=motorway'+hd;
+    const ac=new AbortController(), tm=setTimeout(()=>ac.abort(),15000); let r; try{ r=await fetch(u,{signal:ac.signal}); } finally{ clearTimeout(tm); }
+    if(!r.ok) throw new Error('TomTom '+r.status); const j=await r.json(); if(!j.routes||!j.routes.length) throw new Error('sin rutas'); return j.routes;
+  }
+  function construye(routes,E){
+    const o=E.origen, P=E.ruta.pts, ptsDe=rt=>(rt.legs[0].points||[]).map(p=>aXY(p.latitude,p.longitude,o));
+    const cerca=(xy)=>{ let n=0,t=0; const paso=Math.max(1,Math.round(xy.length/80)); for(let i=0;i<xy.length;i+=paso){ t++; let m=1e9; for(let k=0;k<P.length;k+=3){ const d=(P[k][0]-xy[i][0])**2+(P[k][1]-xy[i][1])**2; if(d<m) m=d; } if(m<=900) n++; } return t?n/t:0; };
+    const inf=routes.map(rt=>({rt,xy:ptsDe(rt),t:(rt.summary||{}).travelTimeInSeconds||0,len:(rt.summary||{}).lengthInMeters||0})); inf.forEach(q=>q.ov=cerca(q.xy));
+    let ci=-1,bo=0.85; inf.forEach((q,i)=>{ if(q.ov>=bo){ bo=q.ov; ci=i; } });
+    const avisos=[]; if(Inc.ruta===esc.ruta) for(const q of (Inc.lista||[])){ if(q.s1<sCoche-20) continue; const m=E.ruta.at((q.s0+q.s1)/2); avisos.push({x:m.x,y:m.y,ico:q.ico,nom:q.nom,via:q.via}); }
+    const base=ci>=0?inf[ci]:inf.slice().sort((a,b)=>a.t-b.t)[0];
+    const pasa=q=>avisos.filter(a=>{ for(let i=0;i<q.xy.length;i++) if(Math.hypot(q.xy[i][0]-a.x,q.xy[i][1]-a.y)<=150) return true; return false; }).length;
+    const rutas=[], car=aXY(fix.lat,fix.lon,o), fin=aXY(dest.lat,dest.lon,o); let n=0;
+    /* la ruta que seguimos va siempre la primera (azul): la que calculó TomTom ahora, o la nuestra si no aparece entre las devueltas */
+    const aCur=ci>=0?inf[ci]:null, xyCur=aCur?aCur.xy:(()=>{ const a=[]; for(let s=sCoche;s<E.ruta.len;s+=40){ const q=E.ruta.at(s); a.push([q.x,q.y]); } return a; })();
+    rutas.push({xy:xyCur,col:'#2d7ff9',nom:'Tu ruta actual',txt:aCur?(min(aCur.t)+' min · '+fmtDist(aCur.len)+(avisos.length?' · pasa por '+avisos.length+' aviso'+(avisos.length>1?'s':''):'')):'tiempo no disponible ahora',rt:null});
+    inf.forEach((q,i)=>{ if(i===ci) return; const dt=Math.round((q.t-base.t)/60), dk=(q.len-base.len)/1000, p=pasa(q); n++;
+      rutas.push({xy:q.xy,col:COLS[(n-1)%COLS.length],nom:'Alternativa '+n+' · '+min(q.t)+' min',rt:q.rt,
+        txt:(dt===0?'mismo tiempo':(dt<0?'<b class="bien">'+Math.abs(dt)+' min menos</b>':'<b class="mal">'+dt+' min más</b>'))+' · '+(dk>=0?'+':'−')+Math.abs(dk).toFixed(1).replace('.',',')+' km'+(p?' · <b class="mal">⚠ pasa por el aviso</b>':(avisos.length?' · evita los avisos':''))}); });
+    const jams=(E.trafico||[]).filter(t=>t.s1>sCoche).map(t=>{ const px=[]; for(let s=Math.max(t.s0,sCoche);s<=t.s1;s+=30){ const q=E.ruta.at(s); px.push([q.x,q.y]); } return {mag:t.mag,xy:px,px:[]}; });
+    return {rutas,avisos,jams,car,fin};
+  }
+  async function abre(){
+    if(!esc||!esc.real||esc.libre||!dest||!fix){ avisa('Las alternativas necesitan una ruta con destino'); return; }
+    if(!pan) crea(); const E=esc; pan.style.display='flex'; D=null; sel=0; lista.innerHTML='<div class="op"><span>Calculando rutas…</span></div>'; btn.style.display='none'; titulo.textContent='Rutas alternativas'; g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,cv.width,cv.height); ajusta();
+    try{ const rs=await trae(); if(pan.style.display!=='flex'||esc!==E) return; D=construye(rs,E); ajusta(); if(D.rutas.length<2){ lista.insertAdjacentHTML('beforeend','<div class="op"><span>TomTom no ofrece ahora otra ruta distinta<small>La actual es la única razonable</small></span></div>'); } }
+    catch(e){ lista.innerHTML='<div class="op"><span>No se pudieron calcular las rutas<small>'+String(e&&e.message||e).slice(0,60)+'</small></span></div>'; }
+  }
+  function usa(){ if(!D||sel<1||!D.rutas[sel].rt) return; const rt=D.rutas[sel].rt; cierra(); Traf.usa(rt); }
+  return {abre,cierra};
+})();
 /* ===== sentido prohibido: si vamos en contra de una calle de sentido único (OSM), la señal de límite pasa a «prohibido el paso» (disco rojo con barra blanca) =====
    Precauciones contra falsos avisos: solo con >7 km/h y rumbo GPS válido; si hay cualquier vía (p. ej. la otra calzada de una autovía) que admita nuestro sentido a poca distancia de la
    que lo prohíbe, no avisa; y exige 3 comprobaciones seguidas (1,5 s). Se quita tras 4 comprobaciones seguidas correctas. */
@@ -1693,6 +1768,8 @@ const Sent=(function(){
   return E;
 })();
 
+$('avInc').onclick=()=>{ try{ Alt.abre(); }catch(e){ console.log('alt',e); } };
+$('avTraf').onclick=()=>{ try{ Alt.abre(); }catch(e){ console.log('alt',e); } };
 iniciaGLB();
 </script>
 </body></html>
