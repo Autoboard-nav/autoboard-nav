@@ -218,7 +218,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-15 · 02:20 · sin ganchos: los arcos del anillo de rotonda no se dibujan como calles laterales';
+const VERSION='2026-12-15 · 02:30 · sin línea de parada falsa cruzando los carriles en cada giro';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -815,7 +815,7 @@ function escenarioReal(j){
     if(turn){ const P=ruta.at(m.s), H=ruta.at(Math.max(0,m.s-8)), hxx=H.hx, hyy=H.hy, rx=hyy, ry=-hxx;
       cruces.push(mkRoad({id:'X'+cruces.length,pts:lineaRecta([P.x-rx*70,P.y-ry*70],[P.x+rx*70,P.y+ry*70],PASO),perfil:[{s:0,n:2,cx:0}],centro:true,sTurn:m.s}));
       juncs.push({o:{x:P.x,y:P.y,hx:hxx,hy:hyy,a:3.5,v0:-LW,v1:LW},turnS:m.s});   /* cruce con la calle transversal (2 carriles); el ancho y las esquinas se ajustan al perfil real más abajo */
-      tope=m.s-7; paradas.push({s:tope}); }
+      tope=m.s-7; paradas.push({s:tope,oculta:true}); }   /* la línea de parada ya no se pinta en cada giro: cruzaba todos los carriles aunque no hubiera stop/ceda ni semáforo; los stop/ceda reales de OSM los dibuja marcasExtra */
     else if(m.lanes.length>=2){ tope=m.s-2; paradas.push({s:tope,oculta:true}); }
     if(m.lanes.length>=2){
       const a=Math.max(fin+TAPER+4,m.s-540), b=m.s+TAPER+12; if(m.s-a<25) continue;   /* el azul de carriles se ve desde más lejos y aguanta hasta la maniobra */
