@@ -218,7 +218,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-15 · 08:55 · ruta pintada con color en retenciones y obras';
+const VERSION='2026-12-15 · 09:10 · cruces oblicuos: esquinas centradas donde la calle cruza el borde';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -1099,7 +1099,10 @@ function osmConstruye(E,els,sA,sB){
       const P=E.ruta.at(sAt), d0=path.at(Math.min(8,path.len)), dx=d0.x-seq[0][0], dy=d0.y-seq[0][1], dl=Math.hypot(dx,dy)||1;
       const dot=(dx*P.hy-dy*P.hx)/dl, sinT=Math.abs((dx*P.hy+dy*P.hx)/dl)||0, sinA=Math.abs(dx*P.hx+dy*P.hy)/dl;  /* dot: >0 sale por la derecha */
       const side=dot>=0?1:-1, w=lado(sAt), aa=Math.min(12,(nL*LW/2)/Math.max(0.5,Math.abs(dot)));
-      if(!rampa){ const pf=perfilEn(main,sAt); const vc=side>0?pf.cx+pf.n*LW/2:pf.cx-pf.n*LW/2, R=radioVia(t.highway); E.junc.push({o:{x:P.x,y:P.y,hx:P.hx,hy:P.hy,a:aa,v0:side>0?0:-w,v1:side>0?w:0,corners:[[aa,vc,1,side,R],[-aa,vc,-1,side,R]]}}); }
+      if(!rampa){ const pf=perfilEn(main,sAt); const vc=side>0?pf.cx+pf.n*LW/2:pf.cx-pf.n*LW/2, R=radioVia(t.highway);
+        /* la calle oblicua cruza el borde de la calzada desplazada a lo largo de la vía (u0); el cruce y sus esquinas se centran ahí, no en el eje (antes las esquinas flotaban y quedaban muescas) */
+        const qE=path.at(s0t), u0=Math.max(-1.5*aa,Math.min(1.5*aa,(qE.x-P.x)*P.hx+(qE.y-P.y)*P.hy)), Cx=P.x+P.hx*u0, Cy=P.y+P.hy*u0;
+        E.junc.push({o:{x:Cx,y:Cy,hx:P.hx,hy:P.hy,a:aa,v0:side>0?0:-w,v1:side>0?w:0,corners:[[aa,vc,1,side,R],[-aa,vc,-1,side,R]]}}); }
     }
   }
   E.marcas=E.marcas||[];
