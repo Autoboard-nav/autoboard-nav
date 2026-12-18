@@ -192,6 +192,7 @@ body.dia #bLupa{background:rgba(227,232,238,.96);border-color:#c7cfd8}
   <div class="fila"><span>Forzar actualización</span><button id="aUpd">Actualizar</button></div>
   <div class="fila"><span>Diagnóstico de carriles (se guarda solo)</span><button id="aDiag"></button> <button id="aDiagV">Ver</button></div>
   <div class="fila"><span>Guardar escena (ruta + datos de OSM) para depurar</span><button id="aEsc">Guardar</button></div>
+  <div class="fila"><span id="aEscT" style="opacity:.8;font-size:13px;user-select:text">Sin guardar todavía</span></div>
   </details>
 </div>
 <div id="dest" class="tarj"><div style="display:flex;gap:8px"><input id="destQ" placeholder="Buscar destino…" autocomplete="off"><button id="destX" aria-label="Cerrar"><svg viewBox="0 0 12 12" width="1em" height="1em" aria-hidden="true" style="vertical-align:-.12em"><path d="M2 2L10 10M10 2L2 10" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg></button></div><div id="destL"></div></div>
@@ -219,7 +220,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-16 · 00:30 · Guardar escena: sube ruta y datos de OSM para depurar';
+const VERSION='2026-12-18 · 21:15 · Guardar escena: el resultado (código o error) queda escrito en Ajustes';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -1833,7 +1834,12 @@ const Sent=(function(){
 
 $('avInc').onclick=()=>{ try{ Alt.abre(); }catch(e){ console.log('alt',e); } };
 $('avTraf').onclick=()=>{ try{ Alt.abre(); }catch(e){ console.log('alt',e); } };
-$('aEsc').onclick=async()=>{ const b=$('aEsc'); b.disabled=true; b.textContent='Guardando…'; try{ const r=await Escena.guarda(); b.textContent='Código: '+r.cod; avisa('Escena enviada ('+r.kb+' KB). Dime el código: '+r.cod); }catch(e){ b.textContent='Guardar'; avisa('No se pudo guardar la escena: '+String(e&&e.message||e).slice(0,70)); } b.disabled=false; };
+{ const T=$('aEscT'), pon=t=>{ T.textContent=t; try{ localStorage.setItem('carriles_escena_ult',t); }catch(e){} }, hh=()=>new Date().toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'});
+  try{ const u=localStorage.getItem('carriles_escena_ult'); if(u) T.textContent=u; }catch(e){}
+  $('aEsc').onclick=async()=>{ const b=$('aEsc'); b.disabled=true; b.textContent='Guardando…'; T.textContent='Subiendo…';
+    try{ const r=await Escena.guarda(); pon(hh()+' · Código: '+r.cod+' ('+r.kb+' KB, '+r.osm+' consultas OSM'+(r.ruta?', con ruta':', SIN ruta')+')'); avisa('Escena enviada. Código: '+r.cod); }
+    catch(e){ pon(hh()+' · ERROR: '+String(e&&e.message||e).slice(0,90)); avisa('No se pudo guardar la escena'); }
+    b.textContent='Guardar'; b.disabled=false; }; }
 iniciaGLB();
 </script>
 </body></html>
