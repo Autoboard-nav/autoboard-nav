@@ -219,7 +219,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-18 · 21:40 · aviso temprano: panel grande con alternativas de colores, elegir tocando la ruta';
+const VERSION='2026-12-18 · 21:45 · aviso temprano con alternativas, vía paralela y resultado de Guardar escena';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -1130,7 +1130,7 @@ function osmConstruye(E,els,sA,sB){
 }
 /* ---- estado real ---- */
 let libreProv=false, tFinRuta=0;
-let real=false, gpsId=null, fix=null, tFix=0, sGPS=0, dest=null, pidiendo=false, fuera=0, ultRuta=-1e9, clave='';
+let real=false, gpsId=null, fix=null, tFix=0, sGPS=0, dest=null, pidiendo=false, fuera=0, lateral=0, ultRuta=-1e9, clave='';
 async function claveTT(){ if(clave) return clave; try{ const k=(localStorage.getItem('clave_tomtom')||'').trim(); if(k) return clave=k; }catch(e){}
   try{ const t=await (await fetch('../index.html')).text(); const m=t.match(/tomtom:'([^']+)'/); if(m) return clave=m[1]; }catch(e){} return ''; }
 let avisoTm=0;
@@ -1167,7 +1167,9 @@ function onFix(p){
   if(!(bi>=0&&bd<tol)){ /* fuera de la ventana: tras un hueco de GPS el coche puede estar mucho más adelante; se busca en TODA la ruta el punto más cercano */
     let bj=-1,bdj=1e9; for(let i=0;i<pts.length;i++){ const d=Math.hypot(pts[i][0]-x,pts[i][1]-y); if(d<tol){ const sc2=d+0.02*Math.abs(cum[i]-sGPS); if(sc2<bdj){ bdj=sc2; bj=i; } } }
     if(bj>=0){ bi=bj; bd=Math.hypot(pts[bj][0]-x,pts[bj][1]-y); } }
-  if(bi>=0&&bd<tol){ sGPS=cum[bi]; fuera=0; const lv=esc.limiteAt(sGPS); if(lv!=='–') esc._lv=lv; }
+  if(bi>=0&&bd<tol){ sGPS=cum[bi]; fuera=0; const lv=esc.limiteAt(sGPS); if(lv!=='–') esc._lv=lv;
+    /* vía paralela (p. ej. autopista y carretera de al lado): dentro de la tolerancia de 35 m el GPS sigue «en ruta» aunque vayamos por otra vía. Si con buena precisión llevamos ~6 s a más de 16 m del eje, se recalcula */
+    if(bd>Math.max(16,fix.acc*2)&&fix.spd>4&&!Tun.activo()&&!esc.libre&&!esc.llegado&&dest){ if(++lateral>=6&&performance.now()-ultRuta>8000){ lateral=0; avisa('Vía paralela · recalculando…'); libreProv=true; LIBRE.t=-1e9; libreArranca(); pedirRuta(); } } else lateral=0; }
   else if(Tun.activo()){ /* en túnel no se recalcula */ }
   else if(++fuera>=3&&performance.now()-ultRuta>8000){ if(esc.libre||esc.llegado||!dest) libreArranca(); else{ avisa('Fuera de ruta · recalculando…'); libreProv=true; LIBRE.t=-1e9; libreArranca(); pedirRuta(); } }   /* mientras se recalcula, la carretera sigue: conducción libre provisional */
   if(esc.libre&&esc.ruta.len-sGPS<500) libreArranca();
