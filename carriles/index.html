@@ -242,7 +242,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-19 · 21:40 · claves API en Ajustes (se pasan por código)';
+const VERSION='2026-12-19 · 22:30 · dashboard: sin línea azul en la escena (opcional)';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -349,6 +349,7 @@ function camAjustada(){ const inc=Math.max(15,Math.min(75,CFG.incl||28)); let pi
   const hM=Math.max(11,26+(pit-62)*0.6)/z*kVel, bM=Math.max(11,22+(pit-62)*0.5)/z*kVel;
   camEf.pitch=pit; camEf.h=PARADO_H+(hM-PARADO_H)*e; camEf.back=PARADO_BACK+(bM-PARADO_BACK)*e; camEf.fov=cam.fov; return camEf; }
 let camX=0,camY=0,hx=0,hy=1,CX=0,CY=0,FP=1,sinA=0,cosA=1,pitchRad=0;
+var DASH_SINRUTA=false;   /* dashboard: no se dibuja la línea azul de la ruta en la escena (ya está en el mapa); se mantienen los tramos con retención/obras en color */
 var DASH_CX=null;   /* dashboard dividido: el dashboard fija aquí el centro horizontal de la escena (fracción del ancho) */
 function ponCamara(px,py,hdx,hdy,c,carY,cxF){
   c=c||cam; hx=hdx; hy=hdy; pitchRad=c.pitch*Math.PI/180; sinA=Math.sin(pitchRad); cosA=Math.cos(pitchRad); camH=c.h;
@@ -627,6 +628,7 @@ function escena(p,sRef,modo){
     if(grande){ trazo(cinta,2.6,'#7a4a00',0.55); trazo(cinta,1.9,COL.naranja,0.97); trazo(cinta,0.7,'#ffd58a',0.95); }
     else { const N=cinta.length, K=6, TR=tramosColor(sa,sb);       /* opaca junto al coche y se desvanece con la distancia */
       for(let i=0;i<N-1;i+=K){ const seg=cinta.slice(i,Math.min(N,i+K+1)), f=Math.max(0,1-i/N*1.15), a1=0.28+0.62*f, cc=TR.length?colorEn(TR,sa+2*i+6):null;
+        if(DASH_SINRUTA&&!cc) continue;
         trazo(seg,1.9,cc?cc[0]:COL.azul2,a1*0.9,i===0); trazo(seg,1.1,cc?cc[1]:'#9cc4ff',Math.min(0.95,a1),i===0); } }
   }
 }
