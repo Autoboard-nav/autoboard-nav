@@ -1,6 +1,6 @@
 /* Service worker del Dashboard: lo hace instalable y abre la página (mapa + marco de carriles) sin red. Red primero (siempre la última versión); la caché es solo de respaldo.
    Carriles tiene el suyo propio; las teselas y las APIs son de otros orígenes y no se tocan. */
-const V='dashboard-v1', BASE=['./','./index.html','./manifest.webmanifest','./vendor/leaflet.js','./vendor/leaflet.css','./icon-192.png','./icon-512.png'];
+const V='dashboard-v2', BASE=['./','./index.html','./manifest.webmanifest','./vendor/leaflet.js','./vendor/leaflet.css','./icon-192.png','./icon-512.png'];
 self.addEventListener('install',e=>{ e.waitUntil(caches.open(V).then(c=>c.addAll(BASE)).then(()=>self.skipWaiting())); });
 self.addEventListener('activate',e=>{ e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith('dashboard-v')&&k!==V).map(k=>caches.delete(k)))).then(()=>self.clients.claim())); });
 self.addEventListener('fetch',e=>{ const r=e.request, u=new URL(r.url);
