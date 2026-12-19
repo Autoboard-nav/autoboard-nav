@@ -220,7 +220,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-18 · 21:45 · aviso temprano con alternativas, vía paralela y resultado de Guardar escena';
+const VERSION='2026-12-19 · 10:30 · Guardar escena: 2 intentos, tiempo límite y el error indica el tamaño';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -1877,7 +1877,9 @@ const Escena=(function(){
     const cs=new Blob([txt]).stream().pipeThrough(new CompressionStream('gzip')); return {blob:await new Response(cs).blob(),ext:'json.gz'}; }
   async function guarda(sube){ const d=await recoge(); if(!d.tt&&!Object.keys(d.osm).length) throw new Error('aún no hay ruta ni datos de OSM'); const c=await comprime(JSON.stringify(d));
     const a='abcdefghjkmnpqrstuvwxyz23456789'; let cod=''; for(let i=0;i<14;i++) cod+=a[Math.floor(Math.random()*a.length)];
-    const r=await (sube||fetch)('https://ntfy.sh/carriles-escena-'+cod+'?filename=escena.'+c.ext,{method:'PUT',body:c.blob}); if(!r.ok) throw new Error('ntfy '+r.status);
+    const kb=Math.round(c.blob.size/1024); let r=null, err='';
+    for(let n=0;n<2&&!(r&&r.ok);n++){ const ac=new AbortController(), tm=setTimeout(()=>ac.abort(),50000); try{ r=await (sube||fetch)('https://ntfy.sh/carriles-escena-'+cod+'?filename=escena.'+c.ext,{method:'PUT',body:c.blob,signal:ac.signal}); err=r.ok?'':'ntfy HTTP '+r.status; }catch(e){ r=null; err=(e&&e.name==='AbortError'?'sin respuesta en 50 s':String(e&&e.message||e)); } finally{ clearTimeout(tm); } if(!(r&&r.ok)&&n===0) await new Promise(z=>setTimeout(z,1500)); }
+    if(!(r&&r.ok)) throw new Error(err+' · '+kb+' KB · '+(navigator.onLine===false?'sin red':'con red')+' · 2 intentos');
     return {cod,kb:Math.round(c.blob.size/1024),osm:Object.keys(d.osm).length,ruta:!!d.tt}; }
   return {guarda,recoge};
 })();
@@ -1907,7 +1909,7 @@ $('avTraf').onclick=()=>{ try{ Alt.abre(); }catch(e){ console.log('alt',e); } };
   try{ const u=localStorage.getItem('carriles_escena_ult'); if(u) T.textContent=u; }catch(e){}
   $('aEsc').onclick=async()=>{ const b=$('aEsc'); b.disabled=true; b.textContent='Guardando…'; T.textContent='Subiendo…';
     try{ const r=await Escena.guarda(); pon(hh()+' · Código: '+r.cod+' ('+r.kb+' KB, '+r.osm+' consultas OSM'+(r.ruta?', con ruta':', SIN ruta')+')'); avisa('Escena enviada. Código: '+r.cod); }
-    catch(e){ pon(hh()+' · ERROR: '+String(e&&e.message||e).slice(0,90)); avisa('No se pudo guardar la escena'); }
+    catch(e){ pon(hh()+' · ERROR: '+String(e&&e.message||e).slice(0,170)); avisa('No se pudo guardar la escena'); }
     b.textContent='Guardar'; b.disabled=false; }; }
 iniciaGLB();
 </script>
