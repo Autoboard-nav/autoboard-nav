@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="es"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0b0e12">
+<title>Dashboard · mapa + carriles</title>
+<style>
+  html,body{margin:0;height:100%;background:#0b0e12;overflow:hidden;font-family:system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+  /* mapa debajo, carriles encima; el borde izquierdo de carriles se difumina (máscara) y deja ver el mapa */
+  iframe{position:absolute;top:0;height:100%;border:0;background:#0b0e12}
+  #mapa{left:0;width:100%}
+  #carr{right:0;width:100%}
+  body.m-dos #mapa{width:52%}
+  body.m-dos #carr{width:52%;-webkit-mask-image:linear-gradient(to right,transparent 0,#000 10%);mask-image:linear-gradient(to right,transparent 0,#000 10%)}
+  body.m-dos40 #mapa{width:42%}
+  body.m-dos40 #carr{width:62%;-webkit-mask-image:linear-gradient(to right,transparent 0,#000 10%);mask-image:linear-gradient(to right,transparent 0,#000 10%)}
+  body.m-carr #mapa{display:none}
+  body.m-mapa #carr{display:none}
+  #modo{position:fixed;left:50%;bottom:max(6px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9;min-width:44px;height:30px;padding:0 12px;border:0;border-radius:15px;background:rgba(20,26,34,.72);color:#dfe6ee;font:700 12px system-ui;opacity:.75}
+  #modo:active{opacity:1}
+</style></head>
+<body class="m-dos">
+<iframe id="mapa" title="Mapa" allow="geolocation; fullscreen; wake-lock"></iframe>
+<iframe id="carr" title="Carriles" allow="geolocation; fullscreen; wake-lock"></iframe>
+<button id="modo" aria-label="Cambiar vista">⇔</button>
+<script>
+/* Página dividida: mapa (3D-Driver, la raíz del repo) a la izquierda y Carriles a la derecha. Cada app pide su GPS (mismo origen, un solo permiso).
+   El destino viaja entre las dos por el código de enlace que ya comparten (d3d.linkcode). No se modifica ninguna de las dos apps.
+   Pulsa ⇔ para cambiar: mapa+carriles (60/40) · carriles grande (40/60) · solo carriles · solo mapa. Al elegir una sola, la otra se descarga (ahorra CPU y calor). */
+const MODOS=['m-dos','m-dos40','m-carr','m-mapa'], NOM=['Mapa + carriles','Carriles grande','Solo carriles','Solo mapa'];
+const $=id=>document.getElementById(id), rd=(k,d)=>{ try{ return localStorage.getItem(k)||d; }catch(e){ return d; } };
+const base=location.pathname.replace(/dashboard\/(index\.html)?$/,''), URL_MAPA=base, URL_CARR=base+'carriles/';
+let modo=Math.max(0,MODOS.indexOf(rd('dash.modo','m-dos')));
+function carga(f,url,on){ const el=$(f); if(on){ if(!el.getAttribute('src')) el.src=url; } else if(el.getAttribute('src')){ el.removeAttribute('src'); el.src='about:blank'; el.removeAttribute('src'); } }
+function aplica(){ document.body.className=MODOS[modo]; const m=MODOS[modo];
+  carga('carr',URL_CARR,m!=='m-mapa');
+  if(m==='m-carr'||m==='m-mapa') carga('mapa',URL_MAPA,m==='m-mapa'); else if(!$('mapa').getAttribute('src')) setTimeout(()=>{ if(MODOS[modo]==='m-dos'||MODOS[modo]==='m-dos40') carga('mapa',URL_MAPA,true); },2500);   /* primero carriles; el mapa entra 2,5 s después para no arrancar los dos a la vez */
+  $('modo').title=NOM[modo]; try{ localStorage.setItem('dash.modo',MODOS[modo]); }catch(e){} }
+$('modo').onclick=()=>{ modo=(modo+1)%MODOS.length; aplica(); };
+aplica();
+let wl=null; async function pideWake(){ try{ if('wakeLock' in navigator&&!wl){ wl=await navigator.wakeLock.request('screen'); wl.addEventListener('release',()=>{ wl=null; }); } }catch(e){ wl=null; } }
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden) pideWake(); }); ['pointerdown','touchstart'].forEach(e=>addEventListener(e,pideWake,{passive:true})); pideWake();
+</script></body></html>
