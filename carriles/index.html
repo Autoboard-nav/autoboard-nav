@@ -221,7 +221,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-19 · 18:30 · rendimiento en pantalla (Ajustes → Sistema): fps y ms por módulo';
+const VERSION='2026-12-19 · 19:00 · coche: corrección con rampa a baja velocidad (caravana)';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -1436,7 +1436,8 @@ function bandaTramos(sRef){
 function actualizaReal(dt){
   if(!fix) return; let obj=sGPS+fix.spd*(performance.now()-tFix)/1000; if(Tun.activo()&&performance.now()-tFix>1500) obj=Math.min(obj,Tun.dentro.s1+30);   /* sin GPS en túnel: se estima con la última velocidad, sin pasarse de la boca de salida */
   /* seguidor con la velocidad del GPS por delante y corrección suave del error de posición: antes (1.er orden, 4/s) cada salto de ±3–6 m del GPS se veía como un tirón o un retroceso, sobre todo a poca velocidad. Si el error es grande (hueco de GPS, ruta nueva) se alcanza rápido como antes. Parado (<1 m/s) no se corrige: así el ruido no «arrastra» el coche */
-  { const err=obj-sCoche; if(Math.abs(err)>25) sCoche+=err*Math.min(1,dt*4); else { let v=fix.spd<1?fix.spd:fix.spd+0.8*err; v=Math.max(0,Math.min(v,fix.spd*1.6+2)); sCoche+=v*dt; } }
+  { const err=obj-sCoche, gk=Math.max(0,Math.min(1,(fix.spd-0.5)/1.5)); /* ganancia de corrección con rampa (0 a 0,5 m/s → 1 a 2 m/s): sin el salto brusco que había a 1 m/s en caravana */
+    if(Math.abs(err)>25&&fix.spd>1) sCoche+=err*Math.min(1,dt*4); else { let v=fix.spd+0.8*gk*err; v=Math.max(0,Math.min(v,fix.spd*1.6+2*gk)); sCoche+=v*dt; } }
   sCoche=Math.max(0,Math.min(esc.ruta.len,sCoche)); vel=fix.spd;
   osmTag(); try{ PT('túnel',()=>Tun.paso(dt)); }catch(e){} try{ PT('tramo',()=>Tram.paso()); }catch(e){} try{ PT('tráfico',()=>Traf.paso()); }catch(e){} try{ PT('minimapa',()=>Mini.paso()); }catch(e){}
   if(esc.libre&&fix.spd>6&&!LIBRE.busy&&LIBRE.o&&performance.now()-LIBRE.tFallo>20000&&performance.now()-(LIBRE.tPre||0)>12000){ const q0=aXY(fix.lat,fix.lon,LIBRE.o);
