@@ -65,6 +65,7 @@
   <div class="f"><span>Minimapa de carriles</span><button id="hMini"></button></div>
   <div class="f"><span>Aviso en el mapa</span><button id="hAv"></button></div>
   <div class="f" id="fInst" style="display:none"><span>Instalar como app</span><button id="hInst">Instalar</button></div>
+  <div class="f"><span>Forzar actualización (dashboard y carriles)</span><button id="hUpd">Actualizar</button></div>
   <div class="f"><span>Ajustes de carriles</span><button id="hAj">Abrir</button></div>
   <div class="f"><span>Claves API</span><button id="hCl">Abrir</button></div>
 </div>
@@ -76,7 +77,7 @@
    3D = el mismo mapa plano inclinado con CSS (perspectiva): no hay edificios en 3D, a cambio apenas pesa. */
 const $=id=>document.getElementById(id), rd=(k,d)=>{ try{ return localStorage.getItem(k)||d; }catch(e){ return d; } }, wr=(k,v)=>{ try{ localStorage.setItem(k,v); }catch(e){} };
 const MODOS=['m-dos','m-dos40','m-carr'], NOM=['Mapa + carriles','Carriles grande','Solo carriles'];
-const base=location.pathname.replace(/dashboard\/(index\.html)?$/,''), URL_CARR=base+'carriles/?real=1&dash=1';
+const base=location.pathname.replace(/dashboard\/(index\.html)?$/,''), URL_CARR=base+'carriles/?real=1&dash=1'+((new URLSearchParams(location.search).get('_'))?'&_='+new URLSearchParams(location.search).get('_'):'');   /* el parámetro _ (de «Forzar actualización») evita que carriles salga de la caché HTTP del navegador */
 const CARR_CFG={'m-dos':{cx:0.77,f0:'32%',f1:'54%',clip:'30%'},'m-dos40':{cx:0.70,f0:'22%',f1:'42%',clip:'20%'},'m-carr':{cx:null,f0:'0%',f1:'0%',clip:'0%'}};   /* clip: la parte izquierda del iframe se recorta (no se ve ni recibe toques) para que los dedos lleguen al mapa */
 let mini=rd('dash.mini','0')==='1', modal=false, avAuto=rd('dash.avauto','0')==='1', AVD=null, avVer=false, avFit='', avSel=0, avGrp=null, avCapas={}, avDat=null, avUsaT=0;   /* centro de la escena y tramo del difuminado de carriles según la vista */
 let modo=Math.max(0,MODOS.indexOf(rd('dash.modo','m-dos')));
@@ -172,6 +173,9 @@ $('rec').onclick=()=>{ sigue(); };
 $('b3d').onclick=()=>{ en3d=!en3d; wr('dash.3d',en3d?'1':'0'); $('b3d').textContent=en3d?'3D':'2D'; dim(); };
 $('bsat').onclick=()=>{ sat=!sat; wr('dash.sat',sat?'1':'0'); poneCapa(); };
 inicia(); aplica(); claveMT().then(()=>poneCapa());   /* las teselas se piden solo cuando ya se sabe si hay clave de MapTiler */ addEventListener('resize',dim); setInterval(tic,250);
+window.actualizaDash=async function(){ try{ $('hUpd').textContent='…'; }catch(e){} try{ const rs=await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r=>r.unregister())); const ks=await caches.keys(); await Promise.all(ks.map(k=>caches.delete(k))); }catch(e){}
+  const u=new URL(location.href); u.searchParams.set('_',Date.now()); location.replace(u.toString()); };   /* borra service workers y cachés del sitio (dashboard, carriles y 3D-Driver comparten origen) y recarga con una URL nueva */
+$('hUpd').onclick=()=>window.actualizaDash();
 let instPrompt=null; addEventListener('beforeinstallprompt',e=>{ e.preventDefault(); instPrompt=e; $('fInst').style.display=''; });
 addEventListener('appinstalled',()=>{ instPrompt=null; $('fInst').style.display='none'; });
 $('hInst').onclick=async()=>{ if(!instPrompt) return; instPrompt.prompt(); try{ await instPrompt.userChoice; }catch(e){} instPrompt=null; $('fInst').style.display='none'; };

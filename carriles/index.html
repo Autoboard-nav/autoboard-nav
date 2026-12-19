@@ -246,7 +246,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-19 · 23:55 · dashboard: avisos y rutas alternativas en el mapa (sin duplicar en carriles)';
+const VERSION='2026-12-20 · 00:10 · Forzar actualización también actualiza el dashboard';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -1712,6 +1712,7 @@ $('aCamV').onclick=()=>{ CFG.camVel=CFG.camVel===false; guardaCfg(); refAj(); };
 document.querySelectorAll('#ajustes details.grp').forEach(d=>d.addEventListener('toggle',()=>{ if(d.open) document.querySelectorAll('#ajustes details.grp').forEach(o=>{ if(o!==d) o.open=false; }); }));   /* ajustes en 5 grupos plegados: solo se despliega el que necesitas */
 $('aInc').onclick=()=>{ CFG.avInc=CFG.avInc===false; guardaCfg(); Inc.reinicia(); refAj(); };
 $('aUpd').onclick=async()=>{ $('aUpd').textContent='…'; try{ const rs=await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r=>r.unregister())); const ks=await caches.keys(); await Promise.all(ks.map(k=>caches.delete(k))); }catch(e){}
+  try{ if(window.parent!==window&&typeof window.parent.actualizaDash==='function'){ window.parent.actualizaDash(); return; } }catch(e){}   /* dentro del dashboard se actualiza todo: la página del dashboard (y con ella carriles) */
   const u=new URL(location.href); u.searchParams.set('_',Date.now()); location.replace(u.toString()); };   /* borra service worker y cachés y recarga con una URL nueva: sirve cuando la PWA se queda con una versión vieja */
 $('aNom').onclick=()=>{ CFG.nombres=CFG.nombres===false; guardaCfg(); refAj(); };
 $('incM').onclick=()=>pasoCfg('incl',-3,15,75,0); $('incP').onclick=()=>pasoCfg('incl',3,15,75,0);
