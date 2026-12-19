@@ -86,6 +86,7 @@ body.real #bMas{display:inline-block}
 #ctl button.on{background:var(--azul);border-color:var(--azul)}
 body.libre #man,body.libre #sig,body.libre #cruceBox,body.libre #carrilesBox{display:none!important}
 body.libre #eta,body.libre #restante,body.libre #llega{visibility:hidden}
+#calleAct.via{background:#b45309!important;color:#fff!important}
 #calleAct{position:fixed;left:50%;transform:translateX(-50%);top:max(10px,env(safe-area-inset-top));z-index:5;display:none;padding:7px 18px;font-weight:650;font-size:clamp(15px,3.3vh,24px);max-width:34vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-radius:12px}
 #bLupa{position:fixed;right:max(10px,env(safe-area-inset-right));top:max(10px,env(safe-area-inset-top));z-index:7;width:50px;height:50px;border-radius:50%;border:1px solid #2b323a;background:rgba(29,33,39,.94);color:var(--txt);font-size:22px;padding:0;touch-action:none;-webkit-user-select:none;user-select:none;transition:transform .15s,background-color 2s}
 body.dia #bLupa{background:rgba(227,232,238,.96);border-color:#c7cfd8}
@@ -221,7 +222,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-19 · 19:00 · coche: corrección con rampa a baja velocidad (caravana)';
+const VERSION='2026-12-19 · 19:20 · etiqueta «Vas por X · ruta: Y» cuando vas por otra vía que la de la ruta';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -739,7 +740,7 @@ function hud(){
   const ms=esc.maniobras, i=ms.findIndex(m=>m.s>sCoche-4), m=ms[i]||ms[ms.length-1], sg=ms[i+1];
   const d=Math.max(0,m.s-sCoche);
   $('manDist').textContent=fmtDist(d); $('manCalle').textContent=m.calle;
-  { const cn=calleActual(), el=$('calleAct'); if(el.textContent!==cn) el.textContent=cn; const v=cn?'block':'none'; if(el.style.display!==v) el.style.display=v; }
+  { const cn=Via.on?Via.txt:calleActual(), el=$('calleAct'); if(el.textContent!==cn) el.textContent=cn; if(el.classList.contains('via')!==!!Via.on) el.classList.toggle('via',!!Via.on); const v=cn?'block':'none'; if(el.style.display!==v) el.style.display=v; }
   iconoManiobra($('manIco').getContext('2d'),96,m.tipo,COL.icono,m.rot?m.ex:0);
   const hayC=m.lanes&&m.lanes.length>=2&&d<verCruceDist;
   $('cruceBox').style.display=hayC?'block':'none'; $('carrilesBox').style.display=hayC?'block':'none';
@@ -1182,6 +1183,7 @@ function onFix(p){
   if(!(bi>=0&&bd<tol)){ /* fuera de la ventana: tras un hueco de GPS el coche puede estar mucho más adelante; se busca en TODA la ruta el punto más cercano */
     let bj=-1,bdj=1e9; for(let i=0;i<pts.length;i++){ const d=Math.hypot(pts[i][0]-x,pts[i][1]-y); if(d<tol){ const sc2=d+0.02*Math.abs(cum[i]-sGPS); if(sc2<bdj){ bdj=sc2; bj=i; } } }
     if(bj>=0){ bi=bj; bd=Math.hypot(pts[bj][0]-x,pts[bj][1]-y); } }
+  esc._bd=bd;   /* distancia (m) del GPS al eje de la ruta en este fix: la usa Via */
   /* sentido contrario: tras dar la vuelta se circula por la misma carretera de la ruta pero al revés; la posición «cuadra» con la ruta y el coche retrocedía por ella. Con rumbo válido y >3 m/s, 3 fixes seguidos a más de ~120° del sentido de la ruta cuentan como fuera de ruta */
   let contra=false; if(bi>=0&&bd<tol&&!esc.libre&&fix.spd>3&&Number.isFinite(fix.hd)&&fix.acc<=40){ const a=pts[Math.max(0,bi-1)], b=pts[Math.min(pts.length-1,bi+1)], dx=b[0]-a[0], dy=b[1]-a[1], L=Math.hypot(dx,dy); if(L>3){ const dot=(dx*Math.sin(fix.hd*DEG)+dy*Math.cos(fix.hd*DEG))/L; contra=dot<-0.5; } }
   else if(bi>=0&&bd<tol&&!esc.libre&&fix.spd>3&&fix.acc<=40&&cum[bi]<sGPS-4) contra=true;   /* sin rumbo válido: la posición retrocede por la ruta yendo a más de 3 m/s */
@@ -1439,7 +1441,7 @@ function actualizaReal(dt){
   { const err=obj-sCoche, gk=Math.max(0,Math.min(1,(fix.spd-0.5)/1.5)); /* ganancia de corrección con rampa (0 a 0,5 m/s → 1 a 2 m/s): sin el salto brusco que había a 1 m/s en caravana */
     if(Math.abs(err)>25&&fix.spd>1) sCoche+=err*Math.min(1,dt*4); else { let v=fix.spd+0.8*gk*err; v=Math.max(0,Math.min(v,fix.spd*1.6+2*gk)); sCoche+=v*dt; } }
   sCoche=Math.max(0,Math.min(esc.ruta.len,sCoche)); vel=fix.spd;
-  osmTag(); try{ PT('túnel',()=>Tun.paso(dt)); }catch(e){} try{ PT('tramo',()=>Tram.paso()); }catch(e){} try{ PT('tráfico',()=>Traf.paso()); }catch(e){} try{ PT('minimapa',()=>Mini.paso()); }catch(e){}
+  osmTag(); try{ PT('túnel',()=>Tun.paso(dt)); }catch(e){} try{ PT('tramo',()=>Tram.paso()); }catch(e){} try{ PT('tráfico',()=>Traf.paso()); }catch(e){} try{ PT('minimapa',()=>Mini.paso()); }catch(e){} try{ PT('vía',()=>Via.paso()); }catch(e){}
   if(esc.libre&&fix.spd>6&&!LIBRE.busy&&LIBRE.o&&performance.now()-LIBRE.tFallo>20000&&performance.now()-(LIBRE.tPre||0)>12000){ const q0=aXY(fix.lat,fix.lon,LIBRE.o);
     if(Math.hypot(q0[0],q0[1])>380){ LIBRE.tPre=performance.now(); const h=(Number.isFinite(fix.hd)?fix.hd:0)*DEG, ll=aLL(q0[0]+Math.sin(h)*500,q0[1]+Math.cos(h)*500,LIBRE.o); libreCarga(ll[0],ll[1],true).catch(()=>{}); } }   /* se descarga ya la zona de DELANTE (silencioso): al acabarse la carretera cargada, la siguiente ya está lista */
   if(esc.osm&&!esc.osm.pend&&esc.osm.hasta<esc.ruta.len&&sCoche>esc.osm.hasta-1200&&performance.now()-(esc.osm.t||0)>(esc.osm.fallos?15000:1000)) osmVentana();
@@ -1905,6 +1907,25 @@ const Escena=(function(){
     if(!(r&&r.ok)) throw new Error(err+' · '+kb+' KB · '+(navigator.onLine===false?'sin red':'con red')+' · 2 intentos');
     return {cod,kb:Math.round(c.blob.size/1024),osm:Object.keys(d.osm).length,ruta:!!d.tt}; }
   return {guarda,recoge};
+})();
+/* ===== Via: ¿por qué carretera voy de verdad? =====
+   Con el GPS a más de 9 m del eje de la ruta y yendo por una vía de OSM con otro nombre/ref que la de la ruta (autopista y carretera paralela, p. ej.), la barra de calle de arriba pasa a naranja: «Vas por BI-644 · ruta: BI-10».
+   Usa el grafo de calles que ya se carga para el aviso de sentido prohibido (no hace ninguna petición nueva). No cambia la ruta: solo informa. Se enciende tras 3 comprobaciones seguidas (3 s) y se apaga tras 3 correctas. */
+const Via=(function(){
+  const E={on:false,txt:'',mal:0,bien:0,t:0};
+  const norm=v=>String(v||'').replace(/\s+/g,'').toUpperCase(), refs=t=>String((t&&t.ref)||'').split(/[;,]/).map(norm).filter(Boolean);
+  const nomRuta=()=>{ const L=esc&&esc.osmSegs; if(!L) return ''; for(const q of L) if(q.s0<=sCoche&&q.s1>=sCoche&&q.nom) return q.nom; return ''; };
+  function apaga(){ if(E.on||E.mal||E.bien){ E.on=false; E.txt=''; E.mal=0; E.bien=0; } }
+  E.paso=function(){ const ahora=performance.now(); if(ahora-E.t<1000) return; E.t=ahora;
+    if(CFG.avVia===false||!real||!fix||!esc||!esc.real||esc.libre||esc.llegado||ahora-tFix>4000||!(fix.spd>2)||!(fix.acc<=30)){ apaga(); return; }
+    const G=LIBRE.graf, O=LIBRE.o; if(!G||!O) return; const q=aXY(fix.lat,fix.lon,O); if(Math.hypot(q[0],q[1])>600) return;
+    const nr=nomRuta(); if(!nr||!(esc._bd>9)){ if(E.on||E.mal){ E.bien++; E.mal=0; if(E.bien>=3||!(esc._bd>9)) apaga(); } return; }
+    const sn=libreSnap(G,q[0],q[1],fix.hd,fix.spd,22); if(!sn||!sn.w.tags) return; const t=sn.w.tags, rf=refs(t), nm=norm(t.name), rn=norm(nr);
+    if(!rf.length&&!nm) return;   /* la vía de OSM no tiene nombre ni ref: no se juzga */
+    const mismo=rf.includes(rn)||nm===rn;
+    if(mismo){ E.bien++; E.mal=0; if(E.on&&E.bien>=3) apaga(); return; }
+    E.bien=0; E.mal++; if(E.mal>=3&&!E.on){ E.on=true; E.txt='Vas por '+(t.ref||t.name)+' · ruta: '+nr; avisa('Vas por '+(t.ref||t.name)+', no por la ruta'); } };
+  return E;
 })();
 /* ===== sentido prohibido: si vamos en contra de una calle de sentido único (OSM), la señal de límite pasa a «prohibido el paso» (disco rojo con barra blanca) =====
    Precauciones contra falsos avisos: solo con >7 km/h y rumbo GPS válido; si hay cualquier vía (p. ej. la otra calzada de una autovía) que admita nuestro sentido a poca distancia de la
