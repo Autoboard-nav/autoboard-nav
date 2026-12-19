@@ -129,6 +129,9 @@ body.dash #carrilesBox canvas{height:clamp(30px,6.5vh,46px)}
 body.dash #sig{padding:4px 9px;gap:7px}
 body.dash #sigIco{width:20px;height:20px}
 body.dash #sigCalle,body.dash #sigDist{font-size:clamp(10px,1.7vh,12px)}
+body.dash #avInc,body.dash #avTramo,body.dash #avTraf,body.dash #avAlt{padding:5px 9px;gap:6px;font-size:clamp(10px,1.8vh,12px)}
+body.dash #avTramo .tr1,body.dash #avTraf,body.dash #avAlt{font-size:clamp(10px,1.8vh,12px)}
+body.dash #avTramo{gap:4px}
 body.dash #barra{left:50%;transform:translateX(-50%);gap:12px;padding:6px 12px}
 body.dash #barra b{font-size:clamp(16px,2.8vh,22px)}
 body.dash #limite{left:50%;transform:translateX(-50%);bottom:max(62px,calc(env(safe-area-inset-bottom) + 54px))}
@@ -242,7 +245,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-19 · 22:30 · dashboard: sin línea azul en la escena (opcional)';
+const VERSION='2026-12-19 · 23:05 · dashboard: avisos más pequeños, panel de alerta más estrecho, línea azul restaurada';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -349,7 +352,7 @@ function camAjustada(){ const inc=Math.max(15,Math.min(75,CFG.incl||28)); let pi
   const hM=Math.max(11,26+(pit-62)*0.6)/z*kVel, bM=Math.max(11,22+(pit-62)*0.5)/z*kVel;
   camEf.pitch=pit; camEf.h=PARADO_H+(hM-PARADO_H)*e; camEf.back=PARADO_BACK+(bM-PARADO_BACK)*e; camEf.fov=cam.fov; return camEf; }
 let camX=0,camY=0,hx=0,hy=1,CX=0,CY=0,FP=1,sinA=0,cosA=1,pitchRad=0;
-var DASH_SINRUTA=false;   /* dashboard: no se dibuja la línea azul de la ruta en la escena (ya está en el mapa); se mantienen los tramos con retención/obras en color */
+var DASH_SINMINI=false;   /* dashboard: el minimapa pequeño (ruta azul) no se muestra porque ya está el mapa; el panel grande de aviso (obras/retención + alternativas) sí */
 var DASH_CX=null;   /* dashboard dividido: el dashboard fija aquí el centro horizontal de la escena (fracción del ancho) */
 function ponCamara(px,py,hdx,hdy,c,carY,cxF){
   c=c||cam; hx=hdx; hy=hdy; pitchRad=c.pitch*Math.PI/180; sinA=Math.sin(pitchRad); cosA=Math.cos(pitchRad); camH=c.h;
@@ -628,7 +631,6 @@ function escena(p,sRef,modo){
     if(grande){ trazo(cinta,2.6,'#7a4a00',0.55); trazo(cinta,1.9,COL.naranja,0.97); trazo(cinta,0.7,'#ffd58a',0.95); }
     else { const N=cinta.length, K=6, TR=tramosColor(sa,sb);       /* opaca junto al coche y se desvanece con la distancia */
       for(let i=0;i<N-1;i+=K){ const seg=cinta.slice(i,Math.min(N,i+K+1)), f=Math.max(0,1-i/N*1.15), a1=0.28+0.62*f, cc=TR.length?colorEn(TR,sa+2*i+6):null;
-        if(DASH_SINRUTA&&!cc) continue;
         trazo(seg,1.9,cc?cc[0]:COL.azul2,a1*0.9,i===0); trazo(seg,1.1,cc?cc[1]:'#9cc4ff',Math.min(0.95,a1),i===0); } }
   }
 }
@@ -1306,7 +1308,7 @@ const Mini=(function(){
     for(const t of (E.trafico||[])){ const cie=t.cat==='ROAD_CLOSURE'; if(!(cie||t.mag>=3||(t.mag>=2&&t.delay>=120))) continue; if(t.s1<sCoche-5||t.s0-sCoche>40000) continue; cand.push({s0:t.s0,s1:t.s1,ico:cie?'⛔':'🚗',txt:cie?'Carretera cortada':'Retención'+(t.delay>=60?' · +'+Math.round(t.delay/60)+' min':''),col:cie?'#b3001b':'#ff3b30',k:'t'+Math.round(t.s0/100)}); }
     for(const c of cand) if(!best||c.s0<best.s0) best=c; return best; }
   function tam(w,h){ cv.style.width=w+'px'; cv.style.height=h+'px'; cv.width=Math.round(w*dpr); cv.height=Math.round(h*dpr); }
-  function entraA(){ AW=Math.round(Math.max(200,Math.min(360,innerWidth*0.36))); AH=Math.round(Math.max(330,Math.min(560,innerHeight*0.72))); modoA=true; tam(AW,AH); cv.style.pointerEvents='auto'; cv.style.cursor='pointer'; }
+  function entraA(){ AW=Math.round(Math.max(200,Math.min(360,innerWidth*(document.documentElement.classList.contains('dash')?0.30:0.36))));   /* en el dashboard el panel es más estrecho para no tapar la barra de llegada */ AH=Math.round(Math.max(330,Math.min(560,innerHeight*0.72))); modoA=true; tam(AW,AH); cv.style.pointerEvents='auto'; cv.style.cursor='pointer'; }
   function saleA(){ modoA=false; evA=null; hitA=null; cv.style.width=''; cv.style.height=''; cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr); cv.style.pointerEvents=''; cv.style.cursor=''; sucio=true; }
   const sinHtml=t=>String(t||'').replace(/<[^>]*>/g,'');
   function pintaAlerta(E,ev,dia){
@@ -1353,6 +1355,7 @@ const Mini=(function(){
     if(!on){ if(vis&&cv){ cv.style.display='none'; vis=false; } return; }
     const now=performance.now(); if(now-t0<500) return; t0=now; if(!cv) crea(); if(!vis){ cv.style.display='block'; vis=true; }
     { const E0=esc, ev=evento(E0); if(ev&&!desc.has(ev.k)){ if(!modoA) entraA(); evA=ev; try{ Alt.precarga(E0,ev.k); }catch(e){} if(!pitado.has(ev.k)){ pitado.add(ev.k); try{ if(CFG.pitidos!==false) Pit.toca('aviso'); }catch(e){} } pintaAlerta(E0,ev,document.body.classList.contains('dia')); return; } if(modoA) saleA(); }
+    if(DASH_SINMINI){ if(vis&&cv){ cv.style.display='none'; vis=false; } return; }
     const E=esc, dia=document.body.classList.contains('dia'), s2=(E.trafico||[]).map(t=>Math.round(t.s0/50)+'-'+Math.round(t.s1/50)+t.mag).join()+(dia?'d':'n');
     if(!E._mmV) E._mmV=vista(E); if(V!==E._mmV||sig!==s2){ sucio=true; V=E._mmV; sig=s2; }
     if(sucio){ pinta(E,dia); sucio=false; }
