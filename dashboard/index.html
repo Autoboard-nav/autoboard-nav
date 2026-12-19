@@ -4,40 +4,88 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0b0e12">
 <title>Dashboard · mapa + carriles</title>
+<link rel="stylesheet" href="vendor/leaflet.css">
 <style>
   html,body{margin:0;height:100%;background:#0b0e12;overflow:hidden;font-family:system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
-  /* mapa debajo, carriles encima; el borde izquierdo de carriles se difumina (máscara) y deja ver el mapa */
-  iframe{position:absolute;top:0;height:100%;border:0;background:#0b0e12}
-  #mapa{left:0;width:100%}
-  #carr{right:0;width:100%}
+  /* mapa ligero (Leaflet, teselas raster) debajo; carriles encima y su borde izquierdo se difumina con una máscara */
+  #mapa{position:absolute;left:0;top:0;height:100%;width:100%;overflow:hidden;background:#0b0e12}
+  #lf{position:absolute;transform-origin:50% 50%;background:#0b0e12;will-change:transform}
+  #carr{position:absolute;top:0;right:0;height:100%;width:100%;border:0;background:#0b0e12}
   body.m-dos #mapa{width:52%}
   body.m-dos #carr{width:52%;-webkit-mask-image:linear-gradient(to right,transparent 0,#000 10%);mask-image:linear-gradient(to right,transparent 0,#000 10%)}
   body.m-dos40 #mapa{width:42%}
   body.m-dos40 #carr{width:62%;-webkit-mask-image:linear-gradient(to right,transparent 0,#000 10%);mask-image:linear-gradient(to right,transparent 0,#000 10%)}
   body.m-carr #mapa{display:none}
-  body.m-mapa #carr{display:none}
-  #modo{position:fixed;left:50%;bottom:max(6px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9;min-width:44px;height:30px;padding:0 12px;border:0;border-radius:15px;background:rgba(20,26,34,.72);color:#dfe6ee;font:700 12px system-ui;opacity:.75}
-  #modo:active{opacity:1}
+  .leaflet-container{background:#0b0e12;font:11px system-ui}
+  .leaflet-control-container{display:none}
+  .flecha{filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}
+  #bm{position:absolute;left:max(6px,env(safe-area-inset-left));top:max(6px,env(safe-area-inset-top));z-index:5;display:flex;gap:6px}
+  #bm button,#modo{height:34px;min-width:44px;padding:0 12px;border:0;border-radius:17px;background:rgba(20,26,34,.78);color:#e8eef5;font:700 13px system-ui}
+  #bm button:active,#modo:active{background:rgba(60,72,88,.9)}
+  #modo{position:fixed;left:50%;bottom:max(6px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9;height:30px;font-size:12px;opacity:.75}
+  #attr{position:absolute;left:6px;bottom:4px;z-index:5;font:9px system-ui;color:rgba(255,255,255,.55);text-shadow:0 0 3px #000;pointer-events:none}
+  #msg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;color:#9fb0c3;font:600 13px system-ui;text-shadow:0 0 4px #000;pointer-events:none}
+  body.m-carr #bm,body.m-carr #attr,body.m-carr #msg{display:none}
 </style></head>
 <body class="m-dos">
-<iframe id="mapa" title="Mapa" allow="geolocation; fullscreen; wake-lock"></iframe>
+<div id="mapa">
+  <div id="lf"></div>
+  <div id="bm"><button id="b3d" aria-label="2D o 3D">2D</button><button id="bsat" aria-label="Mapa o satélite">Mapa</button></div>
+  <div id="msg">Esperando GPS…</div>
+  <div id="attr"></div>
+</div>
 <iframe id="carr" title="Carriles" allow="geolocation; fullscreen; wake-lock"></iframe>
 <button id="modo" aria-label="Cambiar vista">⇔</button>
+<script src="vendor/leaflet.js"></script>
 <script>
-/* Página dividida: mapa (3D-Driver, la raíz del repo) a la izquierda y Carriles a la derecha. Cada app pide su GPS (mismo origen, un solo permiso).
-   El destino viaja entre las dos por el código de enlace que ya comparten (d3d.linkcode). No se modifica ninguna de las dos apps.
-   Pulsa ⇔ para cambiar: mapa+carriles (60/40) · carriles grande (40/60) · solo carriles · solo mapa. Al elegir una sola, la otra se descarga (ahorra CPU y calor). */
-const MODOS=['m-dos','m-dos40','m-carr','m-mapa'], NOM=['Mapa + carriles','Carriles grande','Solo carriles','Solo mapa'];
-const $=id=>document.getElementById(id), rd=(k,d)=>{ try{ return localStorage.getItem(k)||d; }catch(e){ return d; } };
-const base=location.pathname.replace(/dashboard\/(index\.html)?$/,''), URL_MAPA=base, URL_CARR=base+'carriles/';
+/* Página dividida: mapa ligero a la izquierda (ruta azul + flecha roja, 2D o 3D, mapa o satélite) y Carriles a la derecha.
+   El mapa NO calcula nada: lee de Carriles (mismo origen) la ruta, la posición suavizada y el tema día/noche, así que la línea azul es la MISMA que la de carriles
+   y solo hay un GPS y un cálculo de ruta. No se modifica ninguna de las dos apps.
+   3D = el mismo mapa plano inclinado con CSS (perspectiva): no hay edificios en 3D, a cambio apenas pesa. */
+const $=id=>document.getElementById(id), rd=(k,d)=>{ try{ return localStorage.getItem(k)||d; }catch(e){ return d; } }, wr=(k,v)=>{ try{ localStorage.setItem(k,v); }catch(e){} };
+const MODOS=['m-dos','m-dos40','m-carr'], NOM=['Mapa + carriles','Carriles grande','Solo carriles'];
+const base=location.pathname.replace(/dashboard\/(index\.html)?$/,''), URL_CARR=base+'carriles/';
 let modo=Math.max(0,MODOS.indexOf(rd('dash.modo','m-dos')));
-function carga(f,url,on){ const el=$(f); if(on){ if(!el.getAttribute('src')) el.src=url; } else if(el.getAttribute('src')){ el.removeAttribute('src'); el.src='about:blank'; el.removeAttribute('src'); } }
-function aplica(){ document.body.className=MODOS[modo]; const m=MODOS[modo];
-  carga('carr',URL_CARR,m!=='m-mapa');
-  if(m==='m-carr'||m==='m-mapa') carga('mapa',URL_MAPA,m==='m-mapa'); else if(!$('mapa').getAttribute('src')) setTimeout(()=>{ if(MODOS[modo]==='m-dos'||MODOS[modo]==='m-dos40') carga('mapa',URL_MAPA,true); },2500);   /* primero carriles; el mapa entra 2,5 s después para no arrancar los dos a la vez */
-  $('modo').title=NOM[modo]; try{ localStorage.setItem('dash.modo',MODOS[modo]); }catch(e){} }
+function aplica(){ document.body.className=MODOS[modo]; $('modo').title=NOM[modo]; wr('dash.modo',MODOS[modo]); if(!$('carr').getAttribute('src')) $('carr').src=URL_CARR; if(MODOS[modo]!=='m-carr'){ dim(); } }
 $('modo').onclick=()=>{ modo=(modo+1)%MODOS.length; aplica(); };
-aplica();
+
+/* ---------- mapa ---------- */
+let en3d=rd('dash.3d','0')==='1', sat=rd('dash.sat','0')==='1', noche=false, mapa=null, capa=null, marca=null, ruta=null, rutaCasing=null, rutaSig='', hdS=0, hdOk=false, zObj=16, pos=null, ultHd=0;
+const PERSP=1100, TILT=48, ANCLA=0.72;   /* el coche queda al 72 % de la altura del panel */
+function urlCapa(){ return sat?'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}':('https://{s}.basemaps.cartocdn.com/'+(noche?'dark_all':'rastertiles/voyager')+'/{z}/{x}/{y}.png'); }
+function poneCapa(){ if(!mapa) return; if(capa) mapa.removeLayer(capa); capa=L.tileLayer(urlCapa(),{subdomains:'abcd',maxZoom:19,updateWhenIdle:false,updateWhenZooming:false,keepBuffer:1,detectRetina:false,crossOrigin:true}).addTo(mapa);
+  $('attr').textContent=sat?'© Esri · Maxar':'© OpenStreetMap · © CARTO'; $('b3d').textContent=en3d?'3D':'2D'; $('bsat').textContent=sat?'Satélite':'Mapa'; }
+function dim(){ const m=$('mapa'), W=m.clientWidth, H=m.clientHeight; if(!W||!H) return; const S=Math.ceil(Math.hypot(W,H)*(en3d?2.0:1.05)), lf=$('lf');
+  lf.style.width=lf.style.height=S+'px'; lf.style.left=(W/2-S/2)+'px'; lf.style.top=(H*ANCLA-S/2)+'px'; if(mapa) mapa.invalidateSize(false); giro(true); }
+function giro(f){ const lf=$('lf'), t=-hdS; lf.style.transform=(en3d?'perspective('+PERSP+'px) rotateX('+TILT+'deg) ':'')+'rotate('+t.toFixed(2)+'deg)'; if(marca){ const e=marca.getElement(); if(e) e.firstChild.style.transform='rotate('+hdS.toFixed(1)+'deg)'; } }
+function inicia(){
+  mapa=L.map('lf',{zoomControl:false,attributionControl:false,dragging:false,touchZoom:false,doubleClickZoom:false,scrollWheelZoom:false,boxZoom:false,keyboard:false,tap:false,zoomSnap:0.25,zoomAnimation:false,fadeAnimation:false,markerZoomAnimation:false,inertia:false,preferCanvas:false}).setView([43.26,-2.93],14,{animate:false});
+  const ic=L.divIcon({className:'',iconSize:[34,34],iconAnchor:[17,17],html:'<div style="width:34px;height:34px"><svg class="flecha" viewBox="0 0 34 34" width="34" height="34"><path d="M17 2 L30 31 L17 24 L4 31 Z" fill="#e5252a" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/></svg></div>'});
+  marca=L.marker([43.26,-2.93],{icon:ic,interactive:false,keyboard:false,zIndexOffset:1000}).addTo(mapa);
+  poneCapa(); dim(); }
+function pintaRuta(pts){ if(ruta){ mapa.removeLayer(ruta); mapa.removeLayer(rutaCasing); ruta=rutaCasing=null; } if(!pts||pts.length<2) return;
+  rutaCasing=L.polyline(pts,{color:'#fff',weight:11,opacity:.9,lineCap:'round',lineJoin:'round',interactive:false,smoothFactor:2}).addTo(mapa);
+  ruta=L.polyline(pts,{color:'#1a73e8',weight:7,opacity:1,lineCap:'round',lineJoin:'round',interactive:false,smoothFactor:2}).addTo(mapa); }
+
+/* ---------- datos de Carriles (mismo origen: se evalúa una función pequeña dentro de su ventana) ---------- */
+const SRC_POS="(function(){try{const f=(typeof fix!=='undefined')?fix:null;const r=(typeof esc!=='undefined'&&esc&&esc.real&&!esc.libre&&esc.ruta)?esc:null;const o={tema:(typeof temaAct!=='undefined'?temaAct:'dia'),spd:f?f.spd:0};"
+ +"if(r){const p=r.ruta.at(sCoche),ll=aLL(p.x,p.y,r.origen);o.lat=ll[0];o.lon=ll[1];o.hd=Math.atan2(p.hx,p.hy)*180/Math.PI;o.sig=r.ruta.len.toFixed(0)+'|'+r.ruta.pts.length+'|'+r.ruta.pts[0][0].toFixed(1);}"
+ +"else if(f){o.lat=f.lat;o.lon=f.lon;o.hd=(typeof f.hd==='number'&&isFinite(f.hd)&&f.spd>1.5)?f.hd:null;o.sig='';}"
+ +"return o;}catch(e){return null;}})()";
+const SRC_RUTA="(function(){try{const r=esc,p=r.ruta.pts,n=p.length,k=Math.max(1,Math.ceil(n/1200)),o=[];for(let i=0;i<n;i+=k){const l=aLL(p[i][0],p[i][1],r.origen);o.push([+l[0].toFixed(6),+l[1].toFixed(6)]);}const l=aLL(p[n-1][0],p[n-1][1],r.origen);o.push([+l[0].toFixed(6),+l[1].toFixed(6)]);return o;}catch(e){return null;}})()";
+function evalC(src){ try{ const w=$('carr').contentWindow; return w&&w.eval?w.eval(src):null; }catch(e){ return null; } }
+function leeCarr(){ return evalC(SRC_POS); }
+function leeRuta(){ return evalC(SRC_RUTA); }
+const angd=(a,b)=>((b-a+540)%360)-180;
+function tic(){ if(MODOS[modo]==='m-carr'||!mapa) return; const d=leeCarr(); if(!d||typeof d.lat!=='number') return; $('msg').style.display='none';
+  const nn=d.tema==='noche'; if(nn!==noche&&!sat){ noche=nn; poneCapa(); } else noche=nn;
+  if(d.sig!==rutaSig){ rutaSig=d.sig; pintaRuta(d.sig?leeRuta():null); }
+  if(typeof d.hd==='number'){ ultHd=d.hd; } const h=ultHd; if(!hdOk){ hdS=h; hdOk=true; } else hdS=(hdS+angd(hdS,h)*0.3+360)%360;
+  const z0=en3d?-0.6:0, zt=Math.max(14,Math.min(18,17.6-Math.log2(Math.max(d.spd||0,6)/6)*0.85))+z0; if(Math.abs(zt-zObj)>=0.25) zObj=Math.round(zt*4)/4;
+  const ll=[d.lat,d.lon]; marca.setLatLng(ll); mapa.setView(ll,zObj,{animate:false}); giro(); }
+$('b3d').onclick=()=>{ en3d=!en3d; wr('dash.3d',en3d?'1':'0'); $('b3d').textContent=en3d?'3D':'2D'; dim(); };
+$('bsat').onclick=()=>{ sat=!sat; wr('dash.sat',sat?'1':'0'); poneCapa(); };
+inicia(); aplica(); addEventListener('resize',dim); setInterval(tic,250);
 let wl=null; async function pideWake(){ try{ if('wakeLock' in navigator&&!wl){ wl=await navigator.wakeLock.request('screen'); wl.addEventListener('release',()=>{ wl=null; }); } }catch(e){ wl=null; } }
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden) pideWake(); }); ['pointerdown','touchstart'].forEach(e=>addEventListener(e,pideWake,{passive:true})); pideWake();
 </script></body></html>
