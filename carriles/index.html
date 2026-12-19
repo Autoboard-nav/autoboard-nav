@@ -220,7 +220,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-19 · 17:50 · sentido contrario: tras dar la vuelta se recalcula en vez de retroceder por la ruta';
+const VERSION='2026-12-19 · 18:40 · sentido contrario, retenciones como incidentes y coche más suave';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -1263,7 +1263,7 @@ const Mini=(function(){
   /* ---- modo alerta: si hay un corte, retención fuerte o aviso por delante en la ruta, el minimapa se agranda y muestra el tramo desde el coche hasta el problema, con su distancia; al tocarlo se abren las alternativas. Solo se dibuja cuando hay algo ---- */
   function evento(E){ let best=null; const cand=[];
     if(typeof Inc!=='undefined'&&Inc.ruta===E.ruta&&Inc.lista) for(const q of Inc.lista){ if(q.s1<sCoche-5||q.s0-sCoche>25000) continue; cand.push({s0:q.s0,s1:Math.max(q.s1,q.s0+30),ico:q.ico||'⚠️',txt:q.nom||'Aviso',col:'#ff9f0a',k:'i'+Math.round(q.s0/100)}); }
-    for(const t of (E.trafico||[])){ const cie=t.cat==='ROAD_CLOSURE'; if(!(cie||t.mag>=3)) continue; if(t.s1<sCoche-5||t.s0-sCoche>40000) continue; cand.push({s0:t.s0,s1:t.s1,ico:cie?'⛔':'🚗',txt:cie?'Carretera cortada':'Retención'+(t.delay>=60?' · +'+Math.round(t.delay/60)+' min':''),col:cie?'#b3001b':'#ff3b30',k:'t'+Math.round(t.s0/100)}); }
+    for(const t of (E.trafico||[])){ const cie=t.cat==='ROAD_CLOSURE'; if(!(cie||t.mag>=3||(t.mag>=2&&t.delay>=120))) continue; if(t.s1<sCoche-5||t.s0-sCoche>40000) continue; cand.push({s0:t.s0,s1:t.s1,ico:cie?'⛔':'🚗',txt:cie?'Carretera cortada':'Retención'+(t.delay>=60?' · +'+Math.round(t.delay/60)+' min':''),col:cie?'#b3001b':'#ff3b30',k:'t'+Math.round(t.s0/100)}); }
     for(const c of cand) if(!best||c.s0<best.s0) best=c; return best; }
   function tam(w,h){ cv.style.width=w+'px'; cv.style.height=h+'px'; cv.width=Math.round(w*dpr); cv.height=Math.round(h*dpr); }
   function entraA(){ AW=Math.round(Math.max(200,Math.min(360,innerWidth*0.36))); AH=Math.round(Math.max(330,Math.min(560,innerHeight*0.72))); modoA=true; tam(AW,AH); cv.style.pointerEvents='auto'; cv.style.cursor='pointer'; }
@@ -1695,7 +1695,7 @@ const Enlace=(function(){
    muestran debajo de los carteles de maniobra los 2 más cercanos a ≤10 km. Solo con ruta de TomTom (no en conducción libre). */
 const Inc=(function(){
   const E={lista:[],t:0,sHasta:0,pend:false,ruta:null,err:'',n:null,txt:'',tPinta:0};
-  const TIPOS={1:['⚠️','Accidente'],7:['🚧','Carril cortado'],8:['⛔','Carretera cortada'],9:['🚧','Obras'],14:['🚗','Vehículo averiado']};
+  const TIPOS={1:['⚠️','Accidente'],6:['🚗','Retención'],7:['🚧','Carril cortado'],8:['⛔','Carretera cortada'],9:['🚧','Obras'],14:['🚗','Vehículo averiado']};
   const VENT=12000, VISTA=10000, PASO_S=90000;
   E.estado=()=>E.err?E.err:(E.n===null?'sin datos aún':(E.n?E.n+' en '+Math.round(VISTA/1000)+' km':'ninguno'));
   E.reinicia=()=>{ E.lista=[]; E.t=0; E.ruta=null; E.err=''; E.n=null; E.sHasta=0; E.pinta(true); };
@@ -1704,7 +1704,7 @@ const Inc=(function(){
       const d=Math.hypot(x-(a[0]+dx*t),y-(a[1]+dy*t)); if(!mejor||d<mejor.d) mejor={d,s:C[i]+Math.sqrt(L2)*t,hx:dx/Math.sqrt(L2),hy:dy/Math.sqrt(L2)}; } return mejor; }
   function indices(sA,sB){ const C=esc.ruta.cum; let lo=0,hi=C.length-1; while(lo<hi){ const m=(lo+hi)>>1; if(C[m]<sA) lo=m+1; else hi=m; } let i0=Math.max(0,lo-2); let j=i0; while(j<C.length-1&&C[j]<sB) j++; return [i0,Math.min(C.length-1,j+1)]; }
   E.procesa=function(json,sA,sB){ const out=[], [i0,i1]=indices(sA-100,sB+100);
-    for(const it of (json&&json.incidents)||[]){ const pr=it.properties||{}, cat=pr.iconCategory, tp=TIPOS[cat]; if(!tp||!it.geometry) continue;
+    for(const it of (json&&json.incidents)||[]){ const pr=it.properties||{}, cat=pr.iconCategory, tp=TIPOS[cat]; if(!tp||!it.geometry) continue; if(cat===6&&(pr.magnitudeOfDelay||0)<2) continue;
       const co=it.geometry.type==='Point'?[it.geometry.coordinates]:(it.geometry.coordinates||[]); if(!co.length) continue;
       const xy=co.map(c=>aXY(c[1],c[0],esc.origen)), a=proyecta(xy[0][0],xy[0][1],i0,i1-1); if(!a||a.d>35) continue;
       let s1=a.s, sentido=true;
@@ -1719,7 +1719,7 @@ const Inc=(function(){
     const lo=aLL(mnx-500,mny-500,esc.origen), hi=aLL(mxx+500,mxy+500,esc.origen);    /* aLL devuelve [lat,lon] */
     const bbox=[lo[1],lo[0],hi[1],hi[0]].map(v=>v.toFixed(5)).join(',');
     const fields=encodeURIComponent('{incidents{type,geometry{type,coordinates},properties{iconCategory,magnitudeOfDelay,events{description,iconCategory},from,to,length,delay,roadNumbers}}}');
-    const u='https://api.tomtom.com/traffic/services/5/incidentDetails?key='+k+'&bbox='+bbox+'&fields='+fields+'&language=es-ES&categoryFilter=1,7,8,9,14&timeValidityFilter=present';
+    const u='https://api.tomtom.com/traffic/services/5/incidentDetails?key='+k+'&bbox='+bbox+'&fields='+fields+'&language=es-ES&categoryFilter=1,6,7,8,9,14&timeValidityFilter=present';
     const r=await fetch(u); if(!r.ok) throw new Error('TomTom '+r.status); const j=await r.json(); return {lista:E.procesa(j,sA,sB),sB}; }
   /* conducción libre (sin destino): no hay ruta por delante, así que se buscan incidentes en un cuadro de 10 km hacia el rumbo, de nuestra misma carretera (ref) y en nuestro sentido; la distancia es en línea recta */
   const refsDe=t=>String((t&&(t.ref||''))||'').split(/[;,]/).map(v=>v.replace(/\s+/g,'').toUpperCase()).filter(Boolean);
@@ -1727,9 +1727,9 @@ const Inc=(function(){
   async function consultaLibre(){ const k=await claveTT(); if(!k) throw new Error('sin clave'); const h=fix.hd*DEG, hx=Math.sin(h), hy=Math.cos(h), o={lat:fix.lat,lon:fix.lon};
     const c=aLL(hx*5000,hy*5000,o), lo=aLL(hx*5000-5600,hy*5000-5600,o), hi=aLL(hx*5000+5600,hy*5000+5600,o), bbox=[lo[1],lo[0],hi[1],hi[0]].map(v=>v.toFixed(5)).join(',');
     const fields=encodeURIComponent('{incidents{type,geometry{type,coordinates},properties{iconCategory,magnitudeOfDelay,events{description,iconCategory},roadNumbers}}}');
-    const u='https://api.tomtom.com/traffic/services/5/incidentDetails?key='+k+'&bbox='+bbox+'&fields='+fields+'&language=es-ES&categoryFilter=1,7,8,9,14&timeValidityFilter=present';
+    const u='https://api.tomtom.com/traffic/services/5/incidentDetails?key='+k+'&bbox='+bbox+'&fields='+fields+'&language=es-ES&categoryFilter=1,6,7,8,9,14&timeValidityFilter=present';
     const ac=new AbortController(), tm=setTimeout(()=>ac.abort(),15000); let r; try{ r=await fetch(u,{signal:ac.signal}); } finally{ clearTimeout(tm); } if(!r.ok) throw new Error('TomTom '+r.status); const j=await r.json();
-    const refs=viaActual(), out=[]; for(const it of (j&&j.incidents)||[]){ const pr=it.properties||{}, tp=TIPOS[pr.iconCategory]; if(!tp||!it.geometry) continue;
+    const refs=viaActual(), out=[]; for(const it of (j&&j.incidents)||[]){ const pr=it.properties||{}, tp=TIPOS[pr.iconCategory]; if(!tp||!it.geometry) continue; if(pr.iconCategory===6&&(pr.magnitudeOfDelay||0)<2) continue;
       const co=it.geometry.type==='Point'?[it.geometry.coordinates]:(it.geometry.coordinates||[]); if(!co.length) continue;
       const a=aXY(co[0][1],co[0][0],o), d=a[0]*hx+a[1]*hy, lat=Math.abs(a[0]*hy-a[1]*hx); if(d<-30||d>10000) continue;
       const rn=(pr.roadNumbers||[]).map(v=>String(v).replace(/\s+/g,'').toUpperCase()), casa=refs.length&&rn.length?rn.some(v=>refs.includes(v)):null;
