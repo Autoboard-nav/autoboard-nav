@@ -4,7 +4,7 @@
   "short_name": "AutoBoard",
   "description": "Mapa 3D de navegación para el coche",
   "start_url": "./index.html",
-  "scope": "./",
+  "scope": "./index.html",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#151a20",
