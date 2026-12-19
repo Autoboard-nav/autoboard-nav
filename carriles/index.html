@@ -132,6 +132,7 @@ body.dash #sigCalle,body.dash #sigDist{font-size:clamp(10px,1.7vh,12px)}
 body.dash #avInc,body.dash #avTramo,body.dash #avTraf,body.dash #avAlt{padding:5px 9px;gap:6px;font-size:clamp(10px,1.8vh,12px)}
 body.dash #avTramo .tr1,body.dash #avTraf,body.dash #avAlt{font-size:clamp(10px,1.8vh,12px)}
 body.dash #avTramo{gap:4px}
+body.dash #avInc,body.dash #avTraf{display:none!important}   /* el aviso de obras/retención/accidente sale solo en el mapa del dashboard */
 body.dash #barra{left:50%;transform:translateX(-50%);gap:12px;padding:6px 12px}
 body.dash #barra b{font-size:clamp(16px,2.8vh,22px)}
 body.dash #limite{left:50%;transform:translateX(-50%);bottom:max(62px,calc(env(safe-area-inset-bottom) + 54px))}
@@ -245,7 +246,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-19 · 23:40 · dashboard: avisos y rutas alternativas en el mapa';
+const VERSION='2026-12-19 · 23:55 · dashboard: avisos y rutas alternativas en el mapa (sin duplicar en carriles)';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
