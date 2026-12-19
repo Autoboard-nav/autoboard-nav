@@ -113,6 +113,19 @@ body.dia #bLupa{background:rgba(227,232,238,.96);border-color:#c7cfd8}
 #dest button{background:#262c34;color:var(--txt);border:0;border-radius:10px;padding:11px 14px;font:600 15px system-ui}
 #destL{display:flex;flex-direction:column;gap:6px;margin-top:8px;max-height:45vh;overflow:auto}
 #destL button{text-align:left}
+/* dentro del dashboard dividido (?dash=1): paneles más pequeños; el nombre de la vía lo pinta el dashboard en el centro de toda la pantalla */
+body.dash #calleAct{display:none!important}
+body.dash #panel{width:clamp(150px,23vw,205px);gap:5px;left:max(54px,env(safe-area-inset-left));top:max(46px,calc(env(safe-area-inset-top) + 36px))}
+body.dash #cruceBox{height:clamp(90px,24vh,150px)}
+body.dash #man{padding:5px 9px;gap:8px}
+body.dash #manIco{width:32px;height:32px}
+body.dash #manDist{font-size:clamp(17px,3.2vh,24px)}
+body.dash #manCalle{font-size:clamp(10px,1.7vh,12px);max-width:120px;margin-top:1px}
+body.dash #carrilesBox{padding:4px 6px}
+body.dash #carrilesBox canvas{height:clamp(30px,6.5vh,46px)}
+body.dash #sig{padding:4px 9px;gap:7px}
+body.dash #sigIco{width:20px;height:20px}
+body.dash #sigCalle,body.dash #sigDist{font-size:clamp(10px,1.7vh,12px)}
 @media (max-aspect-ratio:1/1){#panel{width:clamp(210px,46vw,300px)}}
 </style></head>
 <body>
@@ -222,7 +235,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-19 · 19:35 · sentido contrario: no se juzga dentro de glorietas ni por debajo de 4 m/s';
+const VERSION='2026-12-19 · 20:50 · modo dashboard: paneles más pequeños (?dash=1)';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -1680,6 +1693,7 @@ $('aInst').onclick=async()=>{ if(instPrompt){ instPrompt.prompt(); try{ await in
 $('aSuave').onclick=()=>{ CFG.suave=((CFG.suave||0)+1)%3; guardaCfg(); refAj(); };
 const q=new URLSearchParams(location.search);
 if(q.get('tema')) CFG.tema=q.get('tema');
+if(q.get('dash')==='1') document.body.classList.add('dash');
 aplicaTema();
 window.CarrilesNav={esp:()=>esc&&esc.esp,osm:()=>esc&&esc.osm?{hasta:esc.osm.hasta,ok:esc.osm.ok,fallos:esc.osm.fallos,vias:esc.osm.vias,zebras:esc.zebras.length}:null,escenarioReal,onFix,fijaDest,arrancaReal,cargar,escenarioA,escenarioB,mkRoad,mkPath,setS:s=>{ sCoche=s; },getS:()=>sCoche,pausa:v=>{ pausa=!!v; },estado:()=>({s:sCoche,v:vel*3.6})};
 cargar(q.get('esc')==='B'?escenarioB():escenarioA()); if(q.get('esc')==='B') $('esc').value='B';

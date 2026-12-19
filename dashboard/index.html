@@ -22,6 +22,8 @@
   #bm{position:absolute;left:max(6px,env(safe-area-inset-left));top:max(6px,env(safe-area-inset-top));z-index:5;display:flex;gap:6px}
   #bm button,#modo{height:34px;min-width:44px;padding:0 12px;border:0;border-radius:17px;background:rgba(20,26,34,.78);color:#e8eef5;font:700 13px system-ui}
   #bm button:active,#modo:active{background:rgba(60,72,88,.9)}
+  #calle{position:fixed;left:50%;top:max(8px,env(safe-area-inset-top));transform:translateX(-50%);z-index:8;display:none;max-width:44vw;padding:6px 18px;border-radius:12px;background:rgba(20,26,34,.82);color:#f1f5f9;font:650 clamp(15px,3.3vh,22px) system-ui;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 2px 10px rgba(0,0,0,.45);pointer-events:none}
+  #calle.via{background:#b45309;color:#fff}
   #modo{position:fixed;left:50%;bottom:max(6px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9;height:30px;font-size:12px;opacity:.75}
   #attr{position:absolute;left:6px;bottom:4px;z-index:5;font:9px system-ui;color:rgba(255,255,255,.55);text-shadow:0 0 3px #000;pointer-events:none}
   #msg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;color:#9fb0c3;font:600 13px system-ui;text-shadow:0 0 4px #000;pointer-events:none}
@@ -35,6 +37,7 @@
   <div id="attr"></div>
 </div>
 <iframe id="carr" title="Carriles" allow="geolocation; fullscreen; wake-lock"></iframe>
+<div id="calle"></div>
 <button id="modo" aria-label="Cambiar vista">⇔</button>
 <script src="vendor/leaflet.js"></script>
 <script>
@@ -44,7 +47,7 @@
    3D = el mismo mapa plano inclinado con CSS (perspectiva): no hay edificios en 3D, a cambio apenas pesa. */
 const $=id=>document.getElementById(id), rd=(k,d)=>{ try{ return localStorage.getItem(k)||d; }catch(e){ return d; } }, wr=(k,v)=>{ try{ localStorage.setItem(k,v); }catch(e){} };
 const MODOS=['m-dos','m-dos40','m-carr'], NOM=['Mapa + carriles','Carriles grande','Solo carriles'];
-const base=location.pathname.replace(/dashboard\/(index\.html)?$/,''), URL_CARR=base+'carriles/';
+const base=location.pathname.replace(/dashboard\/(index\.html)?$/,''), URL_CARR=base+'carriles/?real=1&dash=1';
 let modo=Math.max(0,MODOS.indexOf(rd('dash.modo','m-dos')));
 function aplica(){ document.body.className=MODOS[modo]; $('modo').title=NOM[modo]; wr('dash.modo',MODOS[modo]); if(!$('carr').getAttribute('src')) $('carr').src=URL_CARR; if(MODOS[modo]!=='m-carr'){ dim(); } }
 $('modo').onclick=()=>{ modo=(modo+1)%MODOS.length; aplica(); };
@@ -72,12 +75,15 @@ const SRC_POS="(function(){try{const f=(typeof fix!=='undefined')?fix:null;const
  +"if(r){const p=r.ruta.at(sCoche),ll=aLL(p.x,p.y,r.origen);o.lat=ll[0];o.lon=ll[1];o.hd=Math.atan2(p.hx,p.hy)*180/Math.PI;o.sig=r.ruta.len.toFixed(0)+'|'+r.ruta.pts.length+'|'+r.ruta.pts[0][0].toFixed(1);}"
  +"else if(f){o.lat=f.lat;o.lon=f.lon;o.hd=(typeof f.hd==='number'&&isFinite(f.hd)&&f.spd>1.5)?f.hd:null;o.sig='';}"
  +"return o;}catch(e){return null;}})()";
+const SRC_CALLE="(function(){try{const e=document.getElementById('calleAct');return e?{t:e.textContent,via:e.classList.contains('via')}:null;}catch(x){return null;}})()";
 const SRC_RUTA="(function(){try{const r=esc,p=r.ruta.pts,n=p.length,k=Math.max(1,Math.ceil(n/1200)),o=[];for(let i=0;i<n;i+=k){const l=aLL(p[i][0],p[i][1],r.origen);o.push([+l[0].toFixed(6),+l[1].toFixed(6)]);}const l=aLL(p[n-1][0],p[n-1][1],r.origen);o.push([+l[0].toFixed(6),+l[1].toFixed(6)]);return o;}catch(e){return null;}})()";
 function evalC(src){ try{ const w=$('carr').contentWindow; return w&&w.eval?w.eval(src):null; }catch(e){ return null; } }
 function leeCarr(){ return evalC(SRC_POS); }
 function leeRuta(){ return evalC(SRC_RUTA); }
 const angd=(a,b)=>((b-a+540)%360)-180;
-function tic(){ if(MODOS[modo]==='m-carr'||!mapa) return; const d=leeCarr(); if(!d||typeof d.lat!=='number') return; $('msg').style.display='none';
+let calleT='', calleV=false;
+function calle(){ const c=evalC(SRC_CALLE), t=c&&c.t||'', v=!!(c&&c.via); if(t!==calleT){ calleT=t; $('calle').textContent=t; $('calle').style.display=t?'block':'none'; } if(v!==calleV){ calleV=v; $('calle').classList.toggle('via',v); } }
+function tic(){ calle(); if(MODOS[modo]==='m-carr'||!mapa) return; const d=leeCarr(); if(!d||typeof d.lat!=='number') return; $('msg').style.display='none';
   const nn=d.tema==='noche'; if(nn!==noche&&!sat){ noche=nn; poneCapa(); } else noche=nn;
   if(d.sig!==rutaSig){ rutaSig=d.sig; pintaRuta(d.sig?leeRuta():null); }
   if(typeof d.hd==='number'){ ultHd=d.hd; } const h=ultHd; if(!hdOk){ hdS=h; hdOk=true; } else hdS=(hdS+angd(hdS,h)*0.3+360)%360;
