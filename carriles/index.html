@@ -222,7 +222,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-19 · 19:20 · etiqueta «Vas por X · ruta: Y» cuando vas por otra vía que la de la ruta';
+const VERSION='2026-12-19 · 19:35 · sentido contrario: no se juzga dentro de glorietas ni por debajo de 4 m/s';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -1185,8 +1185,9 @@ function onFix(p){
     if(bj>=0){ bi=bj; bd=Math.hypot(pts[bj][0]-x,pts[bj][1]-y); } }
   esc._bd=bd;   /* distancia (m) del GPS al eje de la ruta en este fix: la usa Via */
   /* sentido contrario: tras dar la vuelta se circula por la misma carretera de la ruta pero al revés; la posición «cuadra» con la ruta y el coche retrocedía por ella. Con rumbo válido y >3 m/s, 3 fixes seguidos a más de ~120° del sentido de la ruta cuentan como fuera de ruta */
-  let contra=false; if(bi>=0&&bd<tol&&!esc.libre&&fix.spd>3&&Number.isFinite(fix.hd)&&fix.acc<=40){ const a=pts[Math.max(0,bi-1)], b=pts[Math.min(pts.length-1,bi+1)], dx=b[0]-a[0], dy=b[1]-a[1], L=Math.hypot(dx,dy); if(L>3){ const dot=(dx*Math.sin(fix.hd*DEG)+dy*Math.cos(fix.hd*DEG))/L; contra=dot<-0.5; } }
-  else if(bi>=0&&bd<tol&&!esc.libre&&fix.spd>3&&fix.acc<=40&&cum[bi]<sGPS-4) contra=true;   /* sin rumbo válido: la posición retrocede por la ruta yendo a más de 3 m/s */
+  const enRotonda=!!(esc.rots&&esc.rots.some(r=>Math.hypot(x-r.x,y-r.y)<r.R+20));   /* en una glorieta el rumbo gira 270° y el GPS lo sigue con retraso: no se juzga el sentido */
+  let contra=false; if(bi>=0&&bd<tol&&!esc.libre&&!enRotonda&&fix.spd>4&&Number.isFinite(fix.hd)&&fix.acc<=30){ const a=pts[Math.max(0,bi-1)], b=pts[Math.min(pts.length-1,bi+1)], dx=b[0]-a[0], dy=b[1]-a[1], L=Math.hypot(dx,dy); if(L>3){ const dot=(dx*Math.sin(fix.hd*DEG)+dy*Math.cos(fix.hd*DEG))/L; contra=dot<-0.5; } }
+  else if(bi>=0&&bd<tol&&!esc.libre&&!enRotonda&&fix.spd>4&&fix.acc<=30&&cum[bi]<sGPS-4) contra=true;   /* sin rumbo válido: la posición retrocede por la ruta yendo a más de 3 m/s */
   if(contra) contraN++; else contraN=0; if(contraN>=3){ bi=-1; fuera=Math.max(fuera,2); }
   if(bi>=0&&bd<tol){ sGPS=cum[bi]; fuera=0; const lv=esc.limiteAt(sGPS); if(lv!=='–') esc._lv=lv;
     /* vía paralela (p. ej. autopista y carretera de al lado): dentro de la tolerancia de 35 m el GPS sigue «en ruta» aunque vayamos por otra vía. Si con buena precisión llevamos ~6 s a más de 16 m del eje, se recalcula */
