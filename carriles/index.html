@@ -245,7 +245,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-19 · 23:05 · dashboard: avisos más pequeños, panel de alerta más estrecho, línea azul restaurada';
+const VERSION='2026-12-19 · 23:40 · dashboard: avisos y rutas alternativas en el mapa';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -1353,9 +1353,8 @@ const Mini=(function(){
   function paso(){
     const on=CFG.mm!==false&&esc&&esc.real&&!esc.libre&&esc.ruta&&esc.origen&&fix;
     if(!on){ if(vis&&cv){ cv.style.display='none'; vis=false; } return; }
-    const now=performance.now(); if(now-t0<500) return; t0=now; if(!cv) crea(); if(!vis){ cv.style.display='block'; vis=true; }
+    const now=performance.now(); if(now-t0<500) return; t0=now; if(DASH_SINMINI){ dashPaso(); if(vis&&cv){ cv.style.display='none'; vis=false; } if(modoA) saleA(); return; } if(!cv) crea(); if(!vis){ cv.style.display='block'; vis=true; }
     { const E0=esc, ev=evento(E0); if(ev&&!desc.has(ev.k)){ if(!modoA) entraA(); evA=ev; try{ Alt.precarga(E0,ev.k); }catch(e){} if(!pitado.has(ev.k)){ pitado.add(ev.k); try{ if(CFG.pitidos!==false) Pit.toca('aviso'); }catch(e){} } pintaAlerta(E0,ev,document.body.classList.contains('dia')); return; } if(modoA) saleA(); }
-    if(DASH_SINMINI){ if(vis&&cv){ cv.style.display='none'; vis=false; } return; }
     const E=esc, dia=document.body.classList.contains('dia'), s2=(E.trafico||[]).map(t=>Math.round(t.s0/50)+'-'+Math.round(t.s1/50)+t.mag).join()+(dia?'d':'n');
     if(!E._mmV) E._mmV=vista(E); if(V!==E._mmV||sig!==s2){ sucio=true; V=E._mmV; sig=s2; }
     if(sucio){ pinta(E,dia); sucio=false; }
@@ -1365,7 +1364,22 @@ const Mini=(function(){
     const p=E.ruta.at(sCoche), c=pant(V,p.x,p.y), a=Math.atan2(p.hx*V.c-p.hy*V.sn, p.hx*V.sn+p.hy*V.c);   /* rumbo de la ruta en pantalla */
     g.save(); g.translate(c[0],c[1]); g.rotate(a); g.beginPath(); g.moveTo(0,-7); g.lineTo(5,5.5); g.lineTo(0,2.6); g.lineTo(-5,5.5); g.closePath(); g.fillStyle='#ff3b30'; g.fill(); g.lineWidth=1.4; g.strokeStyle='#fff'; g.lineJoin='round'; g.stroke(); g.restore();
   }
-  return {paso,oculta(){ if(cv) cv.style.display='none'; vis=false; },reinicia(){ t0=0; sucio=true; desc.clear(); pitado.clear(); }};
+    /* ===== dashboard: el aviso (obras/retención/corte) y las rutas alternativas se enseñan en el mapa del dashboard, no en este panel ===== */
+  let ultK='';
+  function dashOk(){ const E=esc; return E&&E.real&&!E.libre&&E.ruta&&E.origen&&fix&&CFG.mm!==false; }
+  function dashPaso(){ if(!dashOk()) return; const E=esc, ev=evento(E); if(ev&&!desc.has(ev.k)){ try{ Alt.precarga(E,ev.k); }catch(e){} if(!pitado.has(ev.k)){ pitado.add(ev.k); try{ if(CFG.pitidos!==false) Pit.toca('aviso'); }catch(e){} } } }
+  function dashEstado(){ if(!dashOk()) return null; const E=esc, ev=evento(E); if(!ev||desc.has(ev.k)) return null; ultK=ev.k; const pre=Alt.cache(E), D=pre&&pre.D;
+    return {k:ev.k,ico:ev.ico,txt:ev.txt,col:ev.col,d:Math.round(ev.s0-sCoche),nr:D?D.rutas.length:(pre&&pre.fail?0:-1)}; }
+  function dashGeom(){ if(!dashOk()) return null; const E=esc, ev=evento(E); if(!ev||desc.has(ev.k)) return null; const LL=p=>{ const q=aLL(p[0],p[1],E.origen); return [+q[0].toFixed(5),+q[1].toFixed(5)]; };
+    const sA=sCoche, sB=Math.min(E.ruta.len,Math.max(ev.s1+400,sA+200)), paso=Math.max(12,(sB-sA)/450), pts=(a,b)=>{ const o=[]; for(let s=a;s<b;s+=paso){ const q=E.ruta.at(s); o.push(LL([q.x,q.y])); } const q=E.ruta.at(b); o.push(LL([q.x,q.y])); return o; };
+    const thin=xy=>{ const r=[]; const k=Math.max(1,Math.ceil(xy.length/450)); for(let i=0;i<xy.length;i+=k) r.push(LL(xy[i])); r.push(LL(xy[xy.length-1])); return r; };
+    const pre=Alt.cache(E), D=pre&&pre.D, R=D?D.rutas:null, ev1=Math.min(Math.max(ev.s1,ev.s0+30),sB), ev0=Math.min(Math.max(ev.s0,sA),ev1-1);
+    return {k:ev.k,ico:ev.ico,txt:ev.txt,col:ev.col,d:Math.round(ev.s0-sCoche),base:pts(sA,sB),evt:pts(ev0,ev1),
+      jams:(E.trafico||[]).filter(t=>t.s1>sA&&t.s0<sB).map(t=>({m:t.cat==='ROAD_CLOSURE'?2:(t.mag>=3?1:0),p:pts(Math.max(t.s0,sA),Math.min(t.s1,sB))})),
+      rutas:R?R.map((q,i)=>({i,col:i===0?'#1a73e8':q.col,nom:i===0?'Actual':String(q.nom||'').replace(/<[^>]*>/g,''),txt:String(q.txt||'').replace(/<[^>]*>/g,''),xy:i===0?null:thin(q.xy)})):null}; }
+  function dashUsa(i){ const E=esc, pre=E&&Alt.cache(E); if(pre&&pre.D&&Alt.usaIdx(pre.D,i)){ if(ultK) desc.add(ultK); return true; } return false; }
+  function dashDescarta(){ if(ultK) desc.add(ultK); }
+  return {paso,dashEstado,dashGeom,dashUsa,dashDescarta,oculta(){ if(cv) cv.style.display='none'; vis=false; },reinicia(){ t0=0; sucio=true; desc.clear(); pitado.clear(); }};
 })();
 /* ===== radar de tramo: lista (OSM + propios), aviso con media en vivo, barra de progreso y banda naranja en el arcén ===== */
 let TRAMOS=[]; try{ TRAMOS=JSON.parse(localStorage.getItem('carriles_tramos')||'[]')||[]; }catch(e){ TRAMOS=[]; } let tramosVer=1, tramoIni=null;
