@@ -44,6 +44,7 @@
   <div class="f"><span>Capa</span><button id="bsat"></button></div>
   <div class="f"><span>Cámara carriles</span><button id="hCam"></button></div>
   <div class="f"><span>Ajustes de carriles</span><button id="hAj">Abrir</button></div>
+  <div class="f"><span>Claves API</span><button id="hCl">Abrir</button></div>
 </div>
 <script src="vendor/leaflet.js"></script>
 <script>
@@ -62,6 +63,7 @@ $('carr').addEventListener('load',cfgCarr);
 $('ajd').onclick=()=>{ const h=$('hoja'); h.style.display=h.style.display==='block'?'none':'block'; refHoja(); };
 $('hVista').onclick=()=>{ modo=(modo+1)%MODOS.length; aplica(); };
 $('hAj').onclick=()=>{ evalC("document.getElementById('bAj').click()"); $('hoja').style.display='none'; };
+$('hCl').onclick=()=>{ evalC("Claves.abre()"); $('hoja').style.display='none'; };
 $('hCam').onclick=()=>{ evalC("document.getElementById('bCam').click()"); refHoja(); };
 function refHoja(){ $('hVista').textContent=NOM[modo]; $('b3d').textContent=en3d?'3D':'2D'; $('bsat').textContent=sat?'Satélite':'Mapa'; const i=evalC("(typeof CFG!=='undefined')?CFG.incl:0"); $('hCam').textContent=i?i+'°':'Cambiar'; }
 
