@@ -113,9 +113,12 @@ body.dia #bLupa{background:rgba(227,232,238,.96);border-color:#c7cfd8}
 #dest button{background:#262c34;color:var(--txt);border:0;border-radius:10px;padding:11px 14px;font:600 15px system-ui}
 #destL{display:flex;flex-direction:column;gap:6px;margin-top:8px;max-height:45vh;overflow:auto}
 #destL button{text-align:left}
-/* dentro del dashboard dividido (?dash=1): paneles más pequeños; el nombre de la vía lo pinta el dashboard en el centro de toda la pantalla */
-body.dash #calleAct{display:none!important}
-body.dash #panel{width:clamp(150px,23vw,205px);gap:5px;left:max(54px,env(safe-area-inset-left));top:max(46px,calc(env(safe-area-inset-top) + 36px))}
+/* dentro del dashboard dividido (?dash=1): el iframe ocupa TODA la pantalla y es transparente; la escena (carretera y coche) se desplaza a la derecha y se difumina por la izquierda sobre el mapa.
+   Los paneles y la barra de llegada quedan centrados, a caballo entre los dos mapas; el nombre de la vía lo pinta el dashboard arriba en el centro; la cámara y los botones extra están en los ajustes del dashboard */
+html.dash,html.dash body{background:transparent!important}
+html.dash #escena,html.dash #coche3d{-webkit-mask-image:linear-gradient(to right,transparent var(--f0,30%),#000 var(--f1,52%));mask-image:linear-gradient(to right,transparent var(--f0,30%),#000 var(--f1,52%))}
+body.dash #calleAct,body.dash #bCam,body.dash #bVel,body.dash #bAj,body.dash #bMas,body.dash #ctl select{display:none!important}
+body.dash #panel{width:clamp(150px,23vw,205px);gap:5px;left:50%;transform:translateX(-50%);top:max(46px,calc(env(safe-area-inset-top) + 36px))}
 body.dash #cruceBox{height:clamp(90px,24vh,150px)}
 body.dash #man{padding:5px 9px;gap:8px}
 body.dash #manIco{width:32px;height:32px}
@@ -126,6 +129,9 @@ body.dash #carrilesBox canvas{height:clamp(30px,6.5vh,46px)}
 body.dash #sig{padding:4px 9px;gap:7px}
 body.dash #sigIco{width:20px;height:20px}
 body.dash #sigCalle,body.dash #sigDist{font-size:clamp(10px,1.7vh,12px)}
+body.dash #barra{left:50%;transform:translateX(-50%);gap:12px;padding:6px 12px}
+body.dash #barra b{font-size:clamp(16px,2.8vh,22px)}
+body.dash #limite{left:50%;transform:translateX(-50%);bottom:max(62px,calc(env(safe-area-inset-bottom) + 54px))}
 @media (max-aspect-ratio:1/1){#panel{width:clamp(210px,46vw,300px)}}
 </style></head>
 <body>
@@ -235,7 +241,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-19 · 20:50 · modo dashboard: paneles más pequeños (?dash=1)';
+const VERSION='2026-12-19 · 21:15 · dashboard: paneles y llegada centrados entre los dos mapas';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -342,11 +348,12 @@ function camAjustada(){ const inc=Math.max(15,Math.min(75,CFG.incl||28)); let pi
   const hM=Math.max(11,26+(pit-62)*0.6)/z*kVel, bM=Math.max(11,22+(pit-62)*0.5)/z*kVel;
   camEf.pitch=pit; camEf.h=PARADO_H+(hM-PARADO_H)*e; camEf.back=PARADO_BACK+(bM-PARADO_BACK)*e; camEf.fov=cam.fov; return camEf; }
 let camX=0,camY=0,hx=0,hy=1,CX=0,CY=0,FP=1,sinA=0,cosA=1,pitchRad=0;
+var DASH_CX=null;   /* dashboard dividido: el dashboard fija aquí el centro horizontal de la escena (fracción del ancho) */
 function ponCamara(px,py,hdx,hdy,c,carY,cxF){
   c=c||cam; hx=hdx; hy=hdy; pitchRad=c.pitch*Math.PI/180; sinA=Math.sin(pitchRad); cosA=Math.cos(pitchRad); camH=c.h;
   camX=px-hx*c.back; camY=py-hy*c.back; FP=c.fov*VH;
   const dep=c.back*cosA+c.h*sinA, up=c.back*sinA-c.h*cosA;
-  CX=VW*(cxF==null?(W>=H?0.62:0.52):cxF); CY=VH*(carY==null?0.78:carY)+FP*up/dep;
+  CX=VW*(cxF==null?(DASH_CX!=null?DASH_CX:(W>=H?0.62:0.52)):cxF); CY=VH*(carY==null?0.78:carY)+FP*up/dep;
 }
 function aCam(x,y,z){ z=z||0; const rx=x-camX, ry=y-camY, df=rx*hx+ry*hy, dr=rx*hy-ry*hx, ch=camH-z;
   return [dr, df*sinA-ch*cosA, df*cosA+ch*sinA]; }
@@ -1693,7 +1700,7 @@ $('aInst').onclick=async()=>{ if(instPrompt){ instPrompt.prompt(); try{ await in
 $('aSuave').onclick=()=>{ CFG.suave=((CFG.suave||0)+1)%3; guardaCfg(); refAj(); };
 const q=new URLSearchParams(location.search);
 if(q.get('tema')) CFG.tema=q.get('tema');
-if(q.get('dash')==='1') document.body.classList.add('dash');
+if(q.get('dash')==='1'){ document.body.classList.add('dash'); document.documentElement.classList.add('dash'); }
 aplicaTema();
 window.CarrilesNav={esp:()=>esc&&esc.esp,osm:()=>esc&&esc.osm?{hasta:esc.osm.hasta,ok:esc.osm.ok,fallos:esc.osm.fallos,vias:esc.osm.vias,zebras:esc.zebras.length}:null,escenarioReal,onFix,fijaDest,arrancaReal,cargar,escenarioA,escenarioB,mkRoad,mkPath,setS:s=>{ sCoche=s; },getS:()=>sCoche,pausa:v=>{ pausa=!!v; },estado:()=>({s:sCoche,v:vel*3.6})};
 cargar(q.get('esc')==='B'?escenarioB():escenarioA()); if(q.get('esc')==='B') $('esc').value='B';

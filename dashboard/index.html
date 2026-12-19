@@ -10,35 +10,41 @@
   /* mapa ligero (Leaflet, teselas raster) debajo; carriles encima y su borde izquierdo se difumina con una máscara */
   #mapa{position:absolute;left:0;top:0;height:100%;width:100%;overflow:hidden;background:#0b0e12}
   #lf{position:absolute;transform-origin:50% 50%;background:#0b0e12;will-change:transform}
-  #carr{position:absolute;top:0;right:0;height:100%;width:100%;border:0;background:#0b0e12}
-  body.m-dos #mapa{width:52%}
-  body.m-dos #carr{width:52%;-webkit-mask-image:linear-gradient(to right,transparent 0,#000 10%);mask-image:linear-gradient(to right,transparent 0,#000 10%)}
-  body.m-dos40 #mapa{width:42%}
-  body.m-dos40 #carr{width:62%;-webkit-mask-image:linear-gradient(to right,transparent 0,#000 10%);mask-image:linear-gradient(to right,transparent 0,#000 10%)}
+  #carr{position:absolute;top:0;left:0;height:100%;width:100%;border:0;background:transparent}   /* carriles a pantalla completa y transparente: su escena se desplaza a la derecha y se difumina sobre el mapa */
+  body.m-dos #mapa{width:60%}
+  body.m-dos40 #mapa{width:46%}
   body.m-carr #mapa{display:none}
+  body.m-carr{background:#0b0e12}
   .leaflet-container{background:#0b0e12;font:11px system-ui}
   .leaflet-control-container{display:none}
   .flecha{filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}
-  #bm{position:absolute;left:max(6px,env(safe-area-inset-left));top:max(6px,env(safe-area-inset-top));z-index:5;display:flex;gap:6px}
-  #bm button,#modo{height:34px;min-width:44px;padding:0 12px;border:0;border-radius:17px;background:rgba(20,26,34,.78);color:#e8eef5;font:700 13px system-ui}
-  #bm button:active,#modo:active{background:rgba(60,72,88,.9)}
+  #ajd{position:fixed;left:max(6px,env(safe-area-inset-left));top:max(6px,env(safe-area-inset-top));z-index:9;width:38px;height:38px;border:0;border-radius:19px;background:rgba(20,26,34,.78);color:#e8eef5;font-size:18px;padding:0}
+  #hoja{position:fixed;left:max(6px,env(safe-area-inset-left));top:calc(max(6px,env(safe-area-inset-top)) + 44px);z-index:10;width:min(300px,70vw);max-height:calc(100% - 60px);overflow:auto;padding:6px 10px;border-radius:14px;background:rgba(20,26,34,.96);color:#e8eef5;font:600 14px system-ui;display:none;box-shadow:0 6px 24px rgba(0,0,0,.55)}
+  #hoja .f{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid #2b323a}#hoja .f:first-child{border-top:0}
+  #hoja button{min-width:92px;border:0;border-radius:10px;padding:9px 12px;background:#262c34;color:#e8eef5;font:600 14px system-ui}
+  #hoja button:active{background:#3a4452}
   #calle{position:fixed;left:50%;top:max(8px,env(safe-area-inset-top));transform:translateX(-50%);z-index:8;display:none;max-width:44vw;padding:6px 18px;border-radius:12px;background:rgba(20,26,34,.82);color:#f1f5f9;font:650 clamp(15px,3.3vh,22px) system-ui;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 2px 10px rgba(0,0,0,.45);pointer-events:none}
   #calle.via{background:#b45309;color:#fff}
-  #modo{position:fixed;left:50%;bottom:max(6px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9;height:30px;font-size:12px;opacity:.75}
   #attr{position:absolute;left:6px;bottom:4px;z-index:5;font:9px system-ui;color:rgba(255,255,255,.55);text-shadow:0 0 3px #000;pointer-events:none}
   #msg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;color:#9fb0c3;font:600 13px system-ui;text-shadow:0 0 4px #000;pointer-events:none}
-  body.m-carr #bm,body.m-carr #attr,body.m-carr #msg{display:none}
+  body.m-carr #attr,body.m-carr #msg{display:none}
 </style></head>
 <body class="m-dos">
 <div id="mapa">
   <div id="lf"></div>
-  <div id="bm"><button id="b3d" aria-label="2D o 3D">2D</button><button id="bsat" aria-label="Mapa o satélite">Mapa</button></div>
   <div id="msg">Esperando GPS…</div>
   <div id="attr"></div>
 </div>
 <iframe id="carr" title="Carriles" allow="geolocation; fullscreen; wake-lock"></iframe>
 <div id="calle"></div>
-<button id="modo" aria-label="Cambiar vista">⇔</button>
+<button id="ajd" aria-label="Ajustes del dashboard">⚙</button>
+<div id="hoja">
+  <div class="f"><span>Vista</span><button id="hVista"></button></div>
+  <div class="f"><span>Mapa</span><button id="b3d"></button></div>
+  <div class="f"><span>Capa</span><button id="bsat"></button></div>
+  <div class="f"><span>Cámara carriles</span><button id="hCam"></button></div>
+  <div class="f"><span>Ajustes de carriles</span><button id="hAj">Abrir</button></div>
+</div>
 <script src="vendor/leaflet.js"></script>
 <script>
 /* Página dividida: mapa ligero a la izquierda (ruta azul + flecha roja, 2D o 3D, mapa o satélite) y Carriles a la derecha.
@@ -48,9 +54,16 @@
 const $=id=>document.getElementById(id), rd=(k,d)=>{ try{ return localStorage.getItem(k)||d; }catch(e){ return d; } }, wr=(k,v)=>{ try{ localStorage.setItem(k,v); }catch(e){} };
 const MODOS=['m-dos','m-dos40','m-carr'], NOM=['Mapa + carriles','Carriles grande','Solo carriles'];
 const base=location.pathname.replace(/dashboard\/(index\.html)?$/,''), URL_CARR=base+'carriles/?real=1&dash=1';
+const CARR_CFG={'m-dos':{cx:0.77,f0:'32%',f1:'54%'},'m-dos40':{cx:0.70,f0:'22%',f1:'42%'},'m-carr':{cx:null,f0:'0%',f1:'0%'}};   /* centro de la escena y tramo del difuminado de carriles según la vista */
 let modo=Math.max(0,MODOS.indexOf(rd('dash.modo','m-dos')));
-function aplica(){ document.body.className=MODOS[modo]; $('modo').title=NOM[modo]; wr('dash.modo',MODOS[modo]); if(!$('carr').getAttribute('src')) $('carr').src=URL_CARR; if(MODOS[modo]!=='m-carr'){ dim(); } }
-$('modo').onclick=()=>{ modo=(modo+1)%MODOS.length; aplica(); };
+function cfgCarr(){ const c=CARR_CFG[MODOS[modo]]; try{ const w=$('carr').contentWindow; if(!w||!w.document||!w.document.documentElement) return; w.DASH_CX=c.cx; const st=w.document.documentElement.style; st.setProperty('--f0',c.f0); st.setProperty('--f1',c.f1); }catch(e){} }
+function aplica(){ document.body.className=MODOS[modo]; $('hVista').textContent=NOM[modo]; wr('dash.modo',MODOS[modo]); if(!$('carr').getAttribute('src')) $('carr').src=URL_CARR; cfgCarr(); if(MODOS[modo]!=='m-carr'){ dim(); } }
+$('carr').addEventListener('load',cfgCarr);
+$('ajd').onclick=()=>{ const h=$('hoja'); h.style.display=h.style.display==='block'?'none':'block'; refHoja(); };
+$('hVista').onclick=()=>{ modo=(modo+1)%MODOS.length; aplica(); };
+$('hAj').onclick=()=>{ evalC("document.getElementById('bAj').click()"); $('hoja').style.display='none'; };
+$('hCam').onclick=()=>{ evalC("document.getElementById('bCam').click()"); refHoja(); };
+function refHoja(){ $('hVista').textContent=NOM[modo]; $('b3d').textContent=en3d?'3D':'2D'; $('bsat').textContent=sat?'Satélite':'Mapa'; const i=evalC("(typeof CFG!=='undefined')?CFG.incl:0"); $('hCam').textContent=i?i+'°':'Cambiar'; }
 
 /* ---------- mapa ---------- */
 let en3d=rd('dash.3d','0')==='1', sat=rd('dash.sat','0')==='1', noche=false, mapa=null, capa=null, marca=null, ruta=null, rutaCasing=null, rutaSig='', hdS=0, hdOk=false, zObj=16, pos=null, ultHd=0;
