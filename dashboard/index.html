@@ -4,6 +4,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0b0e12">
 <title>Dashboard · mapa + carriles</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
 <link rel="stylesheet" href="vendor/leaflet.css">
 <style>
   html,body{margin:0;height:100%;background:#0b0e12;overflow:hidden;font-family:system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
@@ -61,6 +64,7 @@
   <div class="f"><span>Cámara carriles</span><button id="hCam"></button></div>
   <div class="f"><span>Minimapa de carriles</span><button id="hMini"></button></div>
   <div class="f"><span>Aviso en el mapa</span><button id="hAv"></button></div>
+  <div class="f" id="fInst" style="display:none"><span>Instalar como app</span><button id="hInst">Instalar</button></div>
   <div class="f"><span>Ajustes de carriles</span><button id="hAj">Abrir</button></div>
   <div class="f"><span>Claves API</span><button id="hCl">Abrir</button></div>
 </div>
@@ -168,6 +172,10 @@ $('rec').onclick=()=>{ sigue(); };
 $('b3d').onclick=()=>{ en3d=!en3d; wr('dash.3d',en3d?'1':'0'); $('b3d').textContent=en3d?'3D':'2D'; dim(); };
 $('bsat').onclick=()=>{ sat=!sat; wr('dash.sat',sat?'1':'0'); poneCapa(); };
 inicia(); aplica(); claveMT().then(()=>poneCapa());   /* las teselas se piden solo cuando ya se sabe si hay clave de MapTiler */ addEventListener('resize',dim); setInterval(tic,250);
+let instPrompt=null; addEventListener('beforeinstallprompt',e=>{ e.preventDefault(); instPrompt=e; $('fInst').style.display=''; });
+addEventListener('appinstalled',()=>{ instPrompt=null; $('fInst').style.display='none'; });
+$('hInst').onclick=async()=>{ if(!instPrompt) return; instPrompt.prompt(); try{ await instPrompt.userChoice; }catch(e){} instPrompt=null; $('fInst').style.display='none'; };
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')) window.addEventListener('load',()=>{ try{ navigator.serviceWorker.register('sw.js').catch(()=>{}); }catch(e){} });
 let wl=null; async function pideWake(){ try{ if('wakeLock' in navigator&&!wl){ wl=await navigator.wakeLock.request('screen'); wl.addEventListener('release',()=>{ wl=null; }); } }catch(e){ wl=null; } }
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden) pideWake(); }); ['pointerdown','touchstart'].forEach(e=>addEventListener(e,pideWake,{passive:true})); pideWake();
 </script></body></html>
