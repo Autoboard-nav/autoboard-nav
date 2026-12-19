@@ -17,6 +17,7 @@
   body.m-carr{background:#0b0e12}
   .leaflet-container{background:#0b0e12;font:11px system-ui}
   .leaflet-control-container{display:none}
+  #lf.osmoscuro .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.82) contrast(.9)}
   .flecha{filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}
   #ajd{position:fixed;left:max(6px,env(safe-area-inset-left));top:max(6px,env(safe-area-inset-top));z-index:9;width:38px;height:38px;border:0;border-radius:19px;background:rgba(20,26,34,.78);color:#e8eef5;font-size:18px;padding:0}
   #hoja{position:fixed;left:max(6px,env(safe-area-inset-left));top:calc(max(6px,env(safe-area-inset-top)) + 44px);z-index:10;width:min(300px,70vw);max-height:calc(100% - 60px);overflow:auto;padding:6px 10px;border-radius:14px;background:rgba(20,26,34,.96);color:#e8eef5;font:600 14px system-ui;display:none;box-shadow:0 6px 24px rgba(0,0,0,.55)}
@@ -68,9 +69,17 @@ function refHoja(){ $('hVista').textContent=NOM[modo]; $('b3d').textContent=en3d
 /* ---------- mapa ---------- */
 let en3d=rd('dash.3d','0')==='1', sat=rd('dash.sat','0')==='1', noche=false, mapa=null, capa=null, marca=null, ruta=null, rutaCasing=null, rutaSig='', hdS=0, hdOk=false, zObj=16, pos=null, ultHd=0;
 const PERSP=1100, TILT=48, ANCLA=0.72;   /* el coche queda al 72 % de la altura del panel */
-function urlCapa(){ return sat?'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}':('https://{s}.basemaps.cartocdn.com/'+(noche?'dark_all':'rastertiles/voyager')+'/{z}/{x}/{y}.png'); }
-function poneCapa(){ if(!mapa) return; if(capa) mapa.removeLayer(capa); capa=L.tileLayer(urlCapa(),{subdomains:'abcd',maxZoom:19,updateWhenIdle:false,updateWhenZooming:false,keepBuffer:1,detectRetina:false,crossOrigin:true}).addTo(mapa);
-  $('attr').textContent=sat?'© Esri · Maxar':'© OpenStreetMap · © CARTO'; $('b3d').textContent=en3d?'3D':'2D'; $('bsat').textContent=sat?'Satélite':'Mapa'; }
+/* CARTO pasó a exigir clave («API KEY REQUIRED» sobre las teselas): el mapa normal usa MapTiler con TU clave (la misma de 3D-Driver; Ajustes → Claves API) y, sin clave o si falla, OpenStreetMap con filtro oscuro de noche. El satélite es Esri (sin clave). */
+let mtKey='', usaOsm=false, errT=0;
+function leeClaveMT(){ try{ const k=(localStorage.getItem('clave_maptiler')||'').trim(); if(k) mtKey=k; }catch(e){} }
+async function claveMT(){ leeClaveMT(); if(mtKey) return; try{ const t=await (await fetch('../index.html')).text(); const m=t.match(/maptiler:'([^']+)'/); if(m) mtKey=m[1]; }catch(e){} }
+function urlCapa(){ if(sat) return 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+  if(mtKey&&!usaOsm) return 'https://api.maptiler.com/maps/'+(noche?'basic-v2-dark':'basic-v2')+'/256/{z}/{x}/{y}.png?key='+mtKey;
+  return 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'; }
+function poneCapa(){ if(!mapa) return; if(capa) mapa.removeLayer(capa); leeClaveMT(); const osm=!sat&&(!mtKey||usaOsm); errT=0; capa=L.tileLayer(urlCapa(),{maxZoom:19,updateWhenIdle:false,updateWhenZooming:false,keepBuffer:1,detectRetina:false,crossOrigin:true}).addTo(mapa);
+  capa.on('tileerror',()=>{ if(sat||usaOsm||!mtKey) return; if(++errT>=6){ usaOsm=true; poneCapa(); } });
+  $('lf').classList.toggle('osmoscuro',osm&&noche);
+  $('attr').textContent=sat?'© Esri · Maxar':(osm?'© OpenStreetMap':'© MapTiler · © OpenStreetMap'); $('b3d').textContent=en3d?'3D':'2D'; $('bsat').textContent=sat?'Satélite':'Mapa'; }
 function dim(){ const m=$('mapa'), W=m.clientWidth, H=m.clientHeight; if(!W||!H) return; const S=Math.ceil(Math.hypot(W,H)*(en3d?2.0:1.05)), lf=$('lf');
   lf.style.width=lf.style.height=S+'px'; lf.style.left=(W/2-S/2)+'px'; lf.style.top=(H*ANCLA-S/2)+'px'; if(mapa) mapa.invalidateSize(false); giro(true); }
 function giro(f){ const lf=$('lf'), t=-hdS; lf.style.transform=(en3d?'perspective('+PERSP+'px) rotateX('+TILT+'deg) ':'')+'rotate('+t.toFixed(2)+'deg)'; if(marca){ const e=marca.getElement(); if(e) e.firstChild.style.transform='rotate('+hdS.toFixed(1)+'deg)'; } }
@@ -78,7 +87,7 @@ function inicia(){
   mapa=L.map('lf',{zoomControl:false,attributionControl:false,dragging:false,touchZoom:false,doubleClickZoom:false,scrollWheelZoom:false,boxZoom:false,keyboard:false,tap:false,zoomSnap:0.25,zoomAnimation:false,fadeAnimation:false,markerZoomAnimation:false,inertia:false,preferCanvas:false}).setView([43.26,-2.93],14,{animate:false});
   const ic=L.divIcon({className:'',iconSize:[34,34],iconAnchor:[17,17],html:'<div style="width:34px;height:34px"><svg class="flecha" viewBox="0 0 34 34" width="34" height="34"><path d="M17 2 L30 31 L17 24 L4 31 Z" fill="#e5252a" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/></svg></div>'});
   marca=L.marker([43.26,-2.93],{icon:ic,interactive:false,keyboard:false,zIndexOffset:1000}).addTo(mapa);
-  poneCapa(); dim(); }
+  dim(); }
 function pintaRuta(pts){ if(ruta){ mapa.removeLayer(ruta); mapa.removeLayer(rutaCasing); ruta=rutaCasing=null; } if(!pts||pts.length<2) return;
   rutaCasing=L.polyline(pts,{color:'#fff',weight:11,opacity:.9,lineCap:'round',lineJoin:'round',interactive:false,smoothFactor:2}).addTo(mapa);
   ruta=L.polyline(pts,{color:'#1a73e8',weight:7,opacity:1,lineCap:'round',lineJoin:'round',interactive:false,smoothFactor:2}).addTo(mapa); }
@@ -104,7 +113,7 @@ function tic(){ calle(); if(MODOS[modo]==='m-carr'||!mapa) return; const d=leeCa
   const ll=[d.lat,d.lon]; marca.setLatLng(ll); mapa.setView(ll,zObj,{animate:false}); giro(); }
 $('b3d').onclick=()=>{ en3d=!en3d; wr('dash.3d',en3d?'1':'0'); $('b3d').textContent=en3d?'3D':'2D'; dim(); };
 $('bsat').onclick=()=>{ sat=!sat; wr('dash.sat',sat?'1':'0'); poneCapa(); };
-inicia(); aplica(); addEventListener('resize',dim); setInterval(tic,250);
+inicia(); aplica(); claveMT().then(()=>poneCapa());   /* las teselas se piden solo cuando ya se sabe si hay clave de MapTiler */ addEventListener('resize',dim); setInterval(tic,250);
 let wl=null; async function pideWake(){ try{ if('wakeLock' in navigator&&!wl){ wl=await navigator.wakeLock.request('screen'); wl.addEventListener('release',()=>{ wl=null; }); } }catch(e){ wl=null; } }
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden) pideWake(); }); ['pointerdown','touchstart'].forEach(e=>addEventListener(e,pideWake,{passive:true})); pideWake();
 </script></body></html>
