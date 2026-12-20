@@ -109,7 +109,10 @@ function poneCapa(){ if(!mapa) return; if(capa) mapa.removeLayer(capa); leeClave
   $('attr').textContent=sat?'© Esri · Maxar':(osm?'© OpenStreetMap':'© MapTiler · © OpenStreetMap'); $('b3d').textContent=en3d?'3D':'2D'; $('bsat').textContent=sat?'Satélite':'Mapa'; }
 function dim(){ const m=$('mapa'), W=m.clientWidth, H=m.clientHeight; if(!W||!H) return; const S=Math.ceil(Math.hypot(W,H)*(en3d?2.0:1.05)), lf=$('lf');
   lf.style.width=lf.style.height=S+'px'; lf.style.left=(W/2-S/2)+'px'; lf.style.top=(H*ANCLA-S/2)+'px'; if(mapa) mapa.invalidateSize(false); giro(true); }
-function giro(f){ const lf=$('lf'), t=expl?0:-hdS; lf.style.transform=(en3d&&!expl?'perspective('+PERSP+'px) rotateX('+TILT+'deg) ':'')+'rotate('+t.toFixed(2)+'deg)'; if(marca){ const e=marca.getElement(); if(e) e.firstChild.style.transform='rotate('+hdS.toFixed(1)+'deg)'; } }
+/* Fluidez: el coche llega a 4 Hz (cada 250 ms) y antes el mapa saltaba de golpe a cada lectura. Ahora un bucle de animación (≈30 fps) interpola posición y rumbo entre lecturas; Leaflet solo recoloca las teselas en cada lectura (setView) y entre medias el escenario se desplaza por CSS (translate) sin tocar Leaflet */
+let tgt=null, tgtT=0, vel=[0,0], pMap=null, cLL=null, ultM=0;
+function desp(){ if(expl||!pMap||!cLL||!mapa) return ''; const z=mapa.getZoom(), a=mapa.project(pMap,z), c=mapa.project(cLL,z); return ' translate('+(c.x-a.x).toFixed(1)+'px,'+(c.y-a.y).toFixed(1)+'px)'; }
+function giro(f){ const lf=$('lf'), t=expl?0:-hdS; lf.style.transform=(en3d&&!expl?'perspective('+PERSP+'px) rotateX('+TILT+'deg) ':'')+'rotate('+t.toFixed(2)+'deg)'+desp(); if(marca){ const e=marca.getElement(); if(e) e.firstChild.style.transform='rotate('+hdS.toFixed(1)+'deg)'; } }
 function inicia(){
   mapa=L.map('lf',{zoomControl:false,attributionControl:false,dragging:true,touchZoom:true,doubleClickZoom:true,scrollWheelZoom:true,boxZoom:false,keyboard:false,tap:false,zoomSnap:0.25,zoomAnimation:false,fadeAnimation:false,markerZoomAnimation:false,inertia:false,preferCanvas:false}).setView([43.26,-2.93],14,{animate:false});
   const ic=L.divIcon({className:'',iconSize:[34,34],iconAnchor:[17,17],html:'<div style="width:34px;height:34px"><svg class="flecha" viewBox="0 0 34 34" width="34" height="34"><path d="M17 2 L30 31 L17 24 L4 31 Z" fill="#e5252a" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/></svg></div>'});
@@ -165,9 +168,17 @@ function tic(){ calle(); if((nT++&1)===0) avTic(); if(MODOS[modo]==='m-carr'||!m
   const nn=d.tema==='noche'; if(nn!==noche&&!sat){ noche=nn; poneCapa(); } else noche=nn;
   if(d.sig!==rutaSig){ rutaSig=d.sig; pintaRuta(d.sig?leeRuta():null); }
   if(expl&&!avVer&&performance.now()-ultToque>20000) sigue();   /* sin tocar el mapa 20 s: vuelve solo a seguir al coche */
-  if(typeof d.hd==='number'){ ultHd=d.hd; } const h=ultHd; if(!hdOk){ hdS=h; hdOk=true; } else hdS=(hdS+angd(hdS,h)*0.3+360)%360;
-  const z0=en3d?-0.6:0, zt=Math.max(14,Math.min(18,17.6-Math.log2(Math.max(d.spd||0,6)/6)*0.85))+z0; if(Math.abs(zt-zObj)>=0.25) zObj=Math.round(zt*4)/4;
-  const ll=[d.lat,d.lon]; marca.setLatLng(ll); if(typeof d.s==='number') recorta(d.s,ll); if(expl){ giro(); return; } mapa.setView(ll,zObj,{animate:false}); giro(); }
+  if(typeof d.hd==='number'){ ultHd=d.hd; } if(!hdOk){ hdS=ultHd; hdOk=true; }
+  const z0=en3d?-0.6:0, zt=Math.max(14.5,Math.min(18.5,18.1-Math.log2(Math.max(d.spd||0,6)/6)*0.85))+z0;   /* +0,5 de zoom respecto a antes */ if(Math.abs(zt-zObj)>=0.25) zObj=Math.round(zt*4)/4;
+  const ll=[d.lat,d.lon], ah=performance.now(); if(tgt&&ah-tgtT>50){ const k=1/(ah-tgtT); vel=[vel[0]*.5+(ll[0]-tgt[0])*k*.5, vel[1]*.5+(ll[1]-tgt[1])*k*.5]; } tgt=ll; tgtT=ah; if(typeof d.s==='number') recorta(d.s,ll);
+  if(expl){ marca.setLatLng(ll); pMap=null; giro(); return; }
+  if(!pMap||Math.abs(ll[0]-pMap[0])+Math.abs(ll[1]-pMap[1])>0.001) pMap=ll.slice(); marca.setLatLng(pMap); cLL=pMap.slice(); mapa.setView(pMap,zObj,{animate:false}); giro(); }
+/* bucle de animación: posición con extrapolación suave (máx. 0,35 s) y rumbo que persiguen la última lectura */
+function marco(now){ requestAnimationFrame(marco); if(now-ultM<30) return; const dt=Math.min(now-ultM,200); ultM=now;
+  if(!mapa||!hdOk||!tgt||expl||!pMap||MODOS[modo]==='m-carr') return;
+  const e=Math.min(Math.max(now-tgtT,0),350), ox=tgt[0]+vel[0]*e, oy=tgt[1]+vel[1]*e, kp=1-Math.exp(-dt/110), kh=1-Math.exp(-dt/200);
+  pMap[0]+=(ox-pMap[0])*kp; pMap[1]+=(oy-pMap[1])*kp; hdS=(hdS+angd(hdS,ultHd)*kh+360)%360; marca.setLatLng(pMap); giro(); }
+requestAnimationFrame(marco);
 ['pointerdown','pointermove'].forEach(e=>$('mapa').addEventListener(e,ev=>{ if(e==='pointermove'&&ev.buttons===0&&ev.pointerType==='mouse') return; if(e==='pointerdown') entraExpl(); ultToque=performance.now(); },true));   /* tocar el mapa lo pasa a norte arriba y plano para poder moverlo y ampliarlo con los dedos; ⌖ o 20 s sin tocar lo devuelven a seguir al coche */
 $('rec').onclick=()=>{ sigue(); };
 $('b3d').onclick=()=>{ en3d=!en3d; wr('dash.3d',en3d?'1':'0'); $('b3d').textContent=en3d?'3D':'2D'; dim(); };
