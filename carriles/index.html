@@ -246,7 +246,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-20 · 00:10 · Forzar actualización también actualiza el dashboard';
+const VERSION='2026-12-20 · 10:25 · Guardar escena: reintenta con POST y dice si el fallo es por tamaño o por red';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -2027,9 +2027,13 @@ const Escena=(function(){
     const cs=new Blob([txt]).stream().pipeThrough(new CompressionStream('gzip')); return {blob:await new Response(cs).blob(),ext:'json.gz'}; }
   async function guarda(sube){ const d=await recoge(); if(!d.tt&&!Object.keys(d.osm).length) throw new Error('aún no hay ruta ni datos de OSM'); const c=await comprime(JSON.stringify(d));
     const a='abcdefghjkmnpqrstuvwxyz23456789'; let cod=''; for(let i=0;i<14;i++) cod+=a[Math.floor(Math.random()*a.length)];
-    const kb=Math.round(c.blob.size/1024); let r=null, err='';
-    for(let n=0;n<2&&!(r&&r.ok);n++){ const ac=new AbortController(), tm=setTimeout(()=>ac.abort(),50000); try{ r=await (sube||fetch)('https://ntfy.sh/carriles-escena-'+cod+'?filename=escena.'+c.ext,{method:'PUT',body:c.blob,signal:ac.signal}); err=r.ok?'':'ntfy HTTP '+r.status; }catch(e){ r=null; err=(e&&e.name==='AbortError'?'sin respuesta en 50 s':String(e&&e.message||e)); } finally{ clearTimeout(tm); } if(!(r&&r.ok)&&n===0) await new Promise(z=>setTimeout(z,1500)); }
-    if(!(r&&r.ok)) throw new Error(err+' · '+kb+' KB · '+(navigator.onLine===false?'sin red':'con red')+' · 2 intentos');
+    const kb=Math.round(c.blob.size/1024), f=sube||fetch, url='https://ntfy.sh/carriles-escena-'+cod+'?filename=escena.'+c.ext;
+    const intenta=async(met,cuerpo,url2,ms)=>{ const ac=new AbortController(), tm=setTimeout(()=>ac.abort(),ms||50000); try{ const r=await f(url2||url,{method:met,body:cuerpo,signal:ac.signal}); return {r,err:r.ok?'':'ntfy HTTP '+r.status}; }catch(e){ return {r:null,err:(e&&e.name==='AbortError'?'sin respuesta en 50 s':String(e&&e.message||e))}; } finally{ clearTimeout(tm); } };
+    /* 1.º PUT; si falla, 2.º POST (algunos navegadores/proxys del coche bloquean PUT) */
+    let x=await intenta('PUT',c.blob), via='PUT'; if(!(x.r&&x.r.ok)){ await new Promise(z=>setTimeout(z,1500)); x=await intenta('POST',c.blob); via='POST'; }
+    if(!(x.r&&x.r.ok)){ /* prueba mínima para saber si el fallo es por el tamaño o porque este navegador no llega a ntfy */
+      const pr=await intenta('PUT','ping','https://ntfy.sh/carriles-escena-'+cod+'-p',15000);
+      throw new Error(x.err+' · '+kb+' KB · '+(navigator.onLine===false?'sin red':'con red')+' · PUT y POST fallan · envío mínimo: '+(pr.r&&pr.r.ok?'OK → falla por TAMAÑO':'también falla → no llega a ntfy.sh desde aquí')); }
     return {cod,kb:Math.round(c.blob.size/1024),osm:Object.keys(d.osm).length,ruta:!!d.tt}; }
   return {guarda,recoge};
 })();
