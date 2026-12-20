@@ -246,7 +246,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-20 · 12:50 · Embudos: también se alisan junto a un hueco sin datos; «4+» ya no salta con carril de salida';
+const VERSION='2026-12-20 · 13:40 · Diagnóstico con la versión de cada caso; sin falsos «4+» ni vecinos por defecto mal marcados';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -997,7 +997,7 @@ function armaPerfil(TT,OS,len){
     for(const [a,b] of pz) if(b-a>=10) seg.push({s0:a,s1:b,n:o.n,cx:o.cx,op:o.op,lanes:o.lanes&&b<o.s1?null:o.lanes}); }
   seg.sort((x,y)=>x.s0-y.s0);
   const DEF={n:2,cx:-LW/2}, P=[{s:0,n:DEF.n,cx:DEF.cx,d:1}]; let fin=0;   /* d:1 = valor por defecto (sin datos) */
-  const push=e=>{ const l=P[P.length-1]; if(e.s<=l.s){ P[P.length-1]=e; return; } if(l.n===e.n&&Math.abs(l.cx-e.cx)<1e-6&&!l.lanes&&!e.lanes&&(l.op||0)===(e.op||0)) return; P.push(e); };
+  const push=e=>{ const l=P[P.length-1]; if(e.s<=l.s){ P[P.length-1]=e; return; } if(l.n===e.n&&Math.abs(l.cx-e.cx)<1e-6&&!l.lanes&&!e.lanes&&(l.op||0)===(e.op||0)){ if(!e.d) delete l.d; return; } P.push(e); };   /* si un tramo con datos se funde con uno por defecto, el resultado ya es «con datos» */
   for(const b of seg){ const s0=Math.max(b.s0,fin); if(b.s1-s0<8) continue; if(s0>fin+3&&fin>0) push({s:fin,n:DEF.n,cx:DEF.cx,d:1}); push({s:s0,n:b.n,cx:b.cx,op:b.op,lanes:b.lanes}); fin=b.s1; }
   if(fin>0&&fin<len-1) push({s:fin,n:DEF.n,cx:DEF.cx,d:1});
   /* «embudo»: un tramo corto (<160 m) con MENOS carriles que sus dos vecinos, ambos con datos reales, es ruido (hueco sin datos que cayó al valor por defecto, o calle paralela de OSM entre tramos de TomTom): toma el valor del vecino con menos carriles. Un tramo con flechas de TomTom (lanes) no se toca */
@@ -1073,10 +1073,10 @@ const DIAG=(()=>{ try{ return JSON.parse(localStorage.getItem('carriles_diag')||
 function diagCarriles(E){
   if(!E.real||!E.roads[0]) return; const P=E.roads[0].perfil; let hit=null;
   for(let i=1;i+1<P.length;i++){ const a=P[i-1], b=P[i], c=P[i+1]; if(!(a.d&&c.d)&&b.n<a.n&&b.n<c.n&&c.s-b.s<160){ hit={tipo:'embudo',s:b.s}; break; } }   /* solo se ignora si AMBOS vecinos son valores por defecto (sin datos): ahí no hay embudo real */
-  if(!hit) for(const q of P) if(q.n>=4&&!E.osmSegs.some(o=>o.s0<=q.s+1&&o.s1>=q.s&&parseInt(o.lt)>=q.n-1)){ hit={tipo:'4+',s:q.s}; break; }   /* 4+ solo si OSM no llega ni a n-1 carriles (n-1 de calzada + el carril de salida de TomTom es normal) */
+  if(!hit) for(const q of P){ const ov=E.osmSegs.filter(o=>o.s0<=q.s+1&&o.s1>=q.s); if(q.n>=4&&ov.length&&!ov.some(o=>parseInt(o.lt)>=q.n-1)){ hit={tipo:'4+',s:q.s}; break; } }   /* sin datos de OSM en ese punto no hay nada que contradecir */   /* 4+ solo si OSM no llega ni a n-1 carriles (n-1 de calzada + el carril de salida de TomTom es normal) */
   if(!hit) return; const pt=E.ruta.at(hit.s), ll=aLL(pt.x,pt.y,E.origen), clave=ll[0].toFixed(3)+','+ll[1].toFixed(3)+hit.tipo; if(DIAG.some(d=>d.k===clave)) return;
   const w=x=>x.s1>=hit.s-400&&x.s0<=hit.s+400||x.s>=hit.s-400&&x.s<=hit.s+400;
-  DIAG.push({k:clave,t:new Date().toISOString().slice(0,16),tipo:hit.tipo,lat:+ll[0].toFixed(5),lon:+ll[1].toFixed(5),s:Math.round(hit.s),
+  DIAG.push({k:clave,t:new Date().toISOString().slice(0,16),v:VERSION.slice(0,18),tipo:hit.tipo,lat:+ll[0].toFixed(5),lon:+ll[1].toFixed(5),s:Math.round(hit.s),
     perfil:P.filter(w).map(q=>[Math.round(q.s),q.n,q.op||0,q.lanes?1:0]),
     osm:E.osmSegs.filter(w).map(q=>({s0:Math.round(q.s0),s1:Math.round(q.s1),n:q.n,hw:q.hw,lanes:q.lt,lf:q.lf,lb:q.lb,dm:+(q.dm||0).toFixed(1),via:q.nom,suav:q.fix?q.o_n:undefined})),
     tt:(E.bTT||[]).filter(w).map(q=>({s0:Math.round(q.s0),s1:Math.round(q.s1),n:q.n,man:q.tipo,sMan:q.sMan,follow:q.lanes.map(l=>l.follow?1:0).join('')}))});
@@ -1396,7 +1396,7 @@ $('aTraf').onclick=()=>{ CFG.avTraf=CFG.avTraf===false; guardaCfg(); Traf.reinic
 $('aTram').onclick=()=>{ CFG.avTramo=CFG.avTramo===false; guardaCfg(); refAj(); };
 $('aPit').onclick=()=>{ CFG.pitidos=CFG.pitidos===false; guardaCfg(); refAj(); if(CFG.pitidos!==false) Pit.toca('alerta'); };
 $('aTun').onclick=()=>{ CFG.tunel=CFG.tunel===false; guardaCfg(); refAj(); };
-function diagTexto(){ return DIAG.map((d,i)=>'#'+(i+1)+' '+d.tipo+' '+d.lat+','+d.lon+' s='+d.s+'\nperfil '+d.perfil.map(q=>q[0]+':'+q[1]+(q[2]?'+'+q[2]:'')).join(' ')+'\nosm '+d.osm.map(q=>q.s0+'-'+q.s1+' '+q.hw+' n'+q.n+' L'+(q.lanes||'-')+' d'+q.dm+(q.via?' '+q.via:'')+(q.suav!==undefined?' (suav '+q.suav+')':'')).join(' | ')+'\ntt '+d.tt.map(q=>q.s0+'-'+q.s1+' n'+q.n+' '+q.man+' '+q.follow).join(' | ')).join('\n\n')||'Sin casos'; }
+function diagTexto(){ return DIAG.map((d,i)=>'#'+(i+1)+' '+d.tipo+' '+d.lat+','+d.lon+' s='+d.s+' ['+(d.v||'versión antigua')+']\nperfil '+d.perfil.map(q=>q[0]+':'+q[1]+(q[2]?'+'+q[2]:'')).join(' ')+'\nosm '+d.osm.map(q=>q.s0+'-'+q.s1+' '+q.hw+' n'+q.n+' L'+(q.lanes||'-')+' d'+q.dm+(q.via?' '+q.via:'')+(q.suav!==undefined?' (suav '+q.suav+')':'')).join(' | ')+'\ntt '+d.tt.map(q=>q.s0+'-'+q.s1+' n'+q.n+' '+q.man+' '+q.follow).join(' | ')).join('\n\n')||'Sin casos'; }
 $('aDiagV').onclick=()=>{ const w=document.createElement('div'); w.style.cssText='position:fixed;inset:8px;z-index:99;background:#fff;color:#111;border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:6px;box-shadow:0 8px 30px rgba(0,0,0,.4)'; const ta=document.createElement('textarea'); ta.readOnly=true; ta.value=diagTexto(); ta.style.cssText='flex:1;font:12px/1.25 monospace;width:100%;resize:none'; const b=document.createElement('button'); b.textContent='Cerrar'; b.onclick=()=>w.remove(); const bb=document.createElement('button'); bb.textContent='Borrar casos'; bb.onclick=()=>{ DIAG.length=0; try{ localStorage.removeItem('carriles_diag'); }catch(e){} ta.value='Sin casos'; refAj(); }; const r=document.createElement('div'); r.style.cssText='display:flex;gap:8px'; r.append(b,bb); w.append(ta,r); document.body.appendChild(w); };
 $('aDiag').onclick=async()=>{ const t=JSON.stringify(DIAG); try{ await navigator.clipboard.writeText(t); avisa('Diagnóstico copiado ('+DIAG.length+')'); }catch(e){ const ta=document.createElement('textarea'); ta.value=t; ta.style.cssText='position:fixed;left:8px;right:8px;top:20%;height:40%;z-index:99;font-size:12px'; ta.onblur=()=>ta.remove(); document.body.appendChild(ta); ta.focus(); ta.select(); avisa('Copia el texto'); } };
 $('aPitT').onclick=()=>{ Pit.toca('alerta',true); };
