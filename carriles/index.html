@@ -246,7 +246,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-20 · 00:10 · Forzar actualización también actualiza el dashboard';
+const VERSION='2026-12-20 · 10:25 · Sin falsos embudos: huecos cortos y calles de 1 carril entre valores por defecto';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -996,10 +996,13 @@ function armaPerfil(TT,OS,len){
     for(const t of TT){ const nx=[], lo=t.s0, hi=t.s1; for(const [a,b] of pz){ if(b<=lo||a>=hi) nx.push([a,b]); else { if(a<lo) nx.push([a,lo]); if(b>hi) nx.push([hi,b]); } } pz=nx; }
     for(const [a,b] of pz) if(b-a>=10) seg.push({s0:a,s1:b,n:o.n,cx:o.cx,op:o.op,lanes:o.lanes&&b<o.s1?null:o.lanes}); }
   seg.sort((x,y)=>x.s0-y.s0);
-  const DEF={n:2,cx:-LW/2}, P=[{s:0,n:DEF.n,cx:DEF.cx}]; let fin=0;
+  const DEF={n:2,cx:-LW/2}, P=[{s:0,n:DEF.n,cx:DEF.cx,d:1}]; let fin=0;   /* d:1 = valor por defecto (sin datos) */
   const push=e=>{ const l=P[P.length-1]; if(e.s<=l.s){ P[P.length-1]=e; return; } if(l.n===e.n&&Math.abs(l.cx-e.cx)<1e-6&&!l.lanes&&!e.lanes&&(l.op||0)===(e.op||0)) return; P.push(e); };
-  for(const b of seg){ const s0=Math.max(b.s0,fin); if(b.s1-s0<8) continue; if(s0>fin+3&&fin>0) push({s:fin,n:DEF.n,cx:DEF.cx}); push({s:s0,n:b.n,cx:b.cx,op:b.op,lanes:b.lanes}); fin=b.s1; }
-  if(fin>0&&fin<len-1) push({s:fin,n:DEF.n,cx:DEF.cx});
+  for(const b of seg){ const s0=Math.max(b.s0,fin); if(b.s1-s0<8) continue; if(s0>fin+3&&fin>0) push({s:fin,n:DEF.n,cx:DEF.cx,d:1}); push({s:s0,n:b.n,cx:b.cx,op:b.op,lanes:b.lanes}); fin=b.s1; }
+  if(fin>0&&fin<len-1) push({s:fin,n:DEF.n,cx:DEF.cx,d:1});
+  /* «embudo»: un tramo corto (<160 m) con MENOS carriles que sus dos vecinos, ambos con datos reales, es ruido (hueco sin datos que cayó al valor por defecto, o calle paralela de OSM entre tramos de TomTom): toma el valor del vecino con menos carriles. Un tramo con flechas de TomTom (lanes) no se toca */
+  for(let i=1;i+1<P.length;i++){ const a=P[i-1], b=P[i], c=P[i+1]; if(!b.lanes&&!a.d&&!c.d&&b.n<a.n&&b.n<c.n&&c.s-b.s<160){ const r=a.n<=c.n?a:c; P[i]={s:b.s,n:r.n,cx:r.cx,op:r.op}; } }
+  for(let i=P.length-1;i>0;i--){ const l=P[i-1], e=P[i]; if(l.n===e.n&&Math.abs(l.cx-e.cx)<1e-6&&!l.lanes&&!e.lanes&&(l.op||0)===(e.op||0)) P.splice(i,1); }
   return P;
 }
 const TURN_OSM={left:'left',slight_left:'slight_left',sharp_left:'left',through:'straight',right:'right',slight_right:'slight_right',sharp_right:'right'};
@@ -1069,7 +1072,7 @@ function suavizaOS(E){
 const DIAG=(()=>{ try{ return JSON.parse(localStorage.getItem('carriles_diag')||'[]')||[]; }catch(e){ return []; } })();
 function diagCarriles(E){
   if(!E.real||!E.roads[0]) return; const P=E.roads[0].perfil; let hit=null;
-  for(let i=1;i+1<P.length;i++){ const a=P[i-1], b=P[i], c=P[i+1]; if(b.n<a.n&&b.n<c.n&&c.s-b.s<160){ hit={tipo:'embudo',s:b.s}; break; } }
+  for(let i=1;i+1<P.length;i++){ const a=P[i-1], b=P[i], c=P[i+1]; if(!a.d&&!c.d&&b.n<a.n&&b.n<c.n&&c.s-b.s<160){ hit={tipo:'embudo',s:b.s}; break; } }   /* vecinos por defecto (sin datos) no cuentan: ahí no hay embudo real */
   if(!hit) for(const q of P) if(q.n>=4&&!E.osmSegs.some(o=>o.s0<=q.s+1&&o.s1>=q.s&&parseInt(o.lt)>=4)){ hit={tipo:'4+',s:q.s}; break; }
   if(!hit) return; const pt=E.ruta.at(hit.s), ll=aLL(pt.x,pt.y,E.origen), clave=ll[0].toFixed(3)+','+ll[1].toFixed(3)+hit.tipo; if(DIAG.some(d=>d.k===clave)) return;
   const w=x=>x.s1>=hit.s-400&&x.s0<=hit.s+400||x.s>=hit.s-400&&x.s<=hit.s+400;
