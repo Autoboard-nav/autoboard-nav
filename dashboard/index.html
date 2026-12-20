@@ -154,7 +154,7 @@ const SRC_POS="(function(){try{const f=(typeof fix!=='undefined')?fix:null;const
  +"if(r){const p=r.ruta.at(sCoche),ll=aLL(p.x,p.y,r.origen);o.lat=ll[0];o.lon=ll[1];o.s=sCoche;o.hd=Math.atan2(p.hx,p.hy)*180/Math.PI;o.sig=r.ruta.len.toFixed(0)+'|'+r.ruta.pts.length+'|'+r.ruta.pts[0][0].toFixed(1);}"
  +"else if(f){o.lat=f.lat;o.lon=f.lon;o.hd=(typeof f.hd==='number'&&isFinite(f.hd)&&f.spd>1.5)?f.hd:null;o.sig='';}"
  +"return o;}catch(e){return null;}})()";
-const SRC_CALLE="(function(){try{const e=document.getElementById('calleAct');const m=['dest','altPan','radarEd','clavesPanel'].some(id=>{const x=document.getElementById(id);return x&&getComputedStyle(x).display!=='none';});return e?{t:e.textContent,via:e.classList.contains('via'),m:m}:null;}catch(x){return null;}})()";
+const SRC_CALLE="(function(){try{const e=document.getElementById('calleAct');const m=['dest','altPan','radarEd','clavesPanel','diagVista'].some(id=>{const x=document.getElementById(id);return x&&getComputedStyle(x).display!=='none';});return e?{t:e.textContent,via:e.classList.contains('via'),m:m}:null;}catch(x){return null;}})()";
 const SRC_RUTA="(function(){try{const r=esc,p=r.ruta.pts,cm=r.ruta.cum,n=p.length,k=Math.max(1,Math.ceil(n/1200)),o=[],c=[];for(let i=0;i<n;i+=k){const l=aLL(p[i][0],p[i][1],r.origen);o.push([+l[0].toFixed(6),+l[1].toFixed(6)]);c.push(Math.round(cm[i]));}if((n-1)%k){const l=aLL(p[n-1][0],p[n-1][1],r.origen);o.push([+l[0].toFixed(6),+l[1].toFixed(6)]);c.push(Math.round(cm[n-1]));}return {p:o,c:c};}catch(e){return null;}})()";
 function evalC(src){ try{ const w=$('carr').contentWindow; return w&&w.eval?w.eval(src):null; }catch(e){ return null; } }
 function leeCarr(){ return evalC(SRC_POS); }
