@@ -248,7 +248,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-21 · 07:00 · Salidas de autovía: carriles de frente cuando no la tomas';
+const VERSION='2026-12-21 · 07:30 · Carriles de frente en salidas de autovía y nombre de las calles en cada cruce';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -581,6 +581,21 @@ function nombresCalle(p,sRef){
       const d=Math.hypot(q.x-p.x,q.y-p.y), alfa=Math.max(0,Math.min(0.6,(RAD*0.6-d)/(RAD*0.3)))*(CFG.nombres===false?0:1); if(alfa<=0.02) continue;
       filas.forEach((f,k)=>dibujaFila(f,s+(filas.length-1-k)*h,lat,mx,my,alfa)); } }
 }
+/* nombre de las calles que salen de la ruta, pintado en el arranque de cada una (para saber por cuál hay que ir en cruces con muchas calles) */
+function nombresCruces(p,sRef){
+  const R=esc.roads; if(!R||R.length<2) return; const hechos=[];
+  for(let k=1;k<R.length;k++){ const r=R[k]; if(!r.osm||!r.nombre||r.sNace==null) continue; if(r.sNace<sRef-25||r.sNace>sRef+RAD*0.8) continue;
+    const L=r.path.len; if(L<24) continue; const sT=Math.min(L-6,17), q=r.path.at(sT); if(enJunc(q.x,q.y)&&false) continue;
+    const d=Math.hypot(q.x-p.x,q.y-p.y), alfa=Math.max(0,Math.min(0.75,(RAD*0.7-d)/(RAD*0.3),(d-8)/14))*(CFG.nombres===false?0:1); if(alfa<=0.02) continue;   /* se desvanece de lejos y también al pasar casi encima (si no, las letras salen enormes) */
+    if(hechos.some(h=>h.n===r.nombre&&Math.hypot(h.x-q.x,h.y-q.y)<30)) continue; hechos.push({n:r.nombre,x:q.x,y:q.y});
+    let ux=q.hx, uy=q.hy; { const a=aCam(q.x-ux*20,q.y-uy*20,0), b=aCam(q.x+ux*20,q.y+uy*20,0); if(a[2]>NEAR&&b[2]>NEAR&&FP*a[0]/a[2]>FP*b[0]/b[2]){ ux=-ux; uy=-uy; } }   /* el texto se lee de izquierda a derecha en pantalla */
+    const vx=-uy, vy=ux, S=40; g.font='900 '+S+'px system-ui,Arial,sans-serif'; const filas=partePalabras(r.nombre.replace(/^(Calle|Kalea)\s+/i,'').replace(/\s+kalea$/i,'')), mw=Math.max(...filas.map(f=>g.measureText(f).width)), mx=Math.min(13/mw,0.04), my=mx*2.4, h=S*my*1.2;
+    filas.forEach((txt,j)=>{ const tw=g.measureText(txt).width, off=(filas.length-1-j)*h;
+      const W=(tx,ty)=>[q.x+ux*(tx-tw/2)*mx+vx*(off-ty*my), q.y+uy*(tx-tw/2)*mx+vy*(off-ty*my), 0];
+      const O=aCam(...W(0,0)), X=aCam(...W(tw,0)), Y=aCam(...W(0,-S)); if(O[2]<NEAR+1||X[2]<NEAR+1||Y[2]<NEAR+1) return;
+      const pr=P=>[CX+FP*P[0]/P[2], CY-FP*P[1]/P[2]], o=pr(O), x=pr(X), y=pr(Y);
+      g.save(); g.transform((x[0]-o[0])/tw,(x[1]-o[1])/tw,(o[0]-y[0])/S,(o[1]-y[1])/S,o[0],o[1]); g.globalAlpha=alfa; g.fillStyle='#f2c94c'; g.textBaseline='alphabetic'; g.fillText(txt,0,0); g.restore(); }); }
+}
 /* flechas guía: flechas grises tenues cada ~40 m en los carriles de NUESTRO sentido (solo la carretera de la ruta) */
 const GUIA_PASO=40;
 function flechasGuia(p,sRef){
@@ -609,7 +624,7 @@ function escena(p,sRef,modo){
   try{ efectoTunel(sRef); }catch(e){ if(!window.__te){ window.__te=String(e&&e.stack||e); console.log("tunel",window.__te); } }
   try{ marcasExtra(); }catch(e){ if(esc) esc.marcas=[]; console.log('marcas',e); }
   for(const {r,tr} of R) for(let t of tr){ if(r.sClip){ const k=r.st.findIndex(z=>z.s>=r.sClip); if(k>t[0]) t=[k,t[1]]; if(t[0]>=t[1]) continue; } dibujaCarretera(r,'marcas',t); }   /* rampa: marcas solo desde que sale de la calzada principal */
-  if(modo!=='cruce'&&CFG.nombres!==false){ try{ nombresCalle(p,sRef); }catch(e){ console.log('nombres',e); } }
+  if(modo!=='cruce'&&CFG.nombres!==false){ try{ nombresCalle(p,sRef); }catch(e){ console.log('nombres',e); } try{ nombresCruces(p,sRef); }catch(e){ console.log('nombresCruces',e); } }
   if(modo!=='cruce'&&CFG.flechasGuia!==false){ try{ flechasGuia(p,sRef); }catch(e){ console.log('guia',e); } }
   for(const {r,tr} of R) for(const t of tr) dibujaCarretera(r,'postes',t);
   for(const is of (esc.islas||[])) llenar(is,COL.isla);
@@ -1176,7 +1191,7 @@ function osmConstruye(E,els,sA,sB){
       for(let s=0;s<=L;s+=PASO){ const q=path.at(s0t+s); let X=q.x, Y=q.y; if(vEd){ const k=1-sm(Math.min(1,s/60)); X+=Pn.hy*vEd*k; Y-=Pn.hx*vEd*k; } rs.push([X,Y]); }
       const one=t.oneway==='yes', ln=parseInt(t.lanes)||0, nL=one?Math.max(1,Math.min(3,ln||1)):Math.max(2,Math.min(4,ln||2));
       const sentOSM=(t.oneway==='yes'||t.oneway==='true'||t.oneway==='1'||t.highway==='motorway_link')?1:(t.oneway==='-1'?-1:0), nivel=(t.bridge&&t.bridge!=='no')||(t.tunnel&&t.tunnel!=='no')||(parseInt(t.layer)||0)!==0, prohibida=!nivel&&!rampa&&((sentOSM===1&&pz.rev)||(sentOSM===-1&&!pz.rev));   /* las rampas de autovía (entradas/salidas) no se tiñen de rojo: solo las calles */   /* sentido único que llega hacia nuestra ruta: desde aquí no se puede entrar */
-      const road=mkRoad({id:'O'+(k++),pts:rs,perfil:rampa?[{s:0,n:nL,cx:0},{s:Math.max(40,L),n:0.3,cx:0}]:[{s:0,n:nL,cx:0},{s:Math.max(45,L),n:0.3,cx:0}],centro:!one&&nL%2===0&&!rampa,osm:true,prohibida});   /* enlaces: acaban estrechándose, no cortados */ if(rampa) road.sClip=sClipRampa(rs,main,nL,L,E); nuevas.push(road);
+      const road=mkRoad({id:'O'+(k++),pts:rs,perfil:rampa?[{s:0,n:nL,cx:0},{s:Math.max(40,L),n:0.3,cx:0}]:[{s:0,n:nL,cx:0},{s:Math.max(45,L),n:0.3,cx:0}],centro:!one&&nL%2===0&&!rampa,osm:true,prohibida,nombre:rampa?'':String(t.name||t.ref||'').slice(0,40),sNace:sAt});   /* enlaces: acaban estrechándose, no cortados */ if(rampa) road.sClip=sClipRampa(rs,main,nL,L,E); nuevas.push(road);
       const P=E.ruta.at(sAt), d0=path.at(Math.min(8,path.len)), dx=d0.x-seq[0][0], dy=d0.y-seq[0][1], dl=Math.hypot(dx,dy)||1;
       const dot=(dx*P.hy-dy*P.hx)/dl, sinT=Math.abs((dx*P.hy+dy*P.hx)/dl)||0, sinA=Math.abs(dx*P.hx+dy*P.hy)/dl;  /* dot: >0 sale por la derecha */
       const side=dot>=0?1:-1, w=lado(sAt), aa=Math.min(12,(nL*LW/2)/Math.max(0.5,Math.abs(dot)));
