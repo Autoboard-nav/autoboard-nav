@@ -248,7 +248,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-21 · 08:40 · Rotondas etiquetadas junction=circular en OSM';
+const VERSION='2026-12-21 · 09:50 · Bici en verde, bus en rojo y nombres de vías en castellano';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -437,7 +437,7 @@ function dibujaCarretera(r,fase,tr,carS){
     const [a,b]=tr; for(let ln=1;ln<6;ln+=2){ for(let i=a;i<b;i++){ const p=r.st[i], q=r.st[i+1]; if(enJunc(p.x,p.y)||enJunc(q.x,q.y)) continue; const kp=Math.floor(p.n+0.001), kq=Math.floor(q.n+0.001); if(ln>=kp||ln>=kq) continue;
       const f=(z,l)=>[z.x+z.hy*l,z.y-z.hx*l]; llenar([f(p,p.izq+ln*LW),f(q,q.izq+ln*LW),f(q,q.izq+(ln+1)*LW),f(p,p.izq+(ln+1)*LW)],COL.asfaltoClaro,0.55); } }
     if(CFG.bicibus&&r===esc.roads[0]&&esc.esp) for(const e of esc.esp){ if(e.s1<r.st[a].s||e.s0>r.st[b].s) continue;
-      const col=e.tipo==='bus'?'#2e9e5b':'#d2453b', al=e.tipo==='bus'?0.55:0.92, P=[],Q=[]; const vac=()=>{ if(P.length>1) llenar([...P,...Q.reverse()],col,al); P.length=0; Q.length=0; };
+      const col=e.tipo==='bus'?'#e23a3a':'#2e9e5b', al=e.tipo==='bus'?0.55:0.92, P=[],Q=[]; const vac=()=>{ if(P.length>1) llenar([...P,...Q.reverse()],col,al); P.length=0; Q.length=0; };
       for(let i=a;i<=b;i++){ const z=r.st[i]; if(z.s<e.s0||z.s>e.s1||enJunc(z.x,z.y)){ vac(); continue; } const k=Math.floor(z.n+0.001); let l0,l1;
         if(e.tipo==='bus'){ if(z.n<1.6) { vac(); continue; } if(e.lado==='d'){ l0=z.der-LW+0.15; l1=z.der-0.15; } else { l0=z.izq+0.15; l1=z.izq+LW-0.15; } }
         else { if(e.lado==='d'){ l0=z.der+0.1; l1=z.der+1.8; } else { l0=z.izq-1.8; l1=z.izq-0.1; } }
@@ -991,7 +991,7 @@ async function osmVentana(){
   try{ osmRotondas(E,j.elements); osmPerfil(E,j.elements,sA,sB); osmConstruye(E,j.elements,sA,sB); E.osm.hasta=sB; E.osm.ok=(E.osm.ok||0)+1; E.osm.fallos=0; }catch(e){ E.osm.fallos++; osmErr='datos'; console.log('osm',e); }
   osmTag();
 }
-/* Carriles bus (verde) y bici (rojo) de la vía por la que va la ruta. mismo=true si la ruta recorre la vía en su sentido de dibujo en OSM. Devuelve [{tipo,lado:'d'|'i'}] en lados físicos. */
+/* Carriles bus (rojo, como las calles prohibidas) y bici (verde) de la vía por la que va la ruta. mismo=true si la ruta recorre la vía en su sentido de dibujo en OSM. Devuelve [{tipo,lado:'d'|'i'}] en lados físicos. */
 function espDeVia(t,mismo){
   const o=[], uno=t.oneway==='yes'||t.oneway==='1', dir=mismo?'forward':'backward';
   const lst=(t['bus:lanes:'+dir]||t['bus:lanes']||'').split('|');
@@ -1022,6 +1022,11 @@ function armaPerfil(TT,OS,len){
   for(let i=P.length-1;i>0;i--){ const l=P[i-1], e=P[i]; if(l.n===e.n&&Math.abs(l.cx-e.cx)<1e-6&&!l.lanes&&!e.lanes&&(l.op||0)===(e.op||0)) P.splice(i,1); }
   return P;
 }
+/* nombre de la vía en castellano: name:es si OSM lo tiene; si no, se traducen los sufijos vascos más comunes (Juan de Garay kalea → Calle Juan de Garay) */
+const NOM_EU={kalea:'Calle',kale:'Calle',etorbidea:'Avenida',hiribidea:'Avenida',pasealekua:'Paseo',enparantza:'Plaza',errepidea:'Carretera',zubia:'Puente',bidea:'Camino',biribilgunea:'Rotonda',errotonda:'Rotonda',bulebarra:'Bulevar',plaza:'Plaza'};
+function nomEs(t){ const es=t['name:es']; if(es) return es; let n=String(t.name||t.ref||'').trim(); if(!n) return '';
+  const m=n.match(/^(.*\S)\s+(\S+)$/); if(m&&NOM_EU[m[2].toLowerCase()]&&!/^(calle|avenida|paseo|plaza|carretera|puente|camino)\b/i.test(n)) return NOM_EU[m[2].toLowerCase()]+' '+m[1].replace(/^(Calle|Kalea)\s+/i,'');
+  return n.replace(/^Calle\s+(.*)\s+kalea$/i,'Calle $1'); }
 const esRot=t=>!!t&&/^(roundabout|circular)$/.test(t.junction||'');   /* en el País Vasco muchas rotondas están etiquetadas junction=circular, no roundabout */
 const TURN_OSM={left:'left',slight_left:'slight_left',sharp_left:'left',through:'straight',right:'right',slight_right:'slight_right',sharp_right:'right'};
 /* carriles de una vía OSM en el sentido de la ruta → {n,cx,lanes|null} o null si no hay datos */
@@ -1117,7 +1122,7 @@ function tramoDeRelacion(E,el,cerca,cum){
   const vias=(el.members||[]).filter(m=>m.type==='way'&&m.geometry&&m.geometry.length>1);
   if(vias.length){ const g=vias[0].geometry, a=pr(g[0]), b=pr(g[g.length-1]); if(a!=null&&b!=null&&b<a) return; }   /* relación del sentido contrario */
   E.tramosOSM=E.tramosOSM||[]; const key='r'+el.id; if(E.tramosOSM.some(t=>t.key===key)) return;
-  const t=el.tags||{}, v=parseInt(t.maxspeed); E.tramosOSM.push({key,s0,s1,v:isFinite(v)?v:null,nombre:t.name||t.ref||''});
+  const t=el.tags||{}, v=parseInt(t.maxspeed); E.tramosOSM.push({key,s0,s1,v:isFinite(v)?v:null,nombre:nomEs(t)});
 }
 /* Salida de autovía que la ruta NO toma: TomTom solo manda carriles cuando la tomas, así que al seguir de frente no había nada resaltado.
    Con la rampa de OSM (carriles que se lleva y lado) se deduce qué carriles siguen de frente y se añade una «maniobra» de aviso «Sigues de frente · salida N». */
@@ -1192,7 +1197,7 @@ function osmConstruye(E,els,sA,sB){
       for(let s=0;s<=L;s+=PASO){ const q=path.at(s0t+s); let X=q.x, Y=q.y; if(vEd){ const k=1-sm(Math.min(1,s/60)); X+=Pn.hy*vEd*k; Y-=Pn.hx*vEd*k; } rs.push([X,Y]); }
       const one=t.oneway==='yes', ln=parseInt(t.lanes)||0, nL=one?Math.max(1,Math.min(3,ln||1)):Math.max(2,Math.min(4,ln||2));
       const sentOSM=(t.oneway==='yes'||t.oneway==='true'||t.oneway==='1'||t.highway==='motorway_link')?1:(t.oneway==='-1'?-1:0), nivel=(t.bridge&&t.bridge!=='no')||(t.tunnel&&t.tunnel!=='no')||(parseInt(t.layer)||0)!==0, prohibida=!nivel&&!rampa&&((sentOSM===1&&pz.rev)||(sentOSM===-1&&!pz.rev));   /* las rampas de autovía (entradas/salidas) no se tiñen de rojo: solo las calles */   /* sentido único que llega hacia nuestra ruta: desde aquí no se puede entrar */
-      const road=mkRoad({id:'O'+(k++),pts:rs,perfil:rampa?[{s:0,n:nL,cx:0},{s:Math.max(40,L),n:0.3,cx:0}]:[{s:0,n:nL,cx:0},{s:Math.max(45,L),n:0.3,cx:0}],centro:!one&&nL%2===0&&!rampa,osm:true,prohibida,nombre:rampa?'':String(t.name||t.ref||'').slice(0,40),sNace:sAt});   /* enlaces: acaban estrechándose, no cortados */ if(rampa) road.sClip=sClipRampa(rs,main,nL,L,E); nuevas.push(road);
+      const road=mkRoad({id:'O'+(k++),pts:rs,perfil:rampa?[{s:0,n:nL,cx:0},{s:Math.max(40,L),n:0.3,cx:0}]:[{s:0,n:nL,cx:0},{s:Math.max(45,L),n:0.3,cx:0}],centro:!one&&nL%2===0&&!rampa,osm:true,prohibida,nombre:rampa?'':nomEs(t).slice(0,40),sNace:sAt});   /* enlaces: acaban estrechándose, no cortados */ if(rampa) road.sClip=sClipRampa(rs,main,nL,L,E); nuevas.push(road);
       const P=E.ruta.at(sAt), d0=path.at(Math.min(8,path.len)), dx=d0.x-seq[0][0], dy=d0.y-seq[0][1], dl=Math.hypot(dx,dy)||1;
       const dot=(dx*P.hy-dy*P.hx)/dl, sinT=Math.abs((dx*P.hy+dy*P.hx)/dl)||0, sinA=Math.abs(dx*P.hx+dy*P.hy)/dl;  /* dot: >0 sale por la derecha */
       const side=dot>=0?1:-1, w=lado(sAt), aa=Math.min(12,(nL*LW/2)/Math.max(0.5,Math.abs(dot)));
@@ -1247,7 +1252,7 @@ async function pedirRuta(){
   try{
     const k=await claveTT(); if(!k) throw new Error('sin clave TomTom');
     const hd=Number.isFinite(fix.hd)&&fix.spd>1.5?'&vehicleHeading='+Math.round(((fix.hd%360)+360)%360):'';
-    const u='https://api.tomtom.com/routing/1/calculateRoute/'+fix.lat.toFixed(6)+','+fix.lon.toFixed(6)+':'+dest.lat.toFixed(6)+','+dest.lon.toFixed(6)+'/json?key='+k+'&routeType=fastest&avoid=unpavedRoads&traffic=true&travelMode=car&instructionsType=text&language=es-ES&maxAlternatives=2&sectionType=traffic&sectionType=speedLimit&sectionType=lanes&sectionType=motorway'+hd;
+    const u='https://api.tomtom.com/routing/1/calculateRoute/'+fix.lat.toFixed(6)+','+fix.lon.toFixed(6)+':'+dest.lat.toFixed(6)+','+dest.lon.toFixed(6)+'/json?key='+k+'&language=es-ES&routeType=fastest&avoid=unpavedRoads&traffic=true&travelMode=car&instructionsType=text&language=es-ES&maxAlternatives=2&sectionType=traffic&sectionType=speedLimit&sectionType=lanes&sectionType=motorway'+hd;
     const ac=new AbortController(), tmR=setTimeout(()=>ac.abort(),15000); let r; try{ r=await fetch(u,{signal:ac.signal}); } finally{ clearTimeout(tmR); } if(!r.ok) throw new Error('TomTom '+r.status); let jr=await r.json(), nota=''; try{ const el=Habit.elige(jr.routes); if(el.idx>0){ jr={...jr,routes:[jr.routes[el.idx],...jr.routes.filter((_,i)=>i!==el.idx)]}; nota=' · por tus calles habituales'+(el.extraMin>0?' (+'+el.extraMin+' min)':''); } }catch(e){}
     const sc=escenarioReal(jr); if(!dest){ pidiendo=false; return; } if(!sc) throw new Error('ruta vacía');
     esc=sc; sCoche=sc.sIni||0; sGPS=sc.sIni||0; hdgSuave=null; carHdg=null; fuera=0; document.body.classList.remove('libre'); libreProv=false; osmVentana(); avisa('GPS real · '+(dest.nombre||'destino')+nota); $('panel').style.display=''; document.body.classList.add('conruta');
@@ -1322,7 +1327,7 @@ const Traf=(function(){
     if(pide||!dest||!fix||!esc||!esc.real||esc.libre||typeof pidiendo!=='undefined'&&pidiendo) return; pide=true; const E=esc;
     try{ const k=await claveTT(); if(!k) return;
       const hd=Number.isFinite(fix.hd)&&fix.spd>1.5?'&vehicleHeading='+Math.round(((fix.hd%360)+360)%360):'';
-      const u='https://api.tomtom.com/routing/1/calculateRoute/'+fix.lat.toFixed(6)+','+fix.lon.toFixed(6)+':'+dest.lat.toFixed(6)+','+dest.lon.toFixed(6)+'/json?key='+k+'&routeType=fastest&avoid=unpavedRoads&traffic=true&travelMode=car&instructionsType=text&language=es-ES&maxAlternatives=2&sectionType=traffic&sectionType=speedLimit&sectionType=lanes&sectionType=motorway'+hd;
+      const u='https://api.tomtom.com/routing/1/calculateRoute/'+fix.lat.toFixed(6)+','+fix.lon.toFixed(6)+':'+dest.lat.toFixed(6)+','+dest.lon.toFixed(6)+'/json?key='+k+'&language=es-ES&routeType=fastest&avoid=unpavedRoads&traffic=true&travelMode=car&instructionsType=text&language=es-ES&maxAlternatives=2&sectionType=traffic&sectionType=speedLimit&sectionType=lanes&sectionType=motorway'+hd;
       const ac=new AbortController(), tm=setTimeout(()=>ac.abort(),15000); let r; try{ r=await fetch(u,{signal:ac.signal}); } finally{ clearTimeout(tm); } if(!r.ok) return; const j=await r.json(); if(esc!==E||!j.routes||!j.routes.length) return;
       const solap=rt=>{ const pts=(rt.legs[0].points||[]), n=pts.length; let dentro=0,tot=0; for(let i=0;i<n;i+=Math.max(1,Math.round(n/80))){ tot++; if(pS(pts[i].latitude,pts[i].longitude,E)!=null) dentro++; } return tot?dentro/tot:0; };
       const inf=j.routes.map(rt=>({rt,ov:solap(rt),t:(rt.summary||{}).travelTimeInSeconds||0,len:(rt.summary||{}).lengthInMeters||0}));
@@ -2023,7 +2028,7 @@ const Alt=(function(){
   async function trae(){
     const k=await claveTT(); if(!k) throw new Error('sin clave TomTom');
     const hd=Number.isFinite(fix.hd)&&fix.spd>1.5?'&vehicleHeading='+Math.round(((fix.hd%360)+360)%360):'';
-    const u='https://api.tomtom.com/routing/1/calculateRoute/'+fix.lat.toFixed(6)+','+fix.lon.toFixed(6)+':'+dest.lat.toFixed(6)+','+dest.lon.toFixed(6)+'/json?key='+k+'&routeType=fastest&avoid=unpavedRoads&traffic=true&travelMode=car&instructionsType=text&language=es-ES&maxAlternatives=3&sectionType=traffic&sectionType=speedLimit&sectionType=lanes&sectionType=motorway'+hd;
+    const u='https://api.tomtom.com/routing/1/calculateRoute/'+fix.lat.toFixed(6)+','+fix.lon.toFixed(6)+':'+dest.lat.toFixed(6)+','+dest.lon.toFixed(6)+'/json?key='+k+'&language=es-ES&routeType=fastest&avoid=unpavedRoads&traffic=true&travelMode=car&instructionsType=text&language=es-ES&maxAlternatives=3&sectionType=traffic&sectionType=speedLimit&sectionType=lanes&sectionType=motorway'+hd;
     const ac=new AbortController(), tm=setTimeout(()=>ac.abort(),15000); let r; try{ r=await fetch(u,{signal:ac.signal}); } finally{ clearTimeout(tm); }
     if(!r.ok) throw new Error('TomTom '+r.status); const j=await r.json(); if(!j.routes||!j.routes.length) throw new Error('sin rutas'); return j.routes;
   }
