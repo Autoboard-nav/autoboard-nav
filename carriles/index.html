@@ -248,7 +248,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-21 · 05:10 · Rutas habituales: aprende tus calles y las prefiere si no tardas más de 5 min';
+const VERSION='2026-12-21 · 05:10 · Rutas habituales y sin pistas; el diagnóstico avisa de rotondas que OSM no confirma';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -1076,6 +1076,8 @@ function diagCarriles(E){
   if(!E.real||!E.roads[0]) return; const P=E.roads[0].perfil; let hit=null;
   for(let i=1;i+1<P.length;i++){ const a=P[i-1], b=P[i], c=P[i+1]; if(!(a.d&&c.d)&&b.n<a.n&&b.n<c.n&&c.s-b.s<160){ hit={tipo:'embudo',s:b.s}; break; } }   /* solo se ignora si AMBOS vecinos son valores por defecto (sin datos): ahí no hay embudo real */
   if(!hit) for(const q of P){ const ov=E.osmSegs.filter(o=>o.s0<=q.s+1&&o.s1>=q.s); if(q.n>=4&&ov.length&&!ov.some(o=>parseInt(o.lt)>=q.n-1)){ hit={tipo:'4+',s:q.s}; break; } }   /* sin datos de OSM en ese punto no hay nada que contradecir */   /* 4+ solo si OSM no llega ni a n-1 carriles (n-1 de calzada + el carril de salida de TomTom es normal) */
+  /* rotonda dibujada que quizá no existe: TomTom la anuncia pero OSM no tiene anillo (o la ruta cruza la isleta y se rechazó el anillo OSM) → cruce con isleta tomado por rotonda */
+  if(!hit&&E.rots&&E.ruta.cum) for(const q of E.rots){ if(q.osm) continue; let bi=0, bd=1e18; for(let i=0;i<E.ruta.pts.length;i++){ const d=Math.hypot(E.ruta.pts[i][0]-q.x,E.ruta.pts[i][1]-q.y); if(d<bd){ bd=d; bi=i; } } const sq=E.ruta.cum[bi]; if(!E.osmSegs.some(o=>o.s0<=sq+40&&o.s1>=sq-40)) continue; /* aún sin datos de OSM en ese punto: no se puede juzgar */ hit={tipo:q.osmRech?'rot?isleta':'rot?sinOSM',s:sq}; break; }
   if(!hit) return; const pt=E.ruta.at(hit.s), ll=aLL(pt.x,pt.y,E.origen), clave=ll[0].toFixed(3)+','+ll[1].toFixed(3)+hit.tipo; if(DIAG.some(d=>d.k===clave)) return;
   const w=x=>x.s1>=hit.s-400&&x.s0<=hit.s+400||x.s>=hit.s-400&&x.s<=hit.s+400;
   DIAG.push({k:clave,t:new Date().toISOString().slice(0,16),v:VERSION.slice(0,18),tipo:hit.tipo,lat:+ll[0].toFixed(5),lon:+ll[1].toFixed(5),s:Math.round(hit.s),
