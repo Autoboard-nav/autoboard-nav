@@ -248,7 +248,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-21 · 11:30 · El diagnóstico muestra el motivo y se actualiza solo';
+const VERSION='2026-12-21 · 22:40 · Rotondas: ir por el carril interior ya no descarta el anillo de OSM';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -1058,7 +1058,7 @@ function osmRotondas(E,els){
     const nl=Math.max(1,Math.min(3,lanes.length?Math.max(...lanes):2));
     /* la ruta debe pasar por el carril exterior del círculo OSM; si cruza la isleta o va por dentro, el círculo no encaja con ella y se conserva el anillo estimado (que nace de la propia ruta) */
     { const rin=R-nl*LW/2-0.5, rr=[]; for(const pp of E.ruta.pts){ const r=Math.hypot(pp[0]-cx,pp[1]-cy); if(r<R+nl*LW/2+6) rr.push(r); }
-      if(rr.length>=3){ rr.sort((u,v)=>u-v); const med=rr[Math.floor(rr.length/2)], mn=rr[0]; if(mn<rin||med<R+(nl-1)*LW/2-LW*0.6){ q.osmRech=true; q.why='ruta por dentro del anillo: R'+Math.round(R)+' carriles'+nl+' minimo '+mn.toFixed(0)+' mediana '+med.toFixed(0)+' (limites '+rin.toFixed(0)+' / '+(R+(nl-1)*LW/2-LW*0.6).toFixed(0)+')'; return; } } }
+      if(rr.length>=3){ rr.sort((u,v)=>u-v); const med=rr[Math.floor(rr.length/2)], mn=rr[0]; const lim=R-nl*LW/2+0.5; if(mn<rin-1||med<lim){ q.osmRech=true; q.why='ruta por dentro del anillo: R'+Math.round(R)+' carriles'+nl+' minimo '+mn.toFixed(0)+' mediana '+med.toFixed(0)+' (limites '+(rin-1).toFixed(0)+' / '+lim.toFixed(0)+')'; return; } } }   /* cruzar la isleta = algún punto muy por dentro del carril interior; ir por el carril interior (1-2 m por dentro del eje OSM) es normal y NO debe descartar el anillo */
     const pts=[]; for(let a=0;a<=372;a+=3) pts.push([cx+R*Math.cos(a*DEG),cy+R*Math.sin(a*DEG)]);
     const k=E.roads.findIndex(r=>r.id===q.id); if(k<0) return; E.roads[k]=mkRoad({id:q.id,pts,perfil:[{s:0,n:nl,cx:0}],paso:1});
     const isla=[]; for(let a=0;a<360;a+=5) isla.push([cx+Math.max(2,R-nl*LW/2-1.1)*Math.cos(a*DEG),cy+Math.max(2,R-nl*LW/2-1.1)*Math.sin(a*DEG)]); if(E.islas) E.islas[i]=isla;
