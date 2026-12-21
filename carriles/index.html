@@ -248,7 +248,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-21 · 07:30 · Carriles de frente en salidas de autovía y nombre de las calles en cada cruce';
+const VERSION='2026-12-21 · 08:40 · Rotondas etiquetadas junction=circular en OSM';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -1022,10 +1022,11 @@ function armaPerfil(TT,OS,len){
   for(let i=P.length-1;i>0;i--){ const l=P[i-1], e=P[i]; if(l.n===e.n&&Math.abs(l.cx-e.cx)<1e-6&&!l.lanes&&!e.lanes&&(l.op||0)===(e.op||0)) P.splice(i,1); }
   return P;
 }
+const esRot=t=>!!t&&/^(roundabout|circular)$/.test(t.junction||'');   /* en el País Vasco muchas rotondas están etiquetadas junction=circular, no roundabout */
 const TURN_OSM={left:'left',slight_left:'slight_left',sharp_left:'left',through:'straight',right:'right',slight_right:'slight_right',sharp_right:'right'};
 /* carriles de una vía OSM en el sentido de la ruta → {n,cx,lanes|null} o null si no hay datos */
 function lanesDeVia(t,mismo){
-  const hw=t.highway||'', uno=t.oneway==='yes'||t.oneway==='1'||t.oneway==='true'||hw==='motorway'||hw==='motorway_link'||t.junction==='roundabout';
+  const hw=t.highway||'', uno=t.oneway==='yes'||t.oneway==='1'||t.oneway==='true'||hw==='motorway'||hw==='motorway_link'||esRot(t);
   const dir=mismo?'forward':'backward', opo=mismo?'backward':'forward', tot=parseInt(t.lanes)||0;
   let nD=parseInt(t['lanes:'+dir])||0; if(!nD&&tot) nD=uno?tot:Math.max(1,Math.ceil(tot/2));
   const turn=t['turn:lanes:'+dir]||(uno?t['turn:lanes']:'')||''; const arr=turn?turn.split('|'):null;
@@ -1043,7 +1044,7 @@ function osmRotondas(E,els){
   if(!E.rots||!E.rots.length||!E.origen) return; const o=E.origen;
   E.rotOk=E.rotOk||new Set();
   E.rots.forEach((q,i)=>{ if(q.osm||!q.id) return; const P=[], lanes=[], ids=[];
-    for(const el of els){ if(el.type!=='way'||!el.geometry||(el.tags||{}).junction!=='roundabout') continue;
+    for(const el of els){ if(el.type!=='way'||!el.geometry||!esRot(el.tags||{})) continue;
       for(const g of el.geometry){ const a=aXY(g.lat,g.lon,o); if(Math.hypot(a[0]-q.x,a[1]-q.y)<q.R+25) P.push(a); } const l=parseInt((el.tags||{}).lanes); if(l) lanes.push(l); ids.push(el.id); }
     if(P.length<8) return; let sx=0,sy=0; for(const a of P){ sx+=a[0]; sy+=a[1]; } const n=P.length, mx=sx/n, my=sy/n; let Suu=0,Svv=0,Suv=0,Suuu=0,Svvv=0,Suvv=0,Svuu=0;
     for(const a of P){ const u=a[0]-mx, v=a[1]-my; Suu+=u*u; Svv+=v*v; Suv+=u*v; Suuu+=u*u*u; Svvv+=v*v*v; Suvv+=u*v*v; Svuu+=v*u*u; }
@@ -1069,7 +1070,7 @@ function osmPerfil(E,els,sA,sB){
     mu.push(xy[xy.length-1]); const nd=mu.map(q=>cerca(q[0],q[1])), n=nd.length;
     for(let a=0,run=0;a<n;){ if(nd[a].d>4){ a++; continue; } let b=a; while(b+1<n&&nd[b+1].d<=4) b++;
       if(b>a){ const sa=cum[nd[a].i], sb=cum[nd[b].i], mismo=sb>sa, info=lanesDeVia(t,mismo), key=el.id+'#'+(run++);
-        if(info&&Math.abs(sb-sa)>=(/_link$/.test(t.highway||'')?150:10)){ const s0=Math.min(sa,sb), s1=Math.max(sa,sb); E.osmSegs=E.osmSegs.filter(x=>x.key!==key); let dm=0; for(let q=a;q<=b;q++) dm+=nd[q].d; dm/=(b-a+1); E.osmSegs.push({key,s0,s1,n:info.n,cx:info.cx,lanes:info.lanes,op:info.op,dm,hw:t.highway,lt:t.lanes||'',lf:t['lanes:forward']||'',lb:t['lanes:backward']||'',nom:(t.ref||t.name||''),rb:t.junction==='roundabout'}); cambio=true; } }
+        if(info&&Math.abs(sb-sa)>=(/_link$/.test(t.highway||'')?150:10)){ const s0=Math.min(sa,sb), s1=Math.max(sa,sb); E.osmSegs=E.osmSegs.filter(x=>x.key!==key); let dm=0; for(let q=a;q<=b;q++) dm+=nd[q].d; dm/=(b-a+1); E.osmSegs.push({key,s0,s1,n:info.n,cx:info.cx,lanes:info.lanes,op:info.op,dm,hw:t.highway,lt:t.lanes||'',lf:t['lanes:forward']||'',lb:t['lanes:backward']||'',nom:(t.ref||t.name||''),rb:esRot(t)}); cambio=true; } }
       a=b+1; } }
   if(cambio){ suavizaOS(E); const m=E.roads[0]; m.perfil=armaPerfil(E.bTT,E.osmSegs,E.ruta.len); llenaSt(m); try{ diagCarriles(E); }catch(e){} }
 }
@@ -1175,7 +1176,7 @@ function osmConstruye(E,els,sA,sB){
       if(b<n-1) piezas.push({att:b+1,seq:xy.slice(a,b+2).reverse(),rev:true});   /* rev: el tramo se recorre al revés de como está dibujada la vía en OSM */
       a=b+1; }
     for(const pz of piezas){
-      if(t.junction==='roundabout'&&E.rotOk&&E.rotOk.has(el.id)) continue;   /* solo si el círculo ajustado ya sustituye al anillo OSM (sus arcos salían como ganchos); si el ajuste no valió, los arcos OSM siguen dibujando la rotonda */
+      if(esRot(t)&&E.rotOk&&E.rotOk.has(el.id)) continue;   /* solo si el círculo ajustado ya sustituye al anillo OSM (sus arcos salían como ganchos); si el ajuste no valió, los arcos OSM siguen dibujando la rotonda */
       if(el.nodes&&el.nodes.length===n&&nodosRuta.size&&!nodosRuta.has(el.nodes[pz.att])) continue;   /* otro nivel: no se dibuja */
       const sAt=cum[nd[pz.att].i]; if(sAt<=E.osm.hasta||sAt>sB||sAt<12) continue;
       if(nd[pz.att].d>5.5) continue;                          /* no nace en la ruta: sería un tramo flotando en el aire */
@@ -1606,7 +1607,7 @@ function libreGrafo(els,o){
     if(!el.nodes||el.nodes.length!==el.geometry.length) el={...el,nodes:el.geometry.map(g=>'c'+g.lat.toFixed(6)+','+g.lon.toFixed(6))};   /* sin lista de nodos: se enlazan por coordenadas */
     const t=el.tags||{}; if(!/^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link)$/.test(t.highway||'')) continue;
     if(t.highway==='service'&&/driveway|parking_aisle|drive-through/.test(t.service||'')) continue;
-    const one=(t.oneway==='yes'||t.oneway==='true'||t.oneway==='1'||t.highway==='motorway'||t.highway==='motorway_link'||t.junction==='roundabout')?1:(t.oneway==='-1'?-1:0);
+    const one=(t.oneway==='yes'||t.oneway==='true'||t.oneway==='1'||t.highway==='motorway'||t.highway==='motorway_link'||esRot(t))?1:(t.oneway==='-1'?-1:0);
     const xy=el.geometry.map(g=>aXY(g.lat,g.lon,o)), w={id:el.id,nodes:el.nodes,xy,tags:t,one,k:ways.length}; ways.push(w);
     el.nodes.forEach((nid,i)=>{ let a=at.get(nid); if(!a) at.set(nid,a=[]); a.push({w,i}); }); }
   return {ways,at,o};
