@@ -248,7 +248,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-21 · 05:10 · Rutas habituales y sin pistas; el diagnóstico avisa de rotondas que OSM no confirma';
+const VERSION='2026-12-21 · 07:00 · Salidas de autovía: carriles de frente cuando no la tomas';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -1103,6 +1103,25 @@ function tramoDeRelacion(E,el,cerca,cum){
   E.tramosOSM=E.tramosOSM||[]; const key='r'+el.id; if(E.tramosOSM.some(t=>t.key===key)) return;
   const t=el.tags||{}, v=parseInt(t.maxspeed); E.tramosOSM.push({key,s0,s1,v:isFinite(v)?v:null,nombre:t.name||t.ref||''});
 }
+/* Salida de autovía que la ruta NO toma: TomTom solo manda carriles cuando la tomas, así que al seguir de frente no había nada resaltado.
+   Con la rampa de OSM (carriles que se lleva y lado) se deduce qué carriles siguen de frente y se añade una «maniobra» de aviso «Sigues de frente · salida N». */
+function frenteSalidas(E){
+  const L=E.salidasOSM; if(!L||!L.length) return; E.salidasOSM=[]; let cambio=false;
+  for(const x of L){ const sAt=x.s;
+    if((E.maniobras||[]).some(m=>Math.abs(m.s-sAt)<70&&(m.sint||/exit|fork/.test(m.tipo)))) continue;      /* ya hay aviso (propio o de TomTom) */
+    if((E.bTT||[]).some(b=>b.s1>=sAt-260&&b.s0<=sAt+40)) continue;                                           /* TomTom ya da carriles aquí */
+    const sg=(E.osmSegs||[]).find(q=>q.s0<=sAt-25&&q.s1>=sAt-25&&!/_link$/.test(q.hw||'')&&!q.rb); if(!sg) continue;   /* calzada justo ANTES de la bifurcación (después tiene menos carriles) */
+    const n=Math.round(sg.n-(sg.op||0)); if(n<2||n>6) continue;                                           /* sin datos o una sola calzada de 1 carril: no hay «frente» que distinguir */
+    const dx=x.side>0?['slight_right','right','sharp_right']:['slight_left','left','sharp_left'], lanes=[];
+    if(sg.lanes&&sg.lanes.length===n&&!sg.op){ for(const l of sg.lanes){ const ds=(l.dirs&&l.dirs.length)?l.dirs:['straight']; lanes.push({dirs:ds,follow:ds.includes('straight')?1:(ds.some(d=>dx.includes(d))?0:1)}); } }   /* turn:lanes de OSM: los carriles que solo van a la salida no siguen de frente */
+    else { const nr=Math.max(1,Math.min(x.nR,n-1)); for(let i=0;i<n;i++){ const rampa=x.side>0?i>=n-nr:i<nr; lanes.push(rampa?{dirs:[x.side>0?'slight_right':'slight_left'],follow:0}:{dirs:['straight'],follow:1}); } }
+    if(!lanes.some(l=>l.follow)||lanes.every(l=>l.follow)) continue;                                      /* todos o ninguno: no aporta */
+    const idx=lanes.map((l,i)=>l.follow?i:-1).filter(i=>i>=0), li=idx.reduce((p,c)=>p+c,0)/idx.length;
+    const a=Math.max(0,sAt-540), b=sAt+TAPER+12; if((E.bTT||[]).some(q=>q.s1>=a&&q.s0<=b)) continue;
+    E.bTT.push({s0:a,s1:b,n,cx:n*LW/2-(li+0.5)*LW,lanes,tipo:'straight',sMan:Math.round(sAt)});
+    E.maniobras.push({via:'',s:sAt,tipo:'straight',calle:'Sigues de frente'+(x.ref?' · salida '+x.ref:''),lanes,arribo:false,pi:-1,rot:false,ex:0,sint:true}); cambio=true; }
+  if(cambio){ E.bTT.sort((u,v)=>u.s0-v.s0); E.maniobras.sort((u,v)=>u.s-v.s); const m=E.roads[0]; m.perfil=armaPerfil(E.bTT,E.osmSegs,E.ruta.len); llenaSt(m); }
+}
 function osmConstruye(E,els,sA,sB){
   const o=E.origen, pts=E.ruta.pts, cum=E.ruta.cum, i0=Math.max(0,Math.floor((sA-30)/PASO)-3), i1=Math.min(pts.length-1,Math.ceil(sB/PASO)+30);
   const cerca=(x,y)=>{ let bd=1e9,bi=-1; for(let i=i0;i<=i1;i++){ const d=(pts[i][0]-x)*(pts[i][0]-x)+(pts[i][1]-y)*(pts[i][1]-y); if(d<bd){ bd=d; bi=i; } } return {d:Math.sqrt(bd),i:bi}; };
@@ -1161,12 +1180,14 @@ function osmConstruye(E,els,sA,sB){
       const P=E.ruta.at(sAt), d0=path.at(Math.min(8,path.len)), dx=d0.x-seq[0][0], dy=d0.y-seq[0][1], dl=Math.hypot(dx,dy)||1;
       const dot=(dx*P.hy-dy*P.hx)/dl, sinT=Math.abs((dx*P.hy+dy*P.hx)/dl)||0, sinA=Math.abs(dx*P.hx+dy*P.hy)/dl;  /* dot: >0 sale por la derecha */
       const side=dot>=0?1:-1, w=lado(sAt), aa=Math.min(12,(nL*LW/2)/Math.max(0.5,Math.abs(dot)));
+      if(rampa&&/_link$/.test(t.highway||'')&&!pz.rev&&sinA>0.8){ (E.salidasOSM=E.salidasOSM||[]).push({s:sAt,side,nR:ln||1,ref:t['junction:ref']||'',dest:(t.destination||'').split(';')[0]||'',id:el.id}); }   /* salida de autovía que la ruta NO toma: se usa abajo para marcar los carriles «de frente» */
       if(!rampa){ const pf=perfilEn(main,sAt); const vc=side>0?pf.cx+pf.n*LW/2:pf.cx-pf.n*LW/2, R=radioVia(t.highway);
         /* la calle oblicua cruza el borde de la calzada desplazada a lo largo de la vía (u0); el cruce y sus esquinas se centran ahí, no en el eje (antes las esquinas flotaban y quedaban muescas) */
         const qE=path.at(s0t), u0=Math.max(-1.5*aa,Math.min(1.5*aa,(qE.x-P.x)*P.hx+(qE.y-P.y)*P.hy)), Cx=P.x+P.hx*u0, Cy=P.y+P.hy*u0;
         E.junc.push({o:{x:Cx,y:Cy,hx:P.hx,hy:P.hy,a:aa,v0:side>0?0:-w,v1:side>0?w:0,corners:[[aa,vc,1,side,R],[-aa,vc,-1,side,R]]}}); }
     }
   }
+  try{ frenteSalidas(E); }catch(e){ console.log('frenteSalidas',e); }
   E.marcas=E.marcas||[];
   for(const m of pendM){ if(E.marcas.some(q=>q.key===m.key)) continue; const c=cerca(m.x,m.y);
     if(c.d<=4.5){ const sAt=cum[c.i]; if(sAt<=E.osm.hasta||sAt>sB||sAt<6) continue; E.marcas.push(m.tipo==='elev'?{key:m.key,tipo:'elev',road:main,s:Math.max(0,sAt-1.8),len:3.6}:m.tipo==='sem'?{key:m.key,tipo:'sem',road:main,s:Math.max(0,sAt-1.5),sg:1,mitad:false}:{key:m.key,tipo:m.tipo,road:main,s:sAt,sg:1,mitad:true}); continue; }
