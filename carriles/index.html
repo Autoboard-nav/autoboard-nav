@@ -248,7 +248,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-21 · 23:30 · Desvíos: tarjeta compacta y pantalla con lista + mapa etiquetado';
+const VERSION='2026-12-22 · 18:10 · Diagnóstico: entorno de rotondas sin anillo OSM (mini_roundabout, vías cerradas)';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -962,7 +962,7 @@ function osmConsulta(E,sA,sB){
   const pl=[]; for(let s=Math.max(0,sA-30);s<=sB;s+=100){ const p=E.ruta.at(s), ll=aLL(p.x,p.y,E.origen); pl.push(ll[0].toFixed(6),ll[1].toFixed(6)); } { const p=E.ruta.at(sB), ll=aLL(p.x,p.y,E.origen); pl.push(ll[0].toFixed(6),ll[1].toFixed(6)); }
   const line=pl.join(',');
   /* ligera: solo 2 búsquedas «around» (vías y radares); pasos de peatones, cedas, stops y badenes se piden como nodos de esas vías */
-  const q='[out:json][timeout:25];(way["highway"~"^('+OSM_VIAS+')$"](around:10,'+line+');)->.v;(.v;node(w.v)["highway"~"^(crossing|give_way|stop|traffic_signals)$"];node(w.v)["traffic_calming"~"^(table|hump|bump|cushion)$"];node["highway"="speed_camera"](around:25,'+line+');rel["type"="enforcement"]["enforcement"="average_speed"](around:40,'+line+'););out geom;';
+  const q='[out:json][timeout:25];(way["highway"~"^('+OSM_VIAS+')$"](around:10,'+line+');)->.v;(.v;node(w.v)["highway"~"^(crossing|give_way|stop|traffic_signals|mini_roundabout)$"];node(w.v)["traffic_calming"~"^(table|hump|bump|cushion)$"];node["highway"="speed_camera"](around:25,'+line+');rel["type"="enforcement"]["enforcement"="average_speed"](around:40,'+line+'););out geom;';
   return {q,line};
 }
 /* precarga: pide (y guarda en caché) los trozos de ruta de delante, uno a uno, sin construir nada; al llegar a ellos ya están */
@@ -1044,6 +1044,21 @@ function lanesDeVia(t,mismo){
     if(L.some(l=>l.dirs.some(d=>d!=='straight'))) lanes=[...Array(nOp).fill(0).map(()=>({dirs:[],follow:0})),...L]; }
   return {n,cx,lanes,op:nOp};
 }
+/* diagnóstico: qué hay alrededor de una glorieta de TomTom sin anillo en OSM (mini_roundabout, vías cerradas, anillos lejanos, cobertura) */
+function entornoRot(q,els,o){ try{
+  let nm=0, dm=1e9, cerr=[], vias=0, ring=0, dr=1e9, nodos=0;
+  for(const el of els){
+    if(el.type==='node'){ nodos++; if((el.tags||{}).highway==='mini_roundabout'&&isFinite(el.lat)){ const a=aXY(el.lat,el.lon,o), d=Math.hypot(a[0]-q.x,a[1]-q.y); if(d<80){ nm++; dm=Math.min(dm,d); } } continue; }
+    if(el.type!=='way'||!el.geometry||!el.geometry.length) continue;
+    let d=1e9; for(const g of el.geometry){ const a=aXY(g.lat,g.lon,o); d=Math.min(d,Math.hypot(a[0]-q.x,a[1]-q.y)); }
+    const t=el.tags||{};
+    if(esRot(t)){ ring++; dr=Math.min(dr,d); }
+    if(d>60) continue; vias++;
+    const g0=el.geometry[0], g1=el.geometry[el.geometry.length-1];
+    if(el.geometry.length>=4&&Math.abs(g0.lat-g1.lat)<1e-7&&Math.abs(g0.lon-g1.lon)<1e-7) cerr.push((t.highway||'?')+(t.junction?'/'+t.junction:'')+' '+el.geometry.length+'p d'+d.toFixed(0));
+  }
+  return ' · mini_roundabout<80m: '+nm+(nm?' (a '+dm.toFixed(0)+' m)':'')+' · vías cerradas<60m: '+(cerr.length?cerr.slice(0,3).join(', '):'0')+' · vías<60m: '+vias+' · anillos OSM en el trozo: '+ring+(ring?' (el más cercano a '+dr.toFixed(0)+' m)':'')+' · elementos '+els.length+' (nodos '+nodos+')';
+ }catch(e){ return ' · entorno error '+e.message; } }
 /* glorietas: el anillo se estimaba solo con la trayectoria de la ruta (1.ª salida → casi recto → radio y centro inventados, coche sobre la isla). Con OSM se ajusta un círculo a la geometría real de la glorieta */
 function osmRotondas(E,els){
   if(!E.rots||!E.rots.length||!E.origen) return; const o=E.origen;
@@ -1051,7 +1066,7 @@ function osmRotondas(E,els){
   E.rots.forEach((q,i)=>{ if(q.osm||!q.id) return; const P=[], lanes=[], ids=[];
     for(const el of els){ if(el.type!=='way'||!el.geometry||!esRot(el.tags||{})) continue;
       for(const g of el.geometry){ const a=aXY(g.lat,g.lon,o); if(Math.hypot(a[0]-q.x,a[1]-q.y)<q.R+25) P.push(a); } const l=parseInt((el.tags||{}).lanes); if(l) lanes.push(l); ids.push(el.id); }
-    if(P.length<8){ q.why='pocos puntos de anillo: '+P.length; return; } let sx=0,sy=0; for(const a of P){ sx+=a[0]; sy+=a[1]; } const n=P.length, mx=sx/n, my=sy/n; let Suu=0,Svv=0,Suv=0,Suuu=0,Svvv=0,Suvv=0,Svuu=0;
+    if(P.length<8){ q.why='pocos puntos de anillo: '+P.length+entornoRot(q,els,o); return; } let sx=0,sy=0; for(const a of P){ sx+=a[0]; sy+=a[1]; } const n=P.length, mx=sx/n, my=sy/n; let Suu=0,Svv=0,Suv=0,Suuu=0,Svvv=0,Suvv=0,Svuu=0;
     for(const a of P){ const u=a[0]-mx, v=a[1]-my; Suu+=u*u; Svv+=v*v; Suv+=u*v; Suuu+=u*u*u; Svvv+=v*v*v; Suvv+=u*v*v; Svuu+=v*u*u; }
     const det=Suu*Svv-Suv*Suv; if(Math.abs(det)<1e-6){ q.why='puntos alineados'; return; } const uc=((Suuu+Suvv)*Svv-(Svvv+Svuu)*Suv)/(2*det), vc=((Svvv+Svuu)*Suu-(Suuu+Suvv)*Suv)/(2*det), cx=mx+uc, cy=my+vc, R=Math.sqrt(uc*uc+vc*vc+(Suu+Svv)/n);
     let e2=0; for(const a of P){ const d=Math.hypot(a[0]-cx,a[1]-cy)-R; e2+=d*d; } if(!(R>=5&&R<=50)||Math.sqrt(e2/n)>2.5||Math.hypot(cx-q.x,cy-q.y)>35){ q.why='ajuste R'+Math.round(R)+' err'+(Math.sqrt(e2/n)).toFixed(1)+' dc'+Math.round(Math.hypot(cx-q.x,cy-q.y))+' n'+n; return; }   /* ajuste dudoso: se deja el estimado */
@@ -1647,7 +1662,7 @@ async function libreCarga(lat,lon,silencio){
   /* el centro de la consulta se ajusta a una cuadrícula (~450 m): así la misma zona genera SIEMPRE la misma consulta y queda en la caché del móvil (14 días); abrir la app en casa ya no depende de Overpass */
   lat=Math.round(lat/0.004)*0.004; lon=Math.round(lon/0.0055)*0.0055; lat=+lat.toFixed(4); lon=+lon.toFixed(4);
   if(!silencio) avisa('Cargando carretera…');
-  const R=1100, c=lat.toFixed(6)+','+lon.toFixed(6), q='[out:json][timeout:25];(way["highway"~"^('+OSM_VIAS+')$"](around:'+R+','+c+');)->.v;(.v;node(w.v)["highway"~"^(crossing|give_way|stop|traffic_signals)$"];node(w.v)["traffic_calming"~"^(table|hump|bump|cushion)$"];node["highway"="speed_camera"](around:'+R+','+c+');rel["type"="enforcement"]["enforcement"="average_speed"](around:'+R+','+c+'););out geom;';
+  const R=1100, c=lat.toFixed(6)+','+lon.toFixed(6), q='[out:json][timeout:25];(way["highway"~"^('+OSM_VIAS+')$"](around:'+R+','+c+');)->.v;(.v;node(w.v)["highway"~"^(crossing|give_way|stop|traffic_signals|mini_roundabout)$"];node(w.v)["traffic_calming"~"^(table|hump|bump|cushion)$"];node["highway"="speed_camera"](around:'+R+','+c+');rel["type"="enforcement"]["enforcement"="average_speed"](around:'+R+','+c+'););out geom;';
   const j=await osmPide(q); if(!j||!Array.isArray(j.elements)){ LIBRE.tFallo=performance.now(); osmTag(); if(!silencio) avisa('Sin datos de OpenStreetMap ('+osmErr+') · reintento'); return false; }
   LIBRE.o={lat,lon}; LIBRE.els=j.elements; LIBRE.graf=libreGrafo(j.elements,LIBRE.o);
   if(!LIBRE.graf.ways.length){ { const ws=j.elements.filter(e=>e.type==='way'); LIBRE.diag='OSM dio '+j.elements.length+' elementos, '+ws.length+' vías ('+ws.filter(e=>e.geometry).length+' con geometría, '+ws.filter(e=>e.nodes).length+' con nodos) · tipos '+[...new Set(ws.map(e=>(e.tags||{}).highway))].slice(0,5).join('/'); } LIBRE.graf=null; LIBRE.tFallo=performance.now()-12000; if(!silencio) avisa('OSM sin vías utilizables · '+LIBRE.diag); return false; }
