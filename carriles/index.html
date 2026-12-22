@@ -490,16 +490,34 @@ function dibujaCarretera(r,fase,tr,carS){
 
 /* flechas pintadas sobre el asfalto (en coordenadas locales u adelante, v derecha) */
 const FORMAS={straight:[[-2.4,0],[1.2,0]],right:[[-2.4,0],[-0.2,0],[1.1,0.7]],left:[[-2.4,0],[-0.2,0],[1.1,-0.7]],slight_right:[[-2.4,0],[0,0],[1.7,0.45]],slight_left:[[-2.4,0],[0,0],[1.7,-0.45]]};
-function flechaSuelo(r,s,carril,dirs,color,alpha,k){ k=k||1; const kv=Math.min(k,1.12);
+/* estilos de flecha pintada. 0 = actual. La forma «right/left» del estilo 0 dobla solo ~28°, por eso se parece tanto a «de frente» */
+const FLECHA_EST=+(new URLSearchParams(location.search).get('flecha')||1);   /* por defecto «Fina, giro marcado»; ?flecha=0 vuelve a la antigua */
+const _F=(rt,lf,sr,sl)=>({straight:[[-2.4,0],[1.3,0]],right:rt,left:lf,slight_right:sr,slight_left:sl});
+const _esp=a=>a.map(q=>[q[0],-q[1]]);
+const FINA_R=[[-2.4,0],[-0.5,0],[0.1,0.25],[0.45,0.95]], FINA_S=[[-2.4,0],[-0.3,0],[0.5,0.2],[1.2,0.75]];
+const PANEL_R=[[-2.4,0],[-0.3,0],[0.15,0.04],[0.45,0.22],[0.62,0.5],[0.7,0.95]], PANEL_S=[[-2.4,0],[-0.3,0],[0.25,0.05],[0.8,0.25],[1.25,0.7]];
+const ESTILOS_FLECHA=[
+  {nom:'Actual',F:FORMAS,w:1.0,hw:1.25,A:1.1,Lh:1.3,hA:1.25,hL:1.5},
+  {nom:'Fina, giro marcado',F:_F(FINA_R,_esp(FINA_R),FINA_S,_esp(FINA_S)),w:0.42,hw:0.7,A:0.62,Lh:1.05,hA:0.8,hL:1.3},
+  {nom:'Como el panel (tronco + rama curva)',F:_F(PANEL_R,_esp(PANEL_R),PANEL_S,_esp(PANEL_S)),w:0.42,hw:0.7,A:0.62,Lh:1.05,hA:0.8,hL:1.3},
+  {nom:'Tronco fino, punta grande',F:_F(FINA_R,_esp(FINA_R),FINA_S,_esp(FINA_S)),w:0.3,hw:0.55,A:0.95,Lh:1.6,hA:1.1,hL:1.8},
+  {nom:'Solo punta (chevron)',chev:true,w:0.36,hw:0.6}
+];
+const ANG_CHEV={straight:0,right:Math.PI/2,left:-Math.PI/2,slight_right:Math.PI/4,slight_left:-Math.PI/4};
+function flechaSuelo(r,s,carril,dirs,color,alpha,k){ k=k||1; const kv=Math.min(k,1.12), E=ESTILOS_FLECHA[FLECHA_EST]||ESTILOS_FLECHA[0];
   const p=r.path.at(s), lat=latCarril(r,s,carril), nrx=p.hy, nry=-p.hx;
   const W2=(u,v,du,dv)=>[p.x+p.hx*(u*k+(du||0))+nrx*(lat+v*kv+(dv||0)), p.y+p.hy*(u*k+(du||0))+nry*(lat+v*kv+(dv||0))];
-  const pasada=(col,al,ancho,A,Lh)=>{ for(const d of dirs){ const f=FORMAS[d]; if(!f) continue;
+  if(E.chev){ const ph=(col,al,ancho)=>{ const L=1.35, ph=0.78, mixto=dirs.length>1; dirs.forEach((d,i)=>{ const th=ANG_CHEV[d]; if(th==null) return; const u0=mixto?(d==='straight'?0.9:-0.7):0.2, ap=[u0,0];
+        const a1=[u0+Math.cos(th+Math.PI-ph)*L,Math.sin(th+Math.PI-ph)*L], a2=[u0+Math.cos(th+Math.PI+ph)*L,Math.sin(th+Math.PI+ph)*L];
+        trazo([W2(a1[0],a1[1]),W2(ap[0],ap[1]),W2(a2[0],a2[1])],ancho*k,col,al); }); };
+    ph('#0c0e11',0.55*alpha,E.hw); ph(color,alpha,E.w); return; }
+  const pasada=(col,al,ancho,A,Lh)=>{ for(const d of dirs){ const f=E.F[d]; if(!f) continue;
       const pts=f.map(q=>W2(q[0],q[1],0,0)); trazo(pts,ancho*k,col,al);
       const a=f[f.length-2], b=f[f.length-1], ang=Math.atan2(b[1]-a[1],b[0]-a[0]);
       const tip=[b[0]+Math.cos(ang)*Lh,b[1]+Math.sin(ang)*Lh], c1=[b[0]-Math.sin(ang)*A,b[1]+Math.cos(ang)*A], c2=[b[0]+Math.sin(ang)*A,b[1]-Math.cos(ang)*A];
       llenar([W2(tip[0],tip[1],0,0),W2(c1[0],c1[1],0,0),W2(c2[0],c2[1],0,0)],col,al); } };
-  pasada('#0c0e11',0.55*alpha,1.25,1.25,1.5);            /* halo oscuro fino: separa la flecha del asfalto */
-  pasada(color,alpha,1.0,1.1,1.3);                       /* B: cuerpo sólido y ancho, punta grande (marca vial real) */
+  pasada('#0c0e11',0.55*alpha,E.hw,E.hA,E.hL);            /* halo oscuro fino: separa la flecha del asfalto */
+  pasada(color,alpha,E.w,E.A,E.Lh);                       /* cuerpo + punta */
 }
 
 /* ---------- señales y carteles junto a la ruta (solo se pintan los datos que tenemos: límite TomTom, salidas) ---------- */
