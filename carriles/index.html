@@ -86,6 +86,8 @@ body.real #bMas{display:inline-block}
 #ctl button.on{background:var(--azul);border-color:var(--azul)}
 body.libre #man,body.libre #sig,body.libre #cruceBox,body.libre #carrilesBox{display:none!important}
 body.libre #eta,body.libre #restante,body.libre #llega{visibility:hidden}
+#salCart{position:fixed;left:50%;transform:translateX(-50%);top:calc(max(10px,env(safe-area-inset-top)) + 50px);z-index:5;display:none;pointer-events:none;filter:drop-shadow(0 3px 8px rgba(0,0,0,.45))}
+body.dash #salCart{display:none!important}
 #calleAct.via{background:#b45309!important;color:#fff!important}
 #calleAct{position:fixed;left:50%;transform:translateX(-50%);top:max(10px,env(safe-area-inset-top));z-index:5;display:none;padding:7px 18px;font-weight:650;font-size:clamp(15px,3.3vh,24px);max-width:34vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-radius:12px}
 #bLupa{position:fixed;right:max(10px,env(safe-area-inset-right));top:max(10px,env(safe-area-inset-top));z-index:7;width:50px;height:50px;border-radius:50%;border:1px solid #2b323a;background:rgba(29,33,39,.94);color:var(--txt);font-size:22px;padding:0;touch-action:none;-webkit-user-select:none;user-select:none;transition:transform .15s,background-color 2s}
@@ -157,6 +159,7 @@ body.dash #limite{left:50%;transform:translateX(-50%);bottom:max(62px,calc(env(s
 <div id="osmTag" hidden></div>
 <div id="aviso">Simulación · datos de ejemplo</div>
 <div id="calleAct" class="tarj"></div>
+<canvas id="salCart"></canvas>
 <div id="ctl">
   <select id="esc"><option value="A">Cruce urbano · giro dcha.</option><option value="B">Autopista · salida dcha.</option><option value="R">GPS real · TomTom</option></select>
   <button id="bStop" title="Detener la ruta"><svg viewBox="0 0 12 12" width="1em" height="1em" aria-hidden="true" style="vertical-align:-.12em"><path d="M2 2L10 10M10 2L2 10" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg> Ruta</button><button id="bAj" title="Ajustes">⚙</button><button id="bMas" title="Tema: automático / día / noche">🌓 Auto</button><button id="bPausa">⏸</button><button id="bVel">30 km/h</button><button id="bCam">Cámara</button><button id="bReinicia">⟲</button>
@@ -248,7 +251,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-23 · 13:50 · Cartel de salida: flecha con curva redondeada';
+const VERSION='2026-12-23 · 14:30 · Cartel de la salida a coger arriba en el centro (bajo la calle actual)';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -521,6 +524,23 @@ function flechaSuelo(r,s,carril,dirs,color,alpha,k){ k=k||1; const kv=Math.min(k
 }
 
 /* ---------- señales y carteles junto a la ruta (solo se pintan los datos que tenemos: límite TomTom, salidas) ---------- */
+function dibujaCartel(g,q,u,sx,sy){ const conD=!!(q.num||q.dest||q.via), w=(conD?4.6:3.6)*u, h=(conD?3.3:1.6)*u; if(w<20) return false; g.save(); g.translate(sx,sy); g.fillStyle='rgba(0,0,0,0.35)'; g.fillRect(-w/2-2,-h/2-2,w+4,h+4);
+      const cF=q.auto?'#0b4fa8':'#f4f5f6', cT=q.auto?'#fff':'#14171a'; g.fillStyle=cF; g.fillRect(-w/2,-h/2,w,h); g.strokeStyle=cT; g.lineWidth=Math.max(1,u*0.05); g.strokeRect(-w/2+u*0.07,-h/2+u*0.07,w-u*0.14,h-u*0.14);   /* azul: autopista/autovía · blanco: carretera normal */
+      g.fillStyle=cT; g.textAlign='center'; g.textBaseline='middle';
+      if(conD){ const L=-w/2+u*0.2, R=w/2-u*0.2, T=-h/2+u*0.2, fz=Math.max(7,Math.round(u*0.42)), fp=n=>'bold '+n+'px system-ui,sans-serif';
+        if(q.num){ const bw=u*1.15, bh=u*0.62; g.lineWidth=Math.max(1,u*0.045); g.strokeRect(L,T,bw,bh); g.font=fp(Math.max(7,Math.round(u*0.4))); g.fillText(q.num,L+bw/2,T+bh/2+u*0.02); }
+        if(q.via){ g.font=fp(Math.max(7,Math.round(u*0.34))); g.textAlign='right'; g.fillText(q.via,R,T+u*0.3); g.textAlign='center'; }
+        const ls=(q.dest||q.via||'').split(' / ').filter(Boolean).slice(0,2), y0=ls.length>1?-h*0.09:-h*0.03;
+        ls.forEach((t0,k)=>{ let t=t0, f=fz; g.font=fp(f); while(g.measureText(t).width>w*0.88&&f>7){ f--; g.font=fp(f); } while(g.measureText(t).width>w*0.88&&t.length>4) t=t.slice(0,-2); if(t!==t0) t=t.replace(/[ \/·]+$/,'')+'…'; g.fillText(t,0,y0+k*u*0.55); });
+        /* flecha de salida en diagonal + distancia */
+        const ax=-w/2+u*0.75, ay=h/2-u*0.62, k2=q.lado<0?-1:1, A=u*0.32; g.save(); g.translate(ax,ay); g.scale(k2,1);
+        /* tramo recto que se curva suave (esquinas redondeadas) hacia la diagonal, y punta de flecha redondeada */
+        g.lineCap='round'; g.lineJoin='round'; g.strokeStyle=cT; g.fillStyle=cT; g.lineWidth=Math.max(2,u*0.11);
+        g.beginPath(); g.moveTo(-A*0.7,A*1.0); g.lineTo(-A*0.7,A*0.35); g.quadraticCurveTo(-A*0.7,-A*0.25,-A*0.05,-A*0.5); g.lineTo(A*0.4,-A*0.7); g.stroke();
+        g.beginPath(); g.moveTo(A*1.05,-A*0.95); g.lineTo(A*0.12,-A*0.92); g.lineTo(A*0.72,-A*0.2); g.closePath(); g.lineWidth=Math.max(1.5,u*0.06); g.fill(); g.stroke(); g.restore();
+        g.fillStyle=cT; g.font=fp(Math.max(7,Math.round(u*0.4))); g.textAlign='right'; g.fillText(q.d+' m',R,h/2-u*0.62); }
+      else { const t=q.txt.length>22?q.txt.slice(0,21)+'…':q.txt; g.font='bold '+Math.max(7,Math.round(u*0.36))+'px system-ui,sans-serif'; g.fillText(t,0,-h*0.12);
+        g.font=Math.max(7,Math.round(u*0.3))+'px system-ui,sans-serif'; g.fillText(q.d+' m',0,h*0.26); } g.restore(); }
 function senalesRuta(p,sRef){
   const r=esc.roads[0], L=[];
   const lado=(s,extra)=>{ const k=Math.max(0,Math.min(r.st.length-1,Math.round(s/PASO))), z=r.st[k]; const lat=z.der+(autoAt(z.s)?2.3:1.25)+(extra||0); return {z,X:z.x+z.hy*lat,Y:z.y-z.hx*lat}; };
@@ -542,23 +562,7 @@ function senalesRuta(p,sRef){
       g.fillStyle='#fff'; g.fillRect(-w*0.3,-w*0.2,w*0.6,w*0.36); g.fillRect(-w*0.12,-w*0.28,w*0.24,w*0.1); g.fillStyle='#1456c8'; g.beginPath(); g.arc(0,-w*0.02,w*0.11,0,7); g.fill(); g.fillStyle='#fff'; g.beginPath(); g.arc(0,-w*0.02,w*0.05,0,7); g.fill();
       if(ef.v!=null){ const R=w*0.3, cy=w/2+R*1.15; g.fillStyle='rgba(0,0,0,0.35)'; g.beginPath(); g.arc(0,cy,R*1.08,0,7); g.fill(); g.fillStyle='#e43d30'; g.beginPath(); g.arc(0,cy,R,0,7); g.fill(); g.fillStyle='#fff'; g.beginPath(); g.arc(0,cy,R*0.76,0,7); g.fill(); g.fillStyle='#111'; g.font='bold '+Math.round(R*(ef.v>=100?0.78:0.92))+'px system-ui,sans-serif'; g.textAlign='center'; g.textBaseline='middle'; g.fillText(String(ef.v),0,cy+R*0.04); }
       g.restore(); radHit.push({r:q.r,x:sx,y:sy+w*0.25,rad:w*0.8}); }
-    else { const conD=!!(q.num||q.dest||q.via), w=(conD?4.6:3.6)*u, h=(conD?3.3:1.6)*u; if(w<20) continue; g.save(); g.translate(sx,sy); g.fillStyle='rgba(0,0,0,0.35)'; g.fillRect(-w/2-2,-h/2-2,w+4,h+4);
-      const cF=q.auto?'#0b4fa8':'#f4f5f6', cT=q.auto?'#fff':'#14171a'; g.fillStyle=cF; g.fillRect(-w/2,-h/2,w,h); g.strokeStyle=cT; g.lineWidth=Math.max(1,u*0.05); g.strokeRect(-w/2+u*0.07,-h/2+u*0.07,w-u*0.14,h-u*0.14);   /* azul: autopista/autovía · blanco: carretera normal */
-      g.fillStyle=cT; g.textAlign='center'; g.textBaseline='middle';
-      if(conD){ const L=-w/2+u*0.2, R=w/2-u*0.2, T=-h/2+u*0.2, fz=Math.max(7,Math.round(u*0.42)), fp=n=>'bold '+n+'px system-ui,sans-serif';
-        if(q.num){ const bw=u*1.15, bh=u*0.62; g.lineWidth=Math.max(1,u*0.045); g.strokeRect(L,T,bw,bh); g.font=fp(Math.max(7,Math.round(u*0.4))); g.fillText(q.num,L+bw/2,T+bh/2+u*0.02); }
-        if(q.via){ g.font=fp(Math.max(7,Math.round(u*0.34))); g.textAlign='right'; g.fillText(q.via,R,T+u*0.3); g.textAlign='center'; }
-        const ls=(q.dest||q.via||'').split(' / ').filter(Boolean).slice(0,2), y0=ls.length>1?-h*0.09:-h*0.03;
-        ls.forEach((t0,k)=>{ let t=t0, f=fz; g.font=fp(f); while(g.measureText(t).width>w*0.88&&f>7){ f--; g.font=fp(f); } while(g.measureText(t).width>w*0.88&&t.length>4) t=t.slice(0,-2); if(t!==t0) t=t.replace(/[ \/·]+$/,'')+'…'; g.fillText(t,0,y0+k*u*0.55); });
-        /* flecha de salida en diagonal + distancia */
-        const ax=-w/2+u*0.75, ay=h/2-u*0.62, k2=q.lado<0?-1:1, A=u*0.32; g.save(); g.translate(ax,ay); g.scale(k2,1);
-        /* tramo recto que se curva suave (esquinas redondeadas) hacia la diagonal, y punta de flecha redondeada */
-        g.lineCap='round'; g.lineJoin='round'; g.strokeStyle=cT; g.fillStyle=cT; g.lineWidth=Math.max(2,u*0.11);
-        g.beginPath(); g.moveTo(-A*0.7,A*1.0); g.lineTo(-A*0.7,A*0.35); g.quadraticCurveTo(-A*0.7,-A*0.25,-A*0.05,-A*0.5); g.lineTo(A*0.4,-A*0.7); g.stroke();
-        g.beginPath(); g.moveTo(A*1.05,-A*0.95); g.lineTo(A*0.12,-A*0.92); g.lineTo(A*0.72,-A*0.2); g.closePath(); g.lineWidth=Math.max(1.5,u*0.06); g.fill(); g.stroke(); g.restore();
-        g.fillStyle=cT; g.font=fp(Math.max(7,Math.round(u*0.4))); g.textAlign='right'; g.fillText(q.d+' m',R,h/2-u*0.62); }
-      else { const t=q.txt.length>22?q.txt.slice(0,21)+'…':q.txt; g.font='bold '+Math.max(7,Math.round(u*0.36))+'px system-ui,sans-serif'; g.fillText(t,0,-h*0.12);
-        g.font=Math.max(7,Math.round(u*0.3))+'px system-ui,sans-serif'; g.fillText(q.d+' m',0,h*0.26); } g.restore(); } }
+    else { if(dibujaCartel(g,q,u,sx,sy)===false) continue; } }
 }
 
 /* ---------- frame ---------- */
@@ -829,6 +833,17 @@ function dibujaTira(lanes){
 let ultHud=0, estHud='';
 function fmtDist(d){ if(d>=1000) return (d/1000).toFixed(1).replace('.',',')+' km'; return (d<100?Math.round(d/10)*10:Math.round(d/50)*50)+' m'; }
 /* calle por la que vamos: la de la última maniobra pasada (TomTom) o, en conducción libre, la del tramo de OSM */
+/* cartel de la salida a coger, arriba en el centro (debajo de la calle actual): azul en autopista, blanco en carretera normal; solo la salida de la ruta, no las de «sigues de frente» */
+let cartelK='';
+function cartelArriba(){ const el=$('salCart'); if(!el) return; const E=esc; let m=null;
+  if(E&&E.real&&E.maniobras&&!document.body.classList.contains('dash')) for(const x of E.maniobras){ if(!x.salida||x.sint||x.s<sCoche-5) continue; if(!(x.sNum||x.sDest||x.sVia)) continue; m=x; break; }
+  const auto=m?!!autoAt(m.s-10):false, d=m?m.s-sCoche:0;
+  if(!m||d>(auto?3000:900)){ if(el.style.display!=='none'){ el.style.display='none'; } cartelK=''; return; }
+  const dd=d>300?Math.round(d/50)*50:Math.round(d/10)*10, k=m.s+'|'+dd+'|'+auto+'|'+(document.body.classList.contains('dia')?1:0); if(k===cartelK) return; cartelK=k;
+  const u=Math.max(22,Math.min(34,innerHeight*0.065)), dpr2=Math.min(2,window.devicePixelRatio||1), w=Math.ceil(4.6*u+6), h=Math.ceil(3.3*u+6);
+  el.width=Math.round(w*dpr2); el.height=Math.round(h*dpr2); el.style.width=w+'px'; el.style.height=h+'px'; el.style.display='block';
+  const c=el.getContext('2d'); c.setTransform(dpr2,0,0,dpr2,0,0); c.clearRect(0,0,w,h);
+  dibujaCartel(c,{num:m.sNum||'',dest:m.sDest||'',via:m.sVia||'',lado:m.sLado||1,auto,d:dd,txt:m.calle||''},u,w/2,h/2); }
 function calleActual(){ const E=esc; if(!E) return '';
   if(E.callesLibre&&E.callesLibre.length){ let r=E.callesLibre[0].n; for(const c of E.callesLibre){ if(c.s<=sCoche) r=c.n; else break; } return r||''; }
   let r=E.calleIni||''; for(const m of (E.maniobras||[])){ if(m.arribo) continue; if(m.s<=sCoche+2&&m.via) r=m.via; } return r; }
@@ -837,6 +852,7 @@ function hud(){
   const ms=esc.maniobras, i=ms.findIndex(m=>m.s>sCoche-4), m=ms[i]||ms[ms.length-1], sg=ms[i+1];
   const d=Math.max(0,m.s-sCoche);
   $('manDist').textContent=fmtDist(d); $('manCalle').textContent=m.calle;
+  try{ cartelArriba(); }catch(e){}
   { const cn=Via.on?Via.txt:calleActual(), el=$('calleAct'); if(el.textContent!==cn) el.textContent=cn; if(el.classList.contains('via')!==!!Via.on) el.classList.toggle('via',!!Via.on); const v=cn?'block':'none'; if(el.style.display!==v) el.style.display=v; }
   iconoManiobra($('manIco').getContext('2d'),96,m.tipo,COL.icono,m.rot?m.ex:0);
   const hayC=m.lanes&&m.lanes.length>=2&&d<verCruceDist;
