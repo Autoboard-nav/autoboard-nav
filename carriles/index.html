@@ -86,8 +86,9 @@ body.real #bMas{display:inline-block}
 #ctl button.on{background:var(--azul);border-color:var(--azul)}
 body.libre #man,body.libre #sig,body.libre #cruceBox,body.libre #carrilesBox{display:none!important}
 body.libre #eta,body.libre #restante,body.libre #llega{visibility:hidden}
-#salCart{position:fixed;left:50%;transform:translateX(-50%);top:calc(max(10px,env(safe-area-inset-top)) + 50px);z-index:5;display:none;pointer-events:none;filter:drop-shadow(0 3px 8px rgba(0,0,0,.45))}
+#salCart{position:fixed;left:50%;transform:translateX(-50%);top:max(10px,env(safe-area-inset-top));z-index:5;display:none;pointer-events:none;filter:drop-shadow(0 3px 8px rgba(0,0,0,.45))}
 body.dash #salCart{display:none!important}
+body.conCartel #calleAct{display:none!important}   /* con el cartel de salida arriba se oculta el nombre de la vía */
 #calleAct.via{background:#b45309!important;color:#fff!important}
 #calleAct{position:fixed;left:50%;transform:translateX(-50%);top:max(10px,env(safe-area-inset-top));z-index:5;display:none;padding:7px 18px;font-weight:650;font-size:clamp(15px,3.3vh,24px);max-width:34vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-radius:12px}
 #bLupa{position:fixed;right:max(10px,env(safe-area-inset-right));top:max(10px,env(safe-area-inset-top));z-index:7;width:50px;height:50px;border-radius:50%;border:1px solid #2b323a;background:rgba(29,33,39,.94);color:var(--txt);font-size:22px;padding:0;touch-action:none;-webkit-user-select:none;user-select:none;transition:transform .15s,background-color 2s}
@@ -251,7 +252,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-23 · 14:30 · Cartel de la salida a coger arriba en el centro (bajo la calle actual)';
+const VERSION='2026-12-23 · 14:45 · Cartel de salida arriba del todo; se oculta el nombre de la vía mientras sale';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -838,7 +839,8 @@ let cartelK='';
 function cartelArriba(){ const el=$('salCart'); if(!el) return; const E=esc; let m=null;
   if(E&&E.real&&E.maniobras&&!document.body.classList.contains('dash')) for(const x of E.maniobras){ if(!x.salida||x.sint||x.s<sCoche-5) continue; if(!(x.sNum||x.sDest||x.sVia)) continue; m=x; break; }
   const auto=m?!!autoAt(m.s-10):false, d=m?m.s-sCoche:0;
-  if(!m||d>(auto?3000:900)){ if(el.style.display!=='none'){ el.style.display='none'; } cartelK=''; return; }
+  if(!m||d>(auto?3000:900)){ if(el.style.display!=='none'){ el.style.display='none'; } document.body.classList.remove('conCartel'); cartelK=''; return; }
+  document.body.classList.add('conCartel');
   const dd=d>300?Math.round(d/50)*50:Math.round(d/10)*10, k=m.s+'|'+dd+'|'+auto+'|'+(document.body.classList.contains('dia')?1:0); if(k===cartelK) return; cartelK=k;
   const u=Math.max(22,Math.min(34,innerHeight*0.065)), dpr2=Math.min(2,window.devicePixelRatio||1), w=Math.ceil(4.6*u+6), h=Math.ceil(3.3*u+6);
   el.width=Math.round(w*dpr2); el.height=Math.round(h*dpr2); el.style.width=w+'px'; el.style.height=h+'px'; el.style.display='block';
