@@ -194,6 +194,7 @@ body.dash #limite{left:50%;transform:translateX(-50%);bottom:max(62px,calc(env(s
   <div class="fila"><span>Tema día / noche</span><button id="aTema"></button></div>
   <div class="fila"><span>Minimapa 2D (arriba a la derecha)</span><button id="aMM"></button></div>
   <div class="fila"><span>Mapa lateral real (teselas MapTiler, como D3DClone)</span><button id="aMR"></button></div>
+  <div class="fila"><span>Mapa lateral: precargar la ruta (1,5 km por delante; más datos y memoria)</span><button id="aMP"></button></div>
   </details>
   <details class="grp"><summary>🚧 Avisos y ruta</summary>
   <div class="fila"><span>Carriles bus y bici</span><button id="aBB"></button></div>
@@ -256,7 +257,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-23 · 15:00 · Cartel de salida arriba + flecha curva · Mapa lateral real opcional con avisos';
+const VERSION='2026-12-23 · 15:20 · Mapa lateral: precarga opcional de la ruta (Ajustes)';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -1538,13 +1539,18 @@ const Mini=(function(){
 })();
 /* ===== mapa lateral real (opcional: Ajustes → Mapa lateral real): teselas de MapTiler con TU clave (Ajustes → Claves API), mapa girado con el rumbo, ruta en azul y flecha roja del coche. Se pinta ~8 veces por segundo y solo si está activado ===== */
 const MapaR=(function(){
-  let cv=null,g=null,vis=false,dpr=1,t0=0,W=0,H=0,sucio=true,uso=0,msg='',hit=null,kVis='',tVis=0; const cache=new Map();
+  let cv=null,g=null,vis=false,dpr=1,t0=0,W=0,H=0,sucio=true,uso=0,msg='',hit=null,kVis='',tVis=0,vuelo=0,tPre=0,nPre=0; const cache=new Map();
   const dia=()=>document.body.classList.contains('dia'), sty=()=>dia()?'streets-v2':'streets-v2-dark';
   function crea(){ cv=document.createElement('canvas'); cv.id='mr'; document.body.appendChild(cv); cv.onclick=e=>{ if(!hit) return; const r=cv.getBoundingClientRect(), x=e.clientX-r.left, y=e.clientY-r.top; if(x>r.width-40&&y<40){ Mini.avisoCierra(); t0=0; return; } for(const b of hit.btn) if(x>=b[0]&&x<=b[0]+b[2]&&y>=b[1]&&y<=b[1]+b[3]){ b[4](); t0=0; return; } if(y<=40||y>=r.height-90){ return; } tVis=(performance.now()-tVis<25000)?performance.now()-25000:performance.now(); t0=0; };   /* tocar el mapa: alterna entre ver toda la ruta y seguir al coche */ g=cv.getContext('2d'); dpr=Math.min(2,window.devicePixelRatio||1); }
   function tesela(z,x,y,key){ const k=sty()+'/'+z+'/'+x+'/'+y; let t=cache.get(k); if(t){ t.u=++uso; return t.ok?t.img:null; }
-    const img=new Image(); t={img,ok:false,u:++uso}; img.onload=()=>{ t.ok=true; sucio=true; }; img.onerror=()=>{ msg='No cargan las teselas (¿clave o conexión?)'; };
+    const img=new Image(); t={img,ok:false,u:++uso}; vuelo++; img.onload=()=>{ vuelo--; const fin=()=>{ t.ok=true; sucio=true; }; if(img.decode) img.decode().then(fin,fin); else fin(); }; img.onerror=()=>{ vuelo--; msg='No cargan las teselas (¿clave o conexión?)'; };
     img.src='https://api.maptiler.com/maps/'+sty()+'/256/'+z+'/'+x+'/'+y+(dpr>1?'@2x':'')+'.png?key='+encodeURIComponent(key); cache.set(k,t);
-    if(cache.size>140){ const v=[...cache.entries()].sort((a,b)=>a[1].u-b[1].u).slice(0,30); for(const q of v) cache.delete(q[0]); } return null; }
+    if(cache.size>(CFG.mapaPre?180:140)){ const v=[...cache.entries()].sort((a,b)=>a[1].u-b[1].u).slice(0,30); for(const q of v) cache.delete(q[0]); } return null; }
+  /* precarga (opcional): las teselas de los próximos 1,5 km de ruta, de 2 en 2, para no ver huecos grises al avanzar */
+  function precarga(E,zi,key){ const now=performance.now(); if(now-tPre<900||vuelo>=2) return; tPre=now; const n=Math.pow(2,zi), seen=new Set(); let nuevos=0;
+    for(let s=sCoche+60;s<=Math.min(E.ruta.len,sCoche+1500)&&nuevos<2;s+=110){ const q=E.ruta.at(s);
+      for(const o of [[0,0],[90,0],[-90,0],[0,90],[0,-90]]){ const ll=aLL(q.x+o[0],q.y+o[1],E.origen), la=ll[0]*DEG, tx=Math.floor((ll[1]+180)/360*n), ty=Math.floor((1-Math.log(Math.tan(la)+1/Math.cos(la))/Math.PI)/2*n), k=tx+'/'+ty; if(seen.has(k)||tx<0||ty<0||tx>=n||ty>=n) continue; seen.add(k);
+        const kk=sty()+'/'+zi+'/'+tx+'/'+ty; if(cache.has(kk)){ cache.get(kk).u=++uso; continue; } tesela(zi,tx,ty,key); nPre++; if(++nuevos>=2) break; } } }
   function pinta(E,key,av){
     const p=E.ruta.at(sCoche), kmh=Math.max(0,vel*3.6), D=dia(), hdC=Math.atan2(p.hx,p.hy); let zf=Math.max(15.2,Math.min(17.4,17.5-kmh*0.02)), px0=p.x, py0=p.y, hd=hdC, cx=W/2, cy=H*0.72, ov=false, AR=null;
     if(av){ if(kVis!==av.ev.k){ kVis=av.ev.k; tVis=performance.now(); } ov=performance.now()-tVis<25000; if(av.R&&av.mej>0&&av.R[av.mej].xy) AR=av.R[av.mej].xy; }
@@ -1568,6 +1574,7 @@ const MapaR=(function(){
     if(av){ const q0=E.ruta.at(Math.max(av.ev.s0,sCoche)), t=XYp([q0.x,q0.y]); g.beginPath(); g.arc(t[0],t[1],8/sc,0,7); g.fillStyle=av.ev.col; g.fill(); g.lineWidth=2/sc; g.strokeStyle='#fff'; g.stroke(); }
     if(E.ruta.len<=sB){ const q=XY(P.length-1); g.beginPath(); g.arc(q[0],q[1],6/sc,0,7); g.fillStyle='#fff'; g.fill(); g.lineWidth=2.5/sc; g.strokeStyle='#1f63ee'; g.stroke(); }
     g.restore();
+    if(CFG.mapaPre&&key&&!ov) precarga(E,zi,key);
     const dxC=(p.x-px0)/mpp*sc, dyC=-(p.y-py0)/mpp*sc, scx=cx+dxC*Math.cos(hd)+dyC*Math.sin(hd), scy=cy-dxC*Math.sin(hd)+dyC*Math.cos(hd);
     g.save(); g.translate(scx,scy); g.rotate(hdC-hd); g.beginPath(); g.moveTo(0,-12); g.lineTo(9,10); g.lineTo(0,5); g.lineTo(-9,10); g.closePath(); g.fillStyle='#ff3b30'; g.fill(); g.lineWidth=2; g.strokeStyle='#fff'; g.lineJoin='round'; g.stroke(); g.restore();
     hit=null; if(av){ const ev=av.ev, d=ev.s0-sCoche, fg2='#fff';
@@ -1591,11 +1598,12 @@ const MapaR=(function(){
 /* ===== radar de tramo: lista (OSM + propios), aviso con media en vivo, barra de progreso y banda naranja en el arcén ===== */
 let TRAMOS=[]; try{ TRAMOS=JSON.parse(localStorage.getItem('carriles_tramos')||'[]')||[]; }catch(e){ TRAMOS=[]; } let tramosVer=1, tramoIni=null;
 const guardaTramos=()=>{ try{ localStorage.setItem('carriles_tramos',JSON.stringify(TRAMOS)); }catch(e){} tramosVer++; };
-function refTram(){ $('aMM').textContent=CFG.mm===false?'No':'Sí'; $('aMR').textContent=CFG.mapaR?'Sí':'No'; $('aTraf').textContent=CFG.avTraf===false?'No':'Sí'; $('aTram').textContent=CFG.avTramo===false?'No':'Sí'; $('aPit').textContent=CFG.pitidos===false?'No':'Sí'; $('aTun').textContent=CFG.tunel===false?'No':'Sí'; $('aDiag').textContent=DIAG.length?('Copiar ('+DIAG.length+')'):'Sin casos'; $('tmN').textContent=TRAMOS.length?(TRAMOS.length+' · borrar el último'):'ninguno'; $('tmIni').textContent=tramoIni?'Marcado ✓':'Marcar'; }
+function refTram(){ $('aMM').textContent=CFG.mm===false?'No':'Sí'; $('aMR').textContent=CFG.mapaR?'Sí':'No'; $('aMP').textContent=CFG.mapaPre?'Sí':'No'; $('aTraf').textContent=CFG.avTraf===false?'No':'Sí'; $('aTram').textContent=CFG.avTramo===false?'No':'Sí'; $('aPit').textContent=CFG.pitidos===false?'No':'Sí'; $('aTun').textContent=CFG.tunel===false?'No':'Sí'; $('aDiag').textContent=DIAG.length?('Copiar ('+DIAG.length+')'):'Sin casos'; $('tmN').textContent=TRAMOS.length?(TRAMOS.length+' · borrar el último'):'ninguno'; $('tmIni').textContent=tramoIni?'Marcado ✓':'Marcar'; }
 $('aHabit').onclick=()=>{ CFG.habit=CFG.habit===false; guardaCfg(); refAj(); };
 $('aHabitBorra').onclick=()=>{ const b=$('aHabitBorra'); if(b.dataset.q==='1'){ Habit.olvida(); b.dataset.q=''; refAj(); avisa('Calles aprendidas borradas'); } else { b.dataset.q='1'; b.textContent='¿Seguro?'; setTimeout(()=>{ b.dataset.q=''; refAj(); },4000); } };
 $('aPerf').onclick=()=>{ CFG.perf=!CFG.perf; guardaCfg(); if(CFG.perf){ Perf.on=true; Perf.t=0; } else Perf.apaga(); refAj(); };
 if(CFG.perf) Perf.on=true;
+$('aMP').onclick=()=>{ CFG.mapaPre=!CFG.mapaPre; guardaCfg(); refAj(); };
 $('aMR').onclick=()=>{ CFG.mapaR=!CFG.mapaR; guardaCfg(); MapaR.reinicia(); refAj(); };
 $('aMM').onclick=()=>{ CFG.mm=CFG.mm===false; guardaCfg(); if(CFG.mm===false) Mini.oculta(); else Mini.reinicia(); refAj(); };
 $('aTraf').onclick=()=>{ CFG.avTraf=CFG.avTraf===false; guardaCfg(); Traf.reinicia(); refAj(); };
