@@ -44,8 +44,8 @@ body.dia #avTramo .trb{background:#d5dbe2}
 #avTraf.mal b{color:#ff6b5e}
 #avAlt button{min-height:40px;padding:0 12px;border:0;border-radius:10px;background:#1f63ee;color:#fff;font:700 15px system-ui}
 #avAlt #altNo{background:#343c45;padding:0 12px}
-#mr{display:none;position:fixed;right:max(10px,env(safe-area-inset-right));top:calc(max(10px,env(safe-area-inset-top)) + 58px);width:min(36vw,360px);height:min(52vh,420px);max-height:calc(100vh - max(10px,env(safe-area-inset-top)) - 58px - 80px);border-radius:18px;box-shadow:0 4px 16px rgba(0,0,0,.4);z-index:6;pointer-events:none;opacity:.95}
-#mr.alerta{top:calc(max(10px,env(safe-area-inset-top)) + 58px + 160px);height:min(38vh,300px);max-height:calc(100vh - max(10px,env(safe-area-inset-top)) - 58px - 160px - 80px)}
+#mr{display:none;position:fixed;right:max(10px,env(safe-area-inset-right));top:calc(max(10px,env(safe-area-inset-top)) + 58px);bottom:calc(max(10px,env(safe-area-inset-bottom)) + 66px);width:min(22vw,210px);border-radius:18px;box-shadow:0 4px 16px rgba(0,0,0,.4);z-index:6;pointer-events:none;opacity:.95}   /* vertical: ocupa toda la altura libre del lateral derecho */
+#mr.alerta{top:calc(max(10px,env(safe-area-inset-top)) + 58px + 162px)}
 body.dash #mr{display:none!important}
 #mm{display:none;position:fixed;right:max(10px,env(safe-area-inset-right));top:calc(max(10px,env(safe-area-inset-top)) + 58px);width:96px;height:250px;z-index:6;pointer-events:none}
 #avInc{display:none;flex-direction:column;gap:5px;padding:7px 14px}
@@ -252,7 +252,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-23 · 14:20 · Mapa lateral real opcional (Ajustes): teselas, ruta y flecha roja';
+const VERSION='2026-12-23 · 13:25 · Mapa lateral real en vertical (todo el alto libre del lateral)';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -1518,7 +1518,7 @@ const MapaR=(function(){
   function pinta(E,key){
     const p=E.ruta.at(sCoche), kmh=Math.max(0,vel*3.6), zf=Math.max(15.2,Math.min(17.4,17.5-kmh*0.02)), zi=Math.round(zf), sc=Math.pow(2,zf-zi);
     const ll=aLL(p.x,p.y,E.origen), n=Math.pow(2,zi)*256, la=ll[0]*DEG, cwx=(ll[1]+180)/360*n, cwy=(1-Math.log(Math.tan(la)+1/Math.cos(la))/Math.PI)/2*n, mpp=156543.03392*Math.cos(la)/Math.pow(2,zi), hd=Math.atan2(p.hx,p.hy), D=dia();
-    const cx=W/2, cy=H*0.68, R=Math.hypot(Math.max(cx,W-cx),Math.max(cy,H-cy))/sc+8;
+    const cx=W/2, cy=H*0.72, R=Math.hypot(Math.max(cx,W-cx),Math.max(cy,H-cy))/sc+8;
     g.setTransform(dpr,0,0,dpr,0,0); g.fillStyle=D?'#e8ecf1':'#1b2027'; g.fillRect(0,0,W,H);
     g.save(); g.translate(cx,cy); g.rotate(-hd); g.scale(sc,sc); g.translate(-cwx,-cwy);
     if(key){ const x0=Math.max(0,Math.floor((cwx-R)/256)), x1=Math.min(Math.pow(2,zi)-1,Math.floor((cwx+R)/256)), y0=Math.max(0,Math.floor((cwy-R)/256)), y1=Math.min(Math.pow(2,zi)-1,Math.floor((cwy+R)/256));
