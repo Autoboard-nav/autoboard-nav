@@ -248,7 +248,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-23 · 13:40 · Cartel de salida tipo autopista: número, destinos, vía, flecha y distancia';
+const VERSION='2026-12-23 · 13:50 · Cartel de salida: flecha con curva redondeada';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -551,8 +551,11 @@ function senalesRuta(p,sRef){
         const ls=(q.dest||q.via||'').split(' / ').filter(Boolean).slice(0,2), y0=ls.length>1?-h*0.09:-h*0.03;
         ls.forEach((t0,k)=>{ let t=t0, f=fz; g.font=fp(f); while(g.measureText(t).width>w*0.88&&f>7){ f--; g.font=fp(f); } while(g.measureText(t).width>w*0.88&&t.length>4) t=t.slice(0,-2); if(t!==t0) t=t.replace(/[ \/·]+$/,'')+'…'; g.fillText(t,0,y0+k*u*0.55); });
         /* flecha de salida en diagonal + distancia */
-        const ax=-w/2+u*0.75, ay=h/2-u*0.62, k2=q.lado<0?-1:1, A=u*0.32; g.save(); g.translate(ax,ay); g.scale(k2,1); g.beginPath(); g.moveTo(-A*0.9,A*0.9); g.lineTo(A*0.55,-A*0.55); g.lineWidth=Math.max(2,u*0.11); g.strokeStyle=cT; g.stroke();
-        g.beginPath(); g.moveTo(A*0.95,-A*0.95); g.lineTo(A*0.05,-A*0.7); g.lineTo(A*0.7,-A*0.05); g.closePath(); g.fillStyle=cT; g.fill(); g.restore();
+        const ax=-w/2+u*0.75, ay=h/2-u*0.62, k2=q.lado<0?-1:1, A=u*0.32; g.save(); g.translate(ax,ay); g.scale(k2,1);
+        /* tramo recto que se curva suave (esquinas redondeadas) hacia la diagonal, y punta de flecha redondeada */
+        g.lineCap='round'; g.lineJoin='round'; g.strokeStyle=cT; g.fillStyle=cT; g.lineWidth=Math.max(2,u*0.11);
+        g.beginPath(); g.moveTo(-A*0.7,A*1.0); g.lineTo(-A*0.7,A*0.35); g.quadraticCurveTo(-A*0.7,-A*0.25,-A*0.05,-A*0.5); g.lineTo(A*0.4,-A*0.7); g.stroke();
+        g.beginPath(); g.moveTo(A*1.05,-A*0.95); g.lineTo(A*0.12,-A*0.92); g.lineTo(A*0.72,-A*0.2); g.closePath(); g.lineWidth=Math.max(1.5,u*0.06); g.fill(); g.stroke(); g.restore();
         g.fillStyle=cT; g.font=fp(Math.max(7,Math.round(u*0.4))); g.textAlign='right'; g.fillText(q.d+' m',R,h/2-u*0.62); }
       else { const t=q.txt.length>22?q.txt.slice(0,21)+'…':q.txt; g.font='bold '+Math.max(7,Math.round(u*0.36))+'px system-ui,sans-serif'; g.fillText(t,0,-h*0.12);
         g.font=Math.max(7,Math.round(u*0.3))+'px system-ui,sans-serif'; g.fillText(q.d+' m',0,h*0.26); } g.restore(); } }
