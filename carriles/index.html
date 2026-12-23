@@ -44,6 +44,9 @@ body.dia #avTramo .trb{background:#d5dbe2}
 #avTraf.mal b{color:#ff6b5e}
 #avAlt button{min-height:40px;padding:0 12px;border:0;border-radius:10px;background:#1f63ee;color:#fff;font:700 15px system-ui}
 #avAlt #altNo{background:#343c45;padding:0 12px}
+#mr{display:none;position:fixed;right:max(10px,env(safe-area-inset-right));top:calc(max(10px,env(safe-area-inset-top)) + 58px);height:calc(100vh - max(10px,env(safe-area-inset-top)) - 58px - max(10px,env(safe-area-inset-bottom)) - 66px);width:min(22vw,210px);border-radius:18px;box-shadow:0 4px 16px rgba(0,0,0,.4);z-index:6;pointer-events:none;opacity:.95}   /* vertical: ocupa toda la altura libre del lateral derecho */
+#mr.av{pointer-events:auto}
+body.dash #mr{display:none!important}
 #mm{display:none;position:fixed;right:max(10px,env(safe-area-inset-right));top:calc(max(10px,env(safe-area-inset-top)) + 58px);width:96px;height:250px;z-index:6;pointer-events:none}
 #avInc{display:none;flex-direction:column;gap:5px;padding:7px 14px}
 #avInc .inc{display:flex;align-items:center;gap:10px;font-size:clamp(13px,1.7vw,16px);font-weight:700;white-space:nowrap}
@@ -190,6 +193,7 @@ body.dash #limite{left:50%;transform:translateX(-50%);bottom:max(62px,calc(env(s
   <div class="fila"><span>Suavidad de cámara</span><button id="aSuave"></button></div>
   <div class="fila"><span>Tema día / noche</span><button id="aTema"></button></div>
   <div class="fila"><span>Minimapa 2D (arriba a la derecha)</span><button id="aMM"></button></div>
+  <div class="fila"><span>Mapa lateral real (teselas MapTiler, como D3DClone)</span><button id="aMR"></button></div>
   </details>
   <details class="grp"><summary>🚧 Avisos y ruta</summary>
   <div class="fila"><span>Carriles bus y bici</span><button id="aBB"></button></div>
@@ -252,7 +256,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-23 · 14:45 · Cartel de salida arriba del todo; se oculta el nombre de la vía mientras sale';
+const VERSION='2026-12-23 · 15:00 · Cartel de salida arriba + flecha curva · Mapa lateral real opcional con avisos';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -1449,7 +1453,7 @@ const Traf=(function(){
 /* ===== minimapa 2D fijo (norte arriba) con TODA la ruta: se dibuja una vez en una capa; cada medio segundo solo se pinta lo recorrido en gris, el punto del coche y los km que quedan ===== */
 const Mini=(function(){
   /* solo la línea de la ruta, sin mapa ni recuadro: la ruta se gira una vez para que salida→destino quede hacia arriba; el coche sube por ella */
-  const W=96, H=250, M=12; let AW=176, AH=330, selA=0, hitA=null, kSel='', cv=null, g=null, base=null, bg=null, dpr=1, t0=0, vis=false, sig='', sucio=true, V=null, modoA=false, evA=null; const desc=new Set(), pitado=new Set();
+  const W=96, H=250, M=12; let AW=176, AH=330, selA=0, hitA=null, kSel='', cv=null, g=null, base=null, bg=null, dpr=1, t0=0, vis=false, sig='', sucio=true, V=null, modoA=false, evA=null, evMapa=null; const desc=new Set(), pitado=new Set();
   function crea(){ cv=document.createElement('canvas'); cv.id='mm'; dpr=Math.min(2,window.devicePixelRatio||1); cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr); document.body.appendChild(cv); g=cv.getContext('2d'); cv.onclick=e=>{ if(!modoA||!evA||!hitA) return; const r=cv.getBoundingClientRect(), x=e.clientX-r.left, y=e.clientY-r.top, dentro=b=>b&&x>=b[0]&&x<=b[0]+b[2]&&y>=b[1]&&y<=b[1]+b[3], H0=hitA;
     if(x>r.width-38&&y<38){ desc.add(evA.k); t0=0; return; }
     for(const c of H0.chips) if(dentro(c.r)){ selA=c.i; t0=0; return; }
@@ -1501,7 +1505,8 @@ const Mini=(function(){
     const on=CFG.mm!==false&&esc&&esc.real&&!esc.libre&&esc.ruta&&esc.origen&&fix;
     if(!on){ if(vis&&cv){ cv.style.display='none'; vis=false; } return; }
     const now=performance.now(); if(now-t0<500) return; t0=now; if(DASH_SINMINI){ dashPaso(); if(vis&&cv){ cv.style.display='none'; vis=false; } if(modoA) saleA(); return; } if(!cv) crea(); if(!vis){ cv.style.display='block'; vis=true; }
-    { const E0=esc, ev=evento(E0); if(ev&&!desc.has(ev.k)){ if(!modoA) entraA(); evA=ev; try{ Alt.precarga(E0,ev.k); }catch(e){} if(!pitado.has(ev.k)){ pitado.add(ev.k); try{ if(CFG.pitidos!==false) Pit.toca('aviso'); }catch(e){} } pintaAlerta(E0,ev,document.body.classList.contains('dia')); return; } if(modoA) saleA(); }
+    { const E0=esc, ev=evento(E0); if(ev&&!desc.has(ev.k)){ if(CFG.mapaR){ evMapa=ev; try{ Alt.precarga(E0,ev.k); }catch(e){} if(!pitado.has(ev.k)){ pitado.add(ev.k); try{ if(CFG.pitidos!==false) Pit.toca('aviso'); }catch(e){} } if(modoA) saleA(); if(vis&&cv){ cv.style.display='none'; vis=false; } return; } if(!modoA) entraA(); evA=ev; try{ Alt.precarga(E0,ev.k); }catch(e){} if(!pitado.has(ev.k)){ pitado.add(ev.k); try{ if(CFG.pitidos!==false) Pit.toca('aviso'); }catch(e){} } pintaAlerta(E0,ev,document.body.classList.contains('dia')); return; } if(modoA) saleA(); evMapa=null; }
+    if(CFG.mapaR){ if(modoA) saleA(); if(vis&&cv){ cv.style.display='none'; vis=false; } return; }   /* con el mapa real activo, la tira de la ruta sobra; la tarjeta de aviso se queda */
     const E=esc, dia=document.body.classList.contains('dia'), s2=(E.trafico||[]).map(t=>Math.round(t.s0/50)+'-'+Math.round(t.s1/50)+t.mag).join()+(dia?'d':'n');
     if(!E._mmV) E._mmV=vista(E); if(V!==E._mmV||sig!==s2){ sucio=true; V=E._mmV; sig=s2; }
     if(sucio){ pinta(E,dia); sucio=false; }
@@ -1526,16 +1531,72 @@ const Mini=(function(){
       rutas:R?R.map((q,i)=>({i,col:i===0?'#1a73e8':q.col,nom:i===0?'Actual':String(q.nom||'').replace(/<[^>]*>/g,''),txt:String(q.txt||'').replace(/<[^>]*>/g,''),xy:i===0?null:thin(q.xy)})):null}; }
   function dashUsa(i){ const E=esc, pre=E&&Alt.cache(E); if(pre&&pre.D&&Alt.usaIdx(pre.D,i)){ if(ultK) desc.add(ultK); return true; } return false; }
   function dashDescarta(){ if(ultK) desc.add(ultK); }
-  return {paso,dashEstado,dashGeom,dashUsa,dashDescarta,oculta(){ if(cv) cv.style.display='none'; vis=false; },reinicia(){ t0=0; sucio=true; desc.clear(); pitado.clear(); }};
+  function avisoMapa(){ const ev=evMapa; if(!ev||desc.has(ev.k)||!CFG.mapaR) return null; const pre=Alt.cache(esc), D=pre&&pre.D, R=D?D.rutas:null; let mej=0; if(R) for(let i=1;i<R.length;i++) if(R[i].rt&&(mej===0||R[i].dt<R[mej].dt)) mej=i; return {ev,R,mej,d:ev.s0-sCoche,fail:pre&&pre.fail,buscando:!pre||(!R&&!pre.fail)}; }
+  function avisoUsa(i){ const pre=Alt.cache(esc); if(evMapa&&pre&&pre.D&&Alt.usaIdx(pre.D,i)){ desc.add(evMapa.k); evMapa=null; return true; } return false; }
+  function avisoCierra(){ if(evMapa){ desc.add(evMapa.k); evMapa=null; } }
+  return {paso,avisoMapa,avisoUsa,avisoCierra,enAlerta:()=>modoA,dashEstado,dashGeom,dashUsa,dashDescarta,oculta(){ if(cv) cv.style.display='none'; vis=false; },reinicia(){ t0=0; sucio=true; desc.clear(); pitado.clear(); }};
+})();
+/* ===== mapa lateral real (opcional: Ajustes → Mapa lateral real): teselas de MapTiler con TU clave (Ajustes → Claves API), mapa girado con el rumbo, ruta en azul y flecha roja del coche. Se pinta ~8 veces por segundo y solo si está activado ===== */
+const MapaR=(function(){
+  let cv=null,g=null,vis=false,dpr=1,t0=0,W=0,H=0,sucio=true,uso=0,msg='',hit=null,kVis='',tVis=0; const cache=new Map();
+  const dia=()=>document.body.classList.contains('dia'), sty=()=>dia()?'streets-v2':'streets-v2-dark';
+  function crea(){ cv=document.createElement('canvas'); cv.id='mr'; document.body.appendChild(cv); cv.onclick=e=>{ if(!hit) return; const r=cv.getBoundingClientRect(), x=e.clientX-r.left, y=e.clientY-r.top; if(x>r.width-40&&y<40){ Mini.avisoCierra(); t0=0; return; } for(const b of hit.btn) if(x>=b[0]&&x<=b[0]+b[2]&&y>=b[1]&&y<=b[1]+b[3]){ b[4](); t0=0; return; } if(y<=40||y>=r.height-90){ return; } tVis=(performance.now()-tVis<25000)?performance.now()-25000:performance.now(); t0=0; };   /* tocar el mapa: alterna entre ver toda la ruta y seguir al coche */ g=cv.getContext('2d'); dpr=Math.min(2,window.devicePixelRatio||1); }
+  function tesela(z,x,y,key){ const k=sty()+'/'+z+'/'+x+'/'+y; let t=cache.get(k); if(t){ t.u=++uso; return t.ok?t.img:null; }
+    const img=new Image(); t={img,ok:false,u:++uso}; img.onload=()=>{ t.ok=true; sucio=true; }; img.onerror=()=>{ msg='No cargan las teselas (¿clave o conexión?)'; };
+    img.src='https://api.maptiler.com/maps/'+sty()+'/256/'+z+'/'+x+'/'+y+(dpr>1?'@2x':'')+'.png?key='+encodeURIComponent(key); cache.set(k,t);
+    if(cache.size>140){ const v=[...cache.entries()].sort((a,b)=>a[1].u-b[1].u).slice(0,30); for(const q of v) cache.delete(q[0]); } return null; }
+  function pinta(E,key,av){
+    const p=E.ruta.at(sCoche), kmh=Math.max(0,vel*3.6), D=dia(), hdC=Math.atan2(p.hx,p.hy); let zf=Math.max(15.2,Math.min(17.4,17.5-kmh*0.02)), px0=p.x, py0=p.y, hd=hdC, cx=W/2, cy=H*0.72, ov=false, AR=null;
+    if(av){ if(kVis!==av.ev.k){ kVis=av.ev.k; tVis=performance.now(); } ov=performance.now()-tVis<25000; if(av.R&&av.mej>0&&av.R[av.mej].xy) AR=av.R[av.mej].xy; }
+    if(ov){ const sE=Math.min(E.ruta.len,av.ev.s1+250), pts=[[p.x,p.y]]; for(let s=sCoche;s<=sE;s+=Math.max(20,(sE-sCoche)/60)){ const q=E.ruta.at(s); pts.push([q.x,q.y]); } if(AR) for(const q of AR) pts.push(q);
+      let a=1e9,b=1e9,c=-1e9,d=-1e9; for(const q of pts){ a=Math.min(a,q[0]); b=Math.min(b,q[1]); c=Math.max(c,q[0]); d=Math.max(d,q[1]); } px0=(a+c)/2; py0=(b+d)/2; hd=0; cy=H/2;
+      const la0=aLL(px0,py0,E.origen)[0]*DEG, m0=156543.03392*Math.cos(la0); zf=Math.max(11,Math.min(17,Math.log2(Math.min(W*0.78/Math.max(c-a,80),(H-84)*0.78/Math.max(d-b,80))*m0))); }
+    const zi=Math.round(zf), sc=Math.pow(2,zf-zi);
+    const ll=aLL(px0,py0,E.origen), n=Math.pow(2,zi)*256, la=ll[0]*DEG, cwx=(ll[1]+180)/360*n, cwy=(1-Math.log(Math.tan(la)+1/Math.cos(la))/Math.PI)/2*n, mpp=156543.03392*Math.cos(la)/Math.pow(2,zi);
+    const R=Math.hypot(Math.max(cx,W-cx),Math.max(cy,H-cy))/sc+8;
+    g.setTransform(dpr,0,0,dpr,0,0); g.fillStyle=D?'#e8ecf1':'#1b2027'; g.fillRect(0,0,W,H);
+    g.save(); g.translate(cx,cy); g.rotate(-hd); g.scale(sc,sc); g.translate(-cwx,-cwy);
+    if(key){ const x0=Math.max(0,Math.floor((cwx-R)/256)), x1=Math.min(Math.pow(2,zi)-1,Math.floor((cwx+R)/256)), y0=Math.max(0,Math.floor((cwy-R)/256)), y1=Math.min(Math.pow(2,zi)-1,Math.floor((cwy+R)/256));
+      for(let ty=y0;ty<=y1;ty++) for(let tx=x0;tx<=x1;tx++){ const im=tesela(zi,tx,ty,key); if(im) g.drawImage(im,tx*256,ty*256,256,256); } }
+    const P=E.ruta.pts, XY=i=>[cwx+(P[i][0]-px0)/mpp, cwy-(P[i][1]-py0)/mpp], XYp=q=>[cwx+(q[0]-px0)/mpp, cwy-(q[1]-py0)/mpp], i0=Math.max(0,Math.floor((sCoche-40)/PASO)), i1=Math.min(P.length-1,Math.ceil((sCoche+R*mpp*1.2)/PASO));
+    const linea=(a,b,col,w)=>{ g.beginPath(); let m=false; for(let i=Math.max(0,Math.floor(a/PASO));i<=Math.min(P.length-1,Math.ceil(b/PASO));i++){ const q=XY(i); if(!m){ g.moveTo(q[0],q[1]); m=true; } else g.lineTo(q[0],q[1]); } if(m){ g.strokeStyle=col; g.lineWidth=w/sc; g.lineCap='round'; g.lineJoin='round'; g.stroke(); } };
+    const sA=Math.max(0,sCoche-40), sB=Math.min(E.ruta.len,ov?av.ev.s1+600:sCoche+R*mpp*1.2);
+    linea(sA,sB,D?'rgba(255,255,255,.95)':'rgba(0,0,0,.75)',9); linea(sA,sB,'#2f7bff',5.5);
+    for(const t of (E.trafico||[])){ if(t.s1<sA||t.s0>sB) continue; linea(Math.max(t.s0,sA),Math.min(t.s1,sB),t.cat==='ROAD_CLOSURE'?'#8b0000':t.mag>=3?'#e23a3a':'#ffb020',5.5); }
+    if(AR&&ov){ g.beginPath(); AR.forEach((q,i)=>{ const t=XYp(q); if(i) g.lineTo(t[0],t[1]); else g.moveTo(t[0],t[1]); }); g.strokeStyle=D?'rgba(255,255,255,.95)':'rgba(0,0,0,.75)'; g.lineWidth=10/sc; g.lineCap='round'; g.lineJoin='round'; g.stroke(); g.strokeStyle='#1db954'; g.lineWidth=8/sc; g.stroke();
+      let dist=0, nx=30; g.strokeStyle='#fff'; g.lineWidth=3.4/sc; g.lineJoin='miter'; for(let i=1;i<AR.length;i++){ const a0=XYp(AR[i-1]), b0=XYp(AR[i]), L=Math.hypot(b0[0]-a0[0],b0[1]-a0[1]); if(L<0.01) continue; const ang=Math.atan2(b0[1]-a0[1],b0[0]-a0[0]); while(nx<=dist+L){ const t=(nx-dist)/L, x=a0[0]+(b0[0]-a0[0])*t, y=a0[1]+(b0[1]-a0[1])*t, k=6.5/sc; g.beginPath(); g.moveTo(x-Math.cos(ang)*k-Math.sin(ang)*k,y-Math.sin(ang)*k+Math.cos(ang)*k); g.lineTo(x+Math.cos(ang)*k,y+Math.sin(ang)*k); g.lineTo(x-Math.cos(ang)*k+Math.sin(ang)*k,y-Math.sin(ang)*k-Math.cos(ang)*k); g.stroke(); nx+=34; } dist+=L; } }
+    if(av){ const q0=E.ruta.at(Math.max(av.ev.s0,sCoche)), t=XYp([q0.x,q0.y]); g.beginPath(); g.arc(t[0],t[1],8/sc,0,7); g.fillStyle=av.ev.col; g.fill(); g.lineWidth=2/sc; g.strokeStyle='#fff'; g.stroke(); }
+    if(E.ruta.len<=sB){ const q=XY(P.length-1); g.beginPath(); g.arc(q[0],q[1],6/sc,0,7); g.fillStyle='#fff'; g.fill(); g.lineWidth=2.5/sc; g.strokeStyle='#1f63ee'; g.stroke(); }
+    g.restore();
+    const dxC=(p.x-px0)/mpp*sc, dyC=-(p.y-py0)/mpp*sc, scx=cx+dxC*Math.cos(hd)+dyC*Math.sin(hd), scy=cy-dxC*Math.sin(hd)+dyC*Math.cos(hd);
+    g.save(); g.translate(scx,scy); g.rotate(hdC-hd); g.beginPath(); g.moveTo(0,-12); g.lineTo(9,10); g.lineTo(0,5); g.lineTo(-9,10); g.closePath(); g.fillStyle='#ff3b30'; g.fill(); g.lineWidth=2; g.strokeStyle='#fff'; g.lineJoin='round'; g.stroke(); g.restore();
+    hit=null; if(av){ const ev=av.ev, d=ev.s0-sCoche, fg2='#fff';
+      g.fillStyle=ev.col; g.beginPath(); g.roundRect?g.roundRect(6,6,W-12,30,10):g.rect(6,6,W-12,30); g.fill(); g.fillStyle=fg2; g.textAlign='left'; g.textBaseline='middle'; g.font='800 12px system-ui'; g.fillText((ev.ico+' '+ev.txt).replace(' · +',' +').slice(0,22),14,21,W-96); g.textAlign='right'; g.font='800 12px system-ui'; g.fillText(d>30?fmtDist(d):'aquí',W-32,21,50); g.textAlign='center'; g.fillText('✕',W-20,21);
+      const R0=av.R&&av.mej>0?av.R[av.mej]:null, by=H-40; hit={x:[W-36,0,36,36],btn:[]}; const bt=(x,w,col,txt,f)=>{ g.beginPath(); g.roundRect?g.roundRect(x,by,w,32,10):g.rect(x,by,w,32); g.fillStyle=col; g.fill(); g.fillStyle='#fff'; g.textAlign='center'; g.font='800 12px system-ui'; g.fillText(txt,x+w/2,by+17,w-6); hit.btn.push([x,by,w,32,f]); };
+      if(R0){ g.fillStyle=D?'rgba(255,255,255,.92)':'rgba(16,20,26,.9)'; g.beginPath(); g.roundRect?g.roundRect(6,by-42,W-12,36,10):g.rect(6,by-42,W-12,36); g.fill(); g.fillStyle=R0.dt<0?'#1a9d4b':(D?'#161a20':'#f2f5f8'); g.textAlign='left'; g.font='800 12px system-ui'; g.fillText(R0.dtTxt+' · '+R0.dkTxt,14,by-30,W-28); g.fillStyle=D?'#4a5563':'#aab4c0'; g.font='600 11px system-ui'; g.fillText(R0.divTxt||'',14,by-16,W-28);
+        const hasUsa=R0.dt<0, w1=hasUsa?Math.round((W-18)*0.5):0; if(hasUsa) bt(6,w1,'#1f63ee','Ir por '+R0.letra,()=>Mini.avisoUsa(av.mej)); bt(hasUsa?12+w1:6,hasUsa?W-18-w1:W-12,'#4a5563','Desvíos',()=>{ try{ Alt.abre(av.mej); }catch(e){} }); }
+      else { g.fillStyle=D?'rgba(255,255,255,.92)':'rgba(16,20,26,.9)'; g.beginPath(); g.roundRect?g.roundRect(6,by-30,W-12,24,10):g.rect(6,by-30,W-12,24); g.fill(); g.fillStyle=D?'#4a5563':'#aab4c0'; g.textAlign='center'; g.font='600 11px system-ui'; g.fillText(av.R?'Sin alternativas':(av.fail?'Sin alternativas':'Buscando alternativas…'),W/2,by-18,W-16); bt(6,W-12,'#4a5563','Desvíos',()=>{ try{ Alt.abre(0); }catch(e){} }); } }
+    if(!key||msg){ g.fillStyle=D?'rgba(20,24,28,.75)':'rgba(255,255,255,.85)'; g.fillRect(0,0,W,22); g.fillStyle=D?'#222':'#fff'; g.fillStyle=D?'#161a20':'#f2f5f8'; g.fillStyle=D?'#161a20':'#161a20'; g.font='600 11px system-ui'; g.textAlign='center'; g.textBaseline='middle'; g.fillStyle=D?'#222':'#222'; g.fillText(!key?'Falta la clave de MapTiler (Ajustes → Claves API)':msg,W/2,11,W-8); }
+  }
+  function paso(){
+    const on=CFG.mapaR&&esc&&esc.real&&!esc.libre&&esc.ruta&&esc.origen&&fix&&!document.body.classList.contains('dash');
+    if(!on){ if(vis&&cv){ cv.style.display='none'; vis=false; } return; }
+    const now=performance.now(); if(now-t0<125) return; t0=now; if(!cv) crea(); if(!vis){ cv.style.display='block'; vis=true; sucio=true; }
+    const av=Mini.avisoMapa(); if(cv.classList.contains('av')!==!!av) cv.classList.toggle('av',!!av);
+    const w=cv.clientWidth, h=cv.clientHeight; if(w!==W||h!==H){ W=w; H=h; cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr); }
+    pinta(esc,claveUsuario('maptiler'),av);
+  }
+  return {paso,reinicia(){ t0=0; sucio=true; msg=''; if(!CFG.mapaR&&cv){ cv.style.display='none'; vis=false; } }};
 })();
 /* ===== radar de tramo: lista (OSM + propios), aviso con media en vivo, barra de progreso y banda naranja en el arcén ===== */
 let TRAMOS=[]; try{ TRAMOS=JSON.parse(localStorage.getItem('carriles_tramos')||'[]')||[]; }catch(e){ TRAMOS=[]; } let tramosVer=1, tramoIni=null;
 const guardaTramos=()=>{ try{ localStorage.setItem('carriles_tramos',JSON.stringify(TRAMOS)); }catch(e){} tramosVer++; };
-function refTram(){ $('aMM').textContent=CFG.mm===false?'No':'Sí'; $('aTraf').textContent=CFG.avTraf===false?'No':'Sí'; $('aTram').textContent=CFG.avTramo===false?'No':'Sí'; $('aPit').textContent=CFG.pitidos===false?'No':'Sí'; $('aTun').textContent=CFG.tunel===false?'No':'Sí'; $('aDiag').textContent=DIAG.length?('Copiar ('+DIAG.length+')'):'Sin casos'; $('tmN').textContent=TRAMOS.length?(TRAMOS.length+' · borrar el último'):'ninguno'; $('tmIni').textContent=tramoIni?'Marcado ✓':'Marcar'; }
+function refTram(){ $('aMM').textContent=CFG.mm===false?'No':'Sí'; $('aMR').textContent=CFG.mapaR?'Sí':'No'; $('aTraf').textContent=CFG.avTraf===false?'No':'Sí'; $('aTram').textContent=CFG.avTramo===false?'No':'Sí'; $('aPit').textContent=CFG.pitidos===false?'No':'Sí'; $('aTun').textContent=CFG.tunel===false?'No':'Sí'; $('aDiag').textContent=DIAG.length?('Copiar ('+DIAG.length+')'):'Sin casos'; $('tmN').textContent=TRAMOS.length?(TRAMOS.length+' · borrar el último'):'ninguno'; $('tmIni').textContent=tramoIni?'Marcado ✓':'Marcar'; }
 $('aHabit').onclick=()=>{ CFG.habit=CFG.habit===false; guardaCfg(); refAj(); };
 $('aHabitBorra').onclick=()=>{ const b=$('aHabitBorra'); if(b.dataset.q==='1'){ Habit.olvida(); b.dataset.q=''; refAj(); avisa('Calles aprendidas borradas'); } else { b.dataset.q='1'; b.textContent='¿Seguro?'; setTimeout(()=>{ b.dataset.q=''; refAj(); },4000); } };
 $('aPerf').onclick=()=>{ CFG.perf=!CFG.perf; guardaCfg(); if(CFG.perf){ Perf.on=true; Perf.t=0; } else Perf.apaga(); refAj(); };
 if(CFG.perf) Perf.on=true;
+$('aMR').onclick=()=>{ CFG.mapaR=!CFG.mapaR; guardaCfg(); MapaR.reinicia(); refAj(); };
 $('aMM').onclick=()=>{ CFG.mm=CFG.mm===false; guardaCfg(); if(CFG.mm===false) Mini.oculta(); else Mini.reinicia(); refAj(); };
 $('aTraf').onclick=()=>{ CFG.avTraf=CFG.avTraf===false; guardaCfg(); Traf.reinicia(); refAj(); };
 $('aTram').onclick=()=>{ CFG.avTramo=CFG.avTramo===false; guardaCfg(); refAj(); };
@@ -1631,7 +1692,7 @@ function actualizaReal(dt){
   { const err=obj-sCoche, gk=Math.max(0,Math.min(1,(fix.spd-0.5)/1.5)); /* ganancia de corrección con rampa (0 a 0,5 m/s → 1 a 2 m/s): sin el salto brusco que había a 1 m/s en caravana */
     if(Math.abs(err)>25&&fix.spd>1) sCoche+=err*Math.min(1,dt*4); else { let v=fix.spd+0.8*gk*err; v=Math.max(0,Math.min(v,fix.spd*1.6+2*gk)); sCoche+=v*dt; } }
   sCoche=Math.max(0,Math.min(esc.ruta.len,sCoche)); vel=fix.spd;
-  osmTag(); try{ PT('túnel',()=>Tun.paso(dt)); }catch(e){} try{ PT('tramo',()=>Tram.paso()); }catch(e){} try{ PT('tráfico',()=>Traf.paso()); }catch(e){} try{ PT('minimapa',()=>Mini.paso()); }catch(e){} try{ PT('vía',()=>Via.paso()); }catch(e){}
+  osmTag(); try{ PT('túnel',()=>Tun.paso(dt)); }catch(e){} try{ PT('tramo',()=>Tram.paso()); }catch(e){} try{ PT('tráfico',()=>Traf.paso()); }catch(e){} try{ PT('minimapa',()=>Mini.paso()); }catch(e){} try{ PT('mapaR',()=>MapaR.paso()); }catch(e){} try{ PT('vía',()=>Via.paso()); }catch(e){}
   if(esc.libre&&fix.spd>6&&!LIBRE.busy&&LIBRE.o&&performance.now()-LIBRE.tFallo>20000&&performance.now()-(LIBRE.tPre||0)>12000){ const q0=aXY(fix.lat,fix.lon,LIBRE.o);
     if(Math.hypot(q0[0],q0[1])>380){ LIBRE.tPre=performance.now(); const h=(Number.isFinite(fix.hd)?fix.hd:0)*DEG, ll=aLL(q0[0]+Math.sin(h)*500,q0[1]+Math.cos(h)*500,LIBRE.o); libreCarga(ll[0],ll[1],true).catch(()=>{}); } }   /* se descarga ya la zona de DELANTE (silencioso): al acabarse la carretera cargada, la siguiente ya está lista */
   if(esc.osm&&!esc.osm.pend&&esc.osm.hasta<esc.ruta.len&&sCoche>esc.osm.hasta-1200&&performance.now()-(esc.osm.t||0)>(esc.osm.fallos?15000:1000)) osmVentana();
