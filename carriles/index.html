@@ -123,6 +123,10 @@ body.conCartel #calleAct{display:none!important}   /* con el cartel de salida ar
 #calleAct{position:fixed;left:50%;transform:translateX(-50%);top:max(10px,env(safe-area-inset-top));z-index:5;display:none;padding:7px 18px;font-weight:650;font-size:clamp(15px,3.3vh,24px);max-width:34vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-radius:12px}
 #bLupa{position:fixed;right:max(10px,env(safe-area-inset-right));top:max(10px,env(safe-area-inset-top));z-index:7;width:50px;height:50px;border-radius:50%;border:1px solid #2b323a;background:rgba(29,33,39,.94);color:var(--txt);font-size:22px;padding:0;touch-action:none;-webkit-user-select:none;user-select:none;transition:transform .15s,background-color 2s}
 body.dia #bLupa{background:rgba(227,232,238,.96);border-color:#c7cfd8}
+#gpsLuz{position:fixed;z-index:7;right:calc(max(10px,env(safe-area-inset-right)) + 62px);top:calc(max(10px,env(safe-area-inset-top)) + 19px);width:12px;height:12px;border-radius:50%;display:none;border:2px solid rgba(255,255,255,.85);box-shadow:0 0 6px rgba(0,0,0,.5);padding:0;box-sizing:content-box}
+#gpsLuz::after{content:'';position:absolute;inset:-14px}
+body.real #gpsLuz{display:block}body.dash #gpsLuz{display:none!important}
+#gpsLuz.v{background:#2fd16b}#gpsLuz.n{background:#ffa31a}#gpsLuz.r{background:#ff3b30}
 #osmTag{position:fixed;right:max(10px,env(safe-area-inset-right));top:calc(max(10px,env(safe-area-inset-top)) + 34px);z-index:5;font-size:11px;color:var(--sub);background:rgba(29,33,39,.8);padding:4px 9px;border-radius:9px}
 #aviso:not(.on){display:none}
 #aviso{position:fixed;right:max(10px,env(safe-area-inset-right));top:max(10px,env(safe-area-inset-top));z-index:5;font-size:12px;color:var(--sub);background:rgba(29,33,39,.8);padding:6px 10px;border-radius:10px}
@@ -200,6 +204,7 @@ body.dash #limite{left:50%;transform:translateX(-50%);bottom:max(62px,calc(env(s
 </div>
 
 <div id="halo"></div>
+<button id="gpsLuz" class="r" aria-label="Estado del GPS"></button>
 <button id="bLupa" title="Buscar dirección · desliza hacia abajo para ir a casa" aria-label="Buscar dirección">🔍</button>
 <div id="radarEd" class="tarj"><b>Radar</b><div style="color:var(--sub);font-size:13px;margin-top:4px">Velocidad máxima (km/h). Vacío = la de la vía.</div><input id="radV" type="number" inputmode="numeric" min="10" max="150"><div class="bt"><button id="radOk">Guardar</button><button id="radDel">Borrar</button><button id="radNo">Cancelar</button></div></div>
 <div id="ajustes" class="tarj"><div class="cab"><b>Ajustes</b><button id="aCerrar" aria-label="Cerrar"><svg viewBox="0 0 12 12" width="1em" height="1em" aria-hidden="true" style="vertical-align:-.12em"><path d="M2 2L10 10M10 2L2 10" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg></button></div>
@@ -287,7 +292,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-25 · 22:30 · Cargadores: botón ⚡, pestaña en ruta/cerca, ficha OpenChargeMap, Ir · Parada · Favoritos';
+const VERSION='2026-12-25 · 22:25 · Luz de GPS junto a la lupa: verde ≤30 m, naranja impreciso, roja sin posición';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -1892,6 +1897,11 @@ const Carg=(function(){
   setInterval(()=>{ if(!fix||!VIAS.length) return; for(let i=VIAS.length-1;i>=0;i--){ if(dKm(fix.lat,fix.lon,VIAS[i].lat,VIAS[i].lon)<100){ const n=VIAS[i].nombre; VIAS.splice(i,1); guardaVias(); avisa('Parada alcanzada · '+n); if(ab) pinta(); } } },2000);
   return {abre,cierra,estado:()=>({ab,n:lista.length,sel,modo,filtro})};
 })();
+/* luz de GPS junto a la lupa: verde = posición de ≤30 m; naranja = posición burda (wifi, garaje, recién arrancado); roja = sin posición o de hace >8 s. Tocarla dice el detalle */
+(function(){ const el=$('gpsLuz'); let ult='';
+  function paso(){ let c,t; if(!fix){ c='r'; t='Sin GPS todavía'; } else { const edad=performance.now()-tFix; if(edad>8000){ c='r'; t='Sin GPS desde hace '+Math.round(edad/1000)+' s'; } else if(!(fix.acc<=30)){ c='n'; t='GPS impreciso'+(isFinite(fix.acc)?' · ±'+Math.round(fix.acc)+' m':''); } else { c='v'; t='GPS · ±'+Math.round(fix.acc)+' m'; } }
+    if(c+t===ult) return; ult=c+t; el.className=c; el.title=t; el.dataset.t=t; }
+  el.onclick=()=>avisa(el.dataset.t||''); setInterval(paso,1000); paso(); })();
 /* banda naranja en el arcén (lado derecho) durante todo el tramo: se ve cuánto falta y dónde acaba */
 function bandaTramos(sRef){
   if(CFG.avTramo===false||!esc||!esc.real||!esc.tramos||!esc.tramos.length) return; const r=esc.roads[0]; if(!r||!r.st) return;
