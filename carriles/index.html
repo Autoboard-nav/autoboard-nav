@@ -38,11 +38,9 @@ html,body{touch-action:pan-x pan-y;margin:0;height:100%;background:var(--bg);col
 #avTramo .trb{height:6px;border-radius:3px;background:#2b323a;overflow:hidden}
 #avTramo .trb i{display:block;height:100%;background:#ff9f1c;width:0;transition:width .4s linear}
 #avTramo.mal .trb i{background:#e23a3a}#avTramo.mal .tr1 i{color:#ff6b5e}
-#avRad{display:none;flex-direction:column;gap:6px;padding:8px 14px}
-#avRad .tr1{display:flex;align-items:center;gap:10px;font-weight:700;font-size:clamp(14px,1.8vw,17px);white-space:nowrap}
-#avRad .tr1 b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
-#avRad .tr1 i{font-style:normal;font-variant-numeric:tabular-nums;color:#ffb020}
-#avRad.mal .tr1 i,#avRad.mal .tr1 b{color:#ff6b5e}
+#avRad{display:none;position:fixed;left:50%;top:70%;transform:translateX(-50%);z-index:7;pointer-events:none;align-items:center;gap:8px;height:26px;padding:0 18px;border-radius:13px;background:#ff9f1c;color:#1d1300;font-weight:800;font-size:16px;white-space:nowrap;font-variant-numeric:tabular-nums;box-shadow:0 3px 12px rgba(0,0,0,.45)}
+#avRad.mal{background:#e23a3a;color:#fff}
+body.dash #avRad{height:20px;padding:0 11px;font-size:11px;gap:5px;border-radius:10px}
 body.dia #avTramo .trb{background:#d5dbe2}
 #avTraf,#avAlt{display:none;align-items:center;gap:10px;padding:8px 14px;font-weight:700;font-size:clamp(14px,1.8vw,17px);white-space:nowrap}
 #avTraf b,#avAlt b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
@@ -140,8 +138,8 @@ body.dash #carrilesBox canvas{height:clamp(30px,6.5vh,46px)}
 body.dash #sig{padding:4px 9px;gap:7px}
 body.dash #sigIco{width:20px;height:20px}
 body.dash #sigCalle,body.dash #sigDist{font-size:clamp(10px,1.7vh,12px)}
-body.dash #avInc,body.dash #avTramo,body.dash #avRad,body.dash #avTraf,body.dash #avAlt{padding:5px 9px;gap:6px;font-size:clamp(10px,1.8vh,12px)}
-body.dash #avTramo .tr1,body.dash #avRad .tr1,body.dash #avTraf,body.dash #avAlt{font-size:clamp(10px,1.8vh,12px)}
+body.dash #avInc,body.dash #avTramo,body.dash #avTraf,body.dash #avAlt{padding:5px 9px;gap:6px;font-size:clamp(10px,1.8vh,12px)}
+body.dash #avTramo .tr1,body.dash #avTraf,body.dash #avAlt{font-size:clamp(10px,1.8vh,12px)}
 body.dash #avTramo{gap:4px}
 body.dash #avInc,body.dash #avTraf{display:none!important}   /* el aviso de obras/retención/accidente sale solo en el mapa del dashboard */
 body.dash #barra{left:50%;transform:translateX(-50%);gap:12px;padding:6px 12px}
@@ -159,7 +157,6 @@ body.dash #limite{left:50%;transform:translateX(-50%);bottom:max(62px,calc(env(s
   <div id="carrilesBox" class="tarj"><canvas id="carrilesStrip" width="640" height="120"></canvas></div>
   <div id="sig" class="tarj"><canvas id="sigIco" width="60" height="60"></canvas><div id="sigCalle"></div><div id="sigDist"></div></div>
   <div id="avInc" class="tarj"></div>
-  <div id="avRad" class="tarj"></div>
   <div id="avTramo" class="tarj"></div>
   <div id="avTraf" class="tarj"></div>
   <div id="avAlt" class="tarj"></div>
@@ -170,6 +167,7 @@ body.dash #limite{left:50%;transform:translateX(-50%);bottom:max(62px,calc(env(s
 <div id="aviso">Simulación · datos de ejemplo</div>
 <div id="calleAct" class="tarj"></div>
 <canvas id="salCart"></canvas>
+<div id="avRad"></div>
 <div id="ctl">
   <select id="esc"><option value="A">Cruce urbano · giro dcha.</option><option value="B">Autopista · salida dcha.</option><option value="R">GPS real · TomTom</option></select>
   <button id="bStop" title="Detener la ruta"><svg viewBox="0 0 12 12" width="1em" height="1em" aria-hidden="true" style="vertical-align:-.12em"><path d="M2 2L10 10M10 2L2 10" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg> Ruta</button><button id="bAj" title="Ajustes">⚙</button><button id="bMas" title="Tema: automático / día / noche">🌓 Auto</button><button id="bPausa">⏸</button><button id="bVel">30 km/h</button><button id="bCam">Cámara</button><button id="bReinicia">⟲</button>
@@ -263,7 +261,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-25 · 21:10 · Aviso de radar fijo: pitido suave y texto a 400 m (radares.json del repo + OSM)';
+const VERSION='2026-12-25 · 21:40 · Aviso de radar fijo: barra naranja/roja bajo el coche + pitido suave a 400 m';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -614,7 +612,7 @@ function dibuja(){
   hdgSuave=suaviza1(hdgSuave,ang,[0.3,0.55,0.9][CFG.suave]||0.55); carHdg=suaviza1(carHdg,angC,0.12);
   ponCamara(p.x,p.y,Math.cos(hdgSuave),Math.sin(hdgSuave),camAjustada(),(CFG.cPos||0.74)-0.10*(1-(CFG.camParada===false?1:movCam*movCam*(3-2*movCam))),null); RAD=250*kVel; { const mn=esc.maniobras&&esc.maniobras.find(m=>m.s>sCoche-4); RADFm=(mn&&mn.lanes&&mn.lanes.length>=2&&mn.s-sCoche<580)?Math.max(RAD,580):RAD; RADF=RADFm; }   /* más lejos de la cámara = más carretera que dibujar. Coche al 74 % de la altura en marcha y al 64 % parado (misma transición suave que la cámara) */
   escena(p,sCoche,'principal');
-  coche(p);
+  coche(p); try{ RadAv.pos(p); }catch(e){}
   /* niebla de lejanía */
   const gr=g.createLinearGradient(0,0,0,VH*0.46); gr.addColorStop(0,COL.fondo); gr.addColorStop(1,rgbaDe(COL.fondo,0)); g.fillStyle=gr; g.fillRect(0,0,VW,VH*0.46);
 }
@@ -1744,11 +1742,15 @@ const RadAv=(function(){
     let n=null, dn=1e9; for(const r of esc.radares){ const d=r.s-sCoche; if(d<-10||d>RADAV) continue; if(radEf(r).del) continue; if(d<dn){ dn=d; n=r; } }
     if(!n){ oculta(); return; }
     const ya=av.find(a=>cerca(a,n)); if(ya) ya.t=ahora; else { av.push({lat:n.lat,lon:n.lon,t:ahora}); if(CFG.pitidos!==false) Pit.toca('radar'); }
-    if($('avTramo').style.display==='flex'){ oculta(); return; }   /* si hay radar de tramo en curso, manda su tarjeta (el pitido ya ha sonado) */
     const v=radEf(n).v, d=Math.max(0,dn), mal=v!=null&&vel*3.6>v+(CFG.tol||0);
-    const txt=(n.tipo==='semaforo'?'Radar de semáforo':'Radar'+(v!=null?' <i>'+v+'</i>':''))+' · '+fmtDist(d), sig=txt+'|'+mal; if(sig===ult) return; ult=sig;
-    const b=box(); b.style.display='flex'; b.classList.toggle('mal',mal); b.innerHTML='<div class="tr1"><span>📡</span><b>'+txt+'</b></div>'; }
-  return {paso,oculta};
+    const txt=(n.tipo==='semaforo'?'Radar de semáforo':'Radar'+(v!=null?' '+v:''))+' · '+fmtDist(d), sig=txt+'|'+mal; if(sig===ult) return; ult=sig;
+    const b=box(); b.style.display='flex'; b.classList.toggle('mal',mal); b.textContent='📡 '+txt; }
+  /* barra centrada bajo el coche: se coloca con la proyección de un punto 3,6 m detrás de él (sigue al coche aunque cambie el tamaño o la cámara) y sin pisar los botones de abajo */
+  let px=-1, py=-1;
+  function pos(p){ const b=box(); if(b.style.display!=='flex') return; const z=aCam(p.x-hx*3.6,p.y-hy*3.6,0); if(!(z[2]>0.5)) return;
+    const k=1/(DPR||1), x=(CX+FP*z[0]/z[2])*k, y=Math.min((CY-FP*z[1]/z[2])*k+4,innerHeight-84);
+    if(Math.abs(x-px)<0.6&&Math.abs(y-py)<0.6) return; px=x; py=y; b.style.left=x+'px'; b.style.top=y+'px'; }
+  return {paso,oculta,pos};
 })();
 /* banda naranja en el arcén (lado derecho) durante todo el tramo: se ve cuánto falta y dónde acaba */
 function bandaTramos(sRef){
