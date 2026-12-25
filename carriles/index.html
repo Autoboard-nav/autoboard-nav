@@ -1533,7 +1533,7 @@ const Mini=(function(){
       rutas:R?R.map((q,i)=>({i,col:i===0?'#1a73e8':q.col,nom:i===0?'Actual':String(q.nom||'').replace(/<[^>]*>/g,''),txt:String(q.txt||'').replace(/<[^>]*>/g,''),xy:i===0?null:thin(q.xy)})):null}; }
   function dashUsa(i){ const E=esc, pre=E&&Alt.cache(E); if(pre&&pre.D&&Alt.usaIdx(pre.D,i)){ if(ultK) desc.add(ultK); return true; } return false; }
   function dashDescarta(){ if(ultK) desc.add(ultK); }
-  function avisoMapa(){ const ev=evMapa; if(!ev||desc.has(ev.k)||!CFG.mapaR) return null; const pre=Alt.cache(esc), D=pre&&pre.D, R=D?D.rutas:null; let mej=0; if(R) for(let i=1;i<R.length;i++) if(R[i].rt&&(mej===0||R[i].dt<R[mej].dt)) mej=i; return {ev,R,mej,d:ev.s0-sCoche,fail:pre&&pre.fail,buscando:!pre||(!R&&!pre.fail)}; }
+  function avisoMapa(){ const ev=evMapa; if(!ev||desc.has(ev.k)||!CFG.mapaR||ev.s0-sCoche>10000) return null;   /* a más de 10 km todavía no hace falta mirar el mapa */ const pre=Alt.cache(esc), D=pre&&pre.D, R=D?D.rutas:null; let mej=0; if(R) for(let i=1;i<R.length;i++) if(R[i].rt&&(mej===0||R[i].dt<R[mej].dt)) mej=i; return {ev,R,mej,d:ev.s0-sCoche,fail:pre&&pre.fail,buscando:!pre||(!R&&!pre.fail)}; }
   function avisoUsa(i){ const pre=Alt.cache(esc); if(evMapa&&pre&&pre.D&&Alt.usaIdx(pre.D,i)){ desc.add(evMapa.k); evMapa=null; return true; } return false; }
   function avisoCierra(){ if(evMapa){ desc.add(evMapa.k); evMapa=null; } }
   return {paso,avisoMapa,avisoUsa,avisoCierra,enAlerta:()=>modoA,dashEstado,dashGeom,dashUsa,dashDescarta,oculta(){ if(cv) cv.style.display='none'; vis=false; },reinicia(){ t0=0; sucio=true; desc.clear(); pitado.clear(); }};
