@@ -256,7 +256,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-25 · 18:50 · Horas y minutos · Mapa lateral por defecto, táctil y con precarga';
+const VERSION='2026-12-25 · 19:40 · Cartel de salida: solo a menos de 1 km (400 m en carretera) y se quita si te desvías';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -841,11 +841,12 @@ let ultHud=0, estHud='';
 function fmtDist(d){ if(d>=1000) return (d/1000).toFixed(1).replace('.',',')+' km'; return (d<100?Math.round(d/10)*10:Math.round(d/50)*50)+' m'; }
 /* calle por la que vamos: la de la última maniobra pasada (TomTom) o, en conducción libre, la del tramo de OSM */
 /* cartel de la salida a coger, arriba en el centro (debajo de la calle actual): azul en autopista, blanco en carretera normal; solo la salida de la ruta, no las de «sigues de frente» */
-let cartelK='';
+let cartelK='', cartelMin=new Map(), cartelOff=new Set();   /* distancia mínima vista a cada salida: si luego crece, te has desviado y el cartel se quita */
 function cartelArriba(){ const el=$('salCart'); if(!el) return; const E=esc; let m=null;
-  if(E&&E.real&&E.maniobras&&!document.body.classList.contains('dash')) for(const x of E.maniobras){ if(!x.salida||x.sint||x.s<sCoche-5) continue; if(!(x.sNum||x.sDest||x.sVia)) continue; m=x; break; }
+  if(E&&E.real&&E.maniobras&&!document.body.classList.contains('dash')) for(const x of E.maniobras){ if(!x.salida||x.sint||x.s<sCoche-5) continue; if(!(x.sNum||x.sDest||x.sVia)) continue; if(cartelOff.has(Math.round(x.s)+'|'+Math.round(E.ruta.len))) continue; m=x; break; }
   const auto=m?!!autoAt(m.s-10):false, d=m?m.s-sCoche:0;
-  if(!m||d>(auto?3000:900)){ if(el.style.display!=='none'){ el.style.display='none'; } document.body.classList.remove('conCartel'); cartelK=''; return; }
+  if(m){ const mk=Math.round(m.s)+'|'+Math.round(E.ruta.len); const mn=cartelMin.get(mk); if(mn===undefined||d<mn) cartelMin.set(mk,d); else if(d>mn+120){ cartelOff.add(mk); m=null; } if(cartelMin.size>40){ cartelMin.clear(); cartelOff.clear(); } }
+  if(!m||d>(auto?1000:400)){ if(el.style.display!=='none'){ el.style.display='none'; } document.body.classList.remove('conCartel'); cartelK=''; return; }
   document.body.classList.add('conCartel');
   const dd=d>300?Math.round(d/50)*50:Math.round(d/10)*10, k=m.s+'|'+dd+'|'+auto+'|'+(document.body.classList.contains('dia')?1:0); if(k===cartelK) return; cartelK=k;
   const u=Math.max(22,Math.min(34,innerHeight*0.065)), dpr2=Math.min(2,window.devicePixelRatio||1), w=Math.ceil(4.6*u+6), h=Math.ceil(3.3*u+6);
