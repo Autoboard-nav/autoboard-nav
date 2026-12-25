@@ -256,7 +256,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-25 · 20:30 · Arranque en frío: espera un GPS de ≤30 m con rumbo (máx. 10 s) antes de dibujar';
+const VERSION='2026-12-25 · 20:30 · Arranque en frío: espera un GPS de ≤30 m con rumbo (máx. 6 s) antes de dibujar';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -1373,7 +1373,7 @@ function onFix(p){
   if(!(typeof c.speed==='number'&&isFinite(c.speed))&&fixPrev){ const dt=(p.timestamp-fixPrev.t)/1000; if(dt>0.3&&dt<6){ const q=aXY(c.latitude,c.longitude,{lat:fixPrev.lat,lon:fixPrev.lon}); const v=Math.hypot(q[0],q[1])/dt; if(v<70) spd=v; } }   /* algunos móviles dan speed=null al arrancar: se calcula con el desplazamiento entre fixes */
   fixPrev={lat:c.latitude,lon:c.longitude,t:p.timestamp};
   fix={lat:c.latitude,lon:c.longitude,spd,hd:c.heading,acc:c.accuracy}; tFix=ahora; vel=fix.spd; try{ Habit.aprende(fix); }catch(e){} if(!fix._t){ aplicaTema(); }
-  const preciso=(fix.acc<=30&&(Number.isFinite(fix.hd)||fix.spd>2))||ahora-tPrimero>10000;   /* arranque en frío (salir de un garaje): el primer fix suele traer 30-60 m de error y sin rumbo; construir con él dibujaba la carretera provisional torcida y las líneas cruzadas hasta que llegaba la ruta. Se espera un fix de ≤30 m con rumbo (o velocidad), con tope de 10 s */   /* la ruta/carretera NO se construyen con un primer fix impreciso (ubicación por red): salían desplazadas y no se recolocaban hasta reiniciar */
+  const preciso=(fix.acc<=30&&(Number.isFinite(fix.hd)||fix.spd>2))||ahora-tPrimero>6000;   /* arranque en frío (salir de un garaje): el primer fix suele traer 30-60 m de error y sin rumbo; construir con él dibujaba la carretera provisional torcida y las líneas cruzadas hasta que llegaba la ruta. Se espera un fix de ≤30 m con rumbo (o velocidad), con tope de 6 s */   /* la ruta/carretera NO se construyen con un primer fix impreciso (ubicación por red): salían desplazadas y no se recolocaban hasta reiniciar */
   if(!esc||!esc.real){ if(!preciso){ avisa('Esperando GPS preciso…'); return; } if(dest&&!pidiendo&&tFix-ultRuta>4000) pedirRuta(); libreArranca(); return; }   /* mientras llega la ruta: carretera provisional en conducción libre */
   if(dest&&esc.libre&&!pidiendo&&tFix-ultRuta>4000) pedirRuta();
   const [x,y]=aXY(fix.lat,fix.lon,esc.origen), pts=esc.ruta.pts, cum=esc.ruta.cum;
