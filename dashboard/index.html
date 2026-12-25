@@ -103,7 +103,7 @@ async function claveMT(){ leeClaveMT(); if(mtKey) return; try{ const t=await (aw
 function urlCapa(){ if(sat) return 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
   if(mtKey&&!usaOsm) return 'https://api.maptiler.com/maps/'+(noche?'basic-v2-dark':'basic-v2')+'/256/{z}/{x}/{y}.png?key='+mtKey;
   return 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'; }
-function poneCapa(){ if(!mapa) return; if(capa) mapa.removeLayer(capa); leeClaveMT(); const osm=!sat&&(!mtKey||usaOsm); errT=0; capa=L.tileLayer(urlCapa(),{maxZoom:19,updateWhenIdle:false,updateWhenZooming:false,keepBuffer:1,detectRetina:false,crossOrigin:true}).addTo(mapa);
+function poneCapa(){ if(!mapa) return; if(capa) mapa.removeLayer(capa); leeClaveMT(); const osm=!sat&&(!mtKey||usaOsm); errT=0; capa=L.tileLayer(urlCapa(),{maxZoom:19,updateWhenIdle:false,updateWhenZooming:true,updateInterval:80,keepBuffer:3,detectRetina:false,crossOrigin:true}).addTo(mapa);
   capa.on('tileerror',()=>{ if(sat||usaOsm||!mtKey) return; if(++errT>=6){ usaOsm=true; poneCapa(); } });
   $('lf').classList.toggle('osmoscuro',osm&&noche);
   $('attr').textContent=sat?'© Esri · Maxar':(osm?'© OpenStreetMap':'© MapTiler · © OpenStreetMap'); $('b3d').textContent=en3d?'3D':'2D'; $('bsat').textContent=sat?'Satélite':'Mapa'; }
@@ -114,7 +114,7 @@ let tgt=null, tgtT=0, vel=[0,0], pMap=null, cLL=null, ultM=0;
 function desp(){ if(expl||!pMap||!cLL||!mapa) return ''; const z=mapa.getZoom(), a=mapa.project(pMap,z), c=mapa.project(cLL,z); return ' translate('+(c.x-a.x).toFixed(1)+'px,'+(c.y-a.y).toFixed(1)+'px)'; }
 function giro(f){ const lf=$('lf'), t=expl?0:-hdS; lf.style.transform=(en3d&&!expl?'perspective('+PERSP+'px) rotateX('+TILT+'deg) ':'')+'rotate('+t.toFixed(2)+'deg)'+desp(); if(marca){ const e=marca.getElement(); if(e) e.firstChild.style.transform='rotate('+hdS.toFixed(1)+'deg)'; } }
 function inicia(){
-  mapa=L.map('lf',{zoomControl:false,attributionControl:false,dragging:true,touchZoom:true,doubleClickZoom:true,scrollWheelZoom:true,boxZoom:false,keyboard:false,tap:false,zoomSnap:0.25,zoomAnimation:false,fadeAnimation:false,markerZoomAnimation:false,inertia:false,preferCanvas:false}).setView([43.26,-2.93],14,{animate:false});
+  mapa=L.map('lf',{zoomControl:false,attributionControl:false,dragging:true,touchZoom:true,doubleClickZoom:true,scrollWheelZoom:true,boxZoom:false,keyboard:false,tap:false,zoomSnap:0.25,zoomDelta:0.5,wheelPxPerZoomLevel:90,zoomAnimation:true,fadeAnimation:false,markerZoomAnimation:false,inertia:true,inertiaDeceleration:3400,preferCanvas:false}).setView([43.26,-2.93],14,{animate:false});
   const ic=L.divIcon({className:'',iconSize:[34,34],iconAnchor:[17,17],html:'<div style="width:34px;height:34px"><svg class="flecha" viewBox="0 0 34 34" width="34" height="34"><path d="M17 2 L30 31 L17 24 L4 31 Z" fill="#e5252a" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/></svg></div>'});
   marca=L.marker([43.26,-2.93],{icon:ic,interactive:false,keyboard:false,zIndexOffset:1000}).addTo(mapa);
   dim(); }
