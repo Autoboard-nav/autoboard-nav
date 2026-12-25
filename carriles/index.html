@@ -275,13 +275,9 @@ const VERSION='2026-12-25 · 18:50 · Horas y minutos · Mapa lateral por defect
   if(window.visualViewport){ visualViewport.addEventListener('resize',reset); visualViewport.addEventListener('scroll',reset); } setInterval(reset,2000); reset();
 })();
 
-<<<<<<< HEAD
 /* tiempo en horas y minutos: 85 → «1 h 25 min», 60 → «1 h», 40 → «40 min» */
 const fmtHM=m=>{ m=Math.max(0,Math.round(m)); const h=Math.floor(m/60), r=m%60; return h?(r?h+' h '+r+' min':h+' h'):m+' min'; };
-const CFG=Object.assign({bicibus:true,avisoLim:true,tol:3,marcador:'coche',color:'#eef1f5',suave:1,incl:60,zoom:0.8,wake:true,cAlt:1,cTam:1,cPos:0.74},(()=>{ try{ return JSON.parse(localStorage.getItem('carriles_cfg')||'{}'); }catch(e){ return {}; } })());
-=======
 const CFG=Object.assign({mapaR:true,bicibus:true,avisoLim:true,tol:3,marcador:'coche',color:'#eef1f5',suave:1,incl:60,zoom:0.8,wake:true,cAlt:1,cTam:1,cPos:0.74},(()=>{ try{ return JSON.parse(localStorage.getItem('carriles_cfg')||'{}'); }catch(e){ return {}; } })());
->>>>>>> carriles-mapa-defecto
 let RAD_ED={}; try{ RAD_ED=JSON.parse(localStorage.getItem('carriles_radares')||'{}')||{}; }catch(e){ RAD_ED={}; }
 function guardaRad(){ try{ localStorage.setItem('carriles_radares',JSON.stringify(RAD_ED)); }catch(e){} }
 function radEf(r){ const ed=RAD_ED[r.key]||{}; let v=ed.v!=null?ed.v:r.vTag; if(v==null||!isFinite(v)){ const l=parseInt(esc.limiteAt?esc.limiteAt(r.s):esc.limite); v=isFinite(l)?l:null; } return {del:!!ed.del,v,propia:ed.v!=null||r.vTag!=null}; }
