@@ -193,7 +193,7 @@ body.dash #limite{left:50%;transform:translateX(-50%);bottom:max(62px,calc(env(s
   <div class="fila"><span>Suavidad de cámara</span><button id="aSuave"></button></div>
   <div class="fila"><span>Tema día / noche</span><button id="aTema"></button></div>
   <div class="fila"><span>Minimapa 2D (arriba a la derecha)</span><button id="aMM"></button></div>
-  <div class="fila"><span>Mapa lateral real (teselas MapTiler, como D3DClone)</span><button id="aMR"></button></div>
+  <div class="fila"><span>Mapa real al avisar de retención o corte (MapTiler, como D3DClone)</span><button id="aMR"></button></div>
   </details>
   <details class="grp"><summary>🚧 Avisos y ruta</summary>
   <div class="fila"><span>Carriles bus y bici</span><button id="aBB"></button></div>
@@ -256,7 +256,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-25 · 18:50 · Horas y minutos · Mapa lateral por defecto, táctil y con precarga';
+const VERSION='2026-12-25 · 19:10 · El mapa real solo sale con retención o corte por delante';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -1598,10 +1598,10 @@ const MapaR=(function(){
     if(!key||msg){ g.fillStyle=D?'rgba(20,24,28,.75)':'rgba(255,255,255,.85)'; g.fillRect(0,0,W,22); g.fillStyle=D?'#222':'#fff'; g.fillStyle=D?'#161a20':'#f2f5f8'; g.fillStyle=D?'#161a20':'#161a20'; g.font='600 11px system-ui'; g.textAlign='center'; g.textBaseline='middle'; g.fillStyle=D?'#222':'#222'; g.fillText(!key?'Falta la clave de MapTiler (Ajustes → Claves API)':msg,W/2,11,W-8); }
   }
   function paso(){
-    const on=CFG.mapaR&&esc&&esc.real&&!esc.libre&&esc.ruta&&esc.origen&&fix&&!document.body.classList.contains('dash');
-    if(!on){ if(vis&&cv){ cv.style.display='none'; vis=false; } return; }
+    const av=CFG.mapaR?Mini.avisoMapa():null, on=CFG.mapaR&&av&&esc&&esc.real&&!esc.libre&&esc.ruta&&esc.origen&&fix&&!document.body.classList.contains('dash');   /* solo sale con una retención o un corte por delante */
+    if(!on){ if(vis&&cv){ cv.style.display='none'; vis=false; } libre=null; return; }
     const now=performance.now(); if(libre&&now-tLibre>15000) libre=null; if(now-t0<(libre?40:125)) return; t0=now; if(!cv) crea(); if(!vis){ cv.style.display='block'; vis=true; sucio=true; }
-    const av=Mini.avisoMapa(); if(cv.classList.contains('av')!==!!av) cv.classList.toggle('av',!!av);
+    if(!cv.classList.contains('av')) cv.classList.add('av');
     const w=cv.clientWidth, h=cv.clientHeight; if(w!==W||h!==H){ W=w; H=h; cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr); }
     pinta(esc,claveUsuario('maptiler'),av);
   }
