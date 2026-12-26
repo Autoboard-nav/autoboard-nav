@@ -330,7 +330,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-26 · 22:15 · Añadir parada: cargadores primero y scroll de todo el panel (dashboard)';
+const VERSION='2026-12-26 · 22:45 · Los desplegables se cierran al elegir parada o cargador';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -2030,7 +2030,7 @@ const Carg=(function(){
     if(a==='via'){ const i=VIAS.findIndex(v=>v.id===x.id);
       if(i>=0){ VIAS.splice(i,1); guardaVias(); avisa('Parada quitada · recalculando…'); ultRuta=-1e9; pedirRuta(); viasCambiadas(); pinta(); return; }
       if(!dest){ avisa('Primero elige un destino (o usa «Ir»)'); return; }
-      VIAS.push({id:x.id,lat:x.lat,lon:x.lon,nombre:x.n,s:sDe(x.lat,x.lon)}); VIAS.sort((p,q)=>p.s-q.s); guardaVias(); avisa('Parada añadida · '+x.n+' · recalculando…'); ultRuta=-1e9; pedirRuta(); viasCambiadas(); pinta(); } }
+      VIAS.push({id:x.id,lat:x.lat,lon:x.lon,nombre:x.n,s:sDe(x.lat,x.lon)}); VIAS.sort((p,q)=>p.s-q.s); guardaVias(); avisa('Parada añadida · '+x.n+' · recalculando…'); ultRuta=-1e9; pedirRuta(); viasCambiadas(); cierra(); } }   /* al añadir, el panel se cierra */
   function abre(){ ab=true; sel=null; ficha=false; document.body.classList.add('cargAb'); $('bCarg').classList.add('on'); pinta(); carga(false); if(!iv) iv=setInterval(tick,2000); }
   function cierra(){ ab=false; ficha=false; document.body.classList.remove('cargAb'); $('bCarg').classList.remove('on'); }
   function tick(){ if(!ab) return;
@@ -2108,7 +2108,7 @@ const Par=(function(){
   E.anade=(it)=>{ if(!dest){ avisa('Primero elige un destino: la parada se añade a esa ruta'); return; }
     if(VIAS.some(v=>Math.abs(v.lat-it.lat)<1e-4&&Math.abs(v.lon-it.lon)<1e-4)){ avisa('Esa parada ya está'); return; } if(VIAS.length>=20){ avisa('Máximo 20 paradas'); return; }
     const nom=String(it.nombre||'Parada').replace(/^(🏠|⭐) /,''); VIAS.push({id:it.id||('p'+Date.now()),lat:+it.lat,lon:+it.lon,nombre:nom,s:sDe(it.lat,it.lon)}); VIAS.sort((p,q)=>p.s-q.s); guardaVias();
-    avisa('Parada añadida · '+nom.split(',')[0]+' · recalculando…'); ultRuta=-1e9; pedirRuta(); viasCambiadas(); E.pinta(); if(E.modo()) E.zonaUI(); };
+    avisa('Parada añadida · '+nom.split(',')[0]+' · recalculando…'); ultRuta=-1e9; pedirRuta(); viasCambiadas(); E.pinta(); closeDest(); };   /* al elegir la parada, el desplegable se cierra solo */
   /* próxima parada por delante en la ruta actual (para la barra de abajo); se recalcula como mucho 1 vez por segundo */
   let _pt=0, _pv=null;
   E.prox=()=>{ const t=performance.now(); if(t-_pt<1000) return _pv; _pt=t; _pv=null; if(!hayRuta()||!VIAS.length) return null; let best=null;
