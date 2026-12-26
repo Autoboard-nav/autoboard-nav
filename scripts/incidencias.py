@@ -12,7 +12,7 @@ Salida: {gen, fuentes:{eus:n,dgt:n}, inc:[{id,f,t,x,n,v,d,h,p:[[lat,lon],...]}]}
 El parser es tolerante: ignora espacios de nombres y busca por nombre local, porque las dos versiones de DATEX II difieren.
 Si una fuente falla se conserva el resto; si fallan todas se sale con error (no se publica un fichero vacío).
 """
-import sys, json, time, re, urllib.request
+import sys, os, json, time, re, urllib.request
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 
@@ -132,6 +132,7 @@ def main(sal):
         else: cuenta[f] = len(L); inc += L
     if fallos == len(FUENTES):
         print('todas las fuentes han fallado: no se publica', file=sys.stderr); return 1
+    os.makedirs(os.path.dirname(os.path.abspath(sal)), exist_ok=True)
     json.dump({'gen': ahora, 'fuentes': cuenta, 'inc': inc}, open(sal, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
     print('escrito %s (%d incidencias, %d bytes)' % (sal, len(inc), len(open(sal, 'rb').read()))); return 0
 
