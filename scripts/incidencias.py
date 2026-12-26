@@ -16,13 +16,19 @@ import sys, json, time, re, urllib.request
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 
+# cada fuente tiene varias URLs: se prueban en orden y vale la primera que responde.
+# infocar.dgt.es devuelve 502 a los servidores de GitHub; nap.dgt.es es el Punto de Acceso Nacional (el que usa el Worker de Cloudflare) y el Worker es el último recurso.
 FUENTES = {
-    'eus': 'http://infocar.dgt.es/datex2/dt-gv/SituationPublication/all/content.xml',
-    'dgt': 'https://infocar.dgt.es/datex2/v3/dgt/SituationPublication/incidencias.xml',
+    'eus': ['https://nap.dgt.es/datex2/dt-gv/SituationPublication/all/content.xml',
+            'https://autoboard-nav.haymadre9.workers.dev/?src=gv',
+            'http://infocar.dgt.es/datex2/dt-gv/SituationPublication/all/content.xml'],
+    'dgt': ['https://nap.dgt.es/datex2/v3/dgt/SituationPublication/datex2_v37.xml',
+            'https://autoboard-nav.haymadre9.workers.dev/?src=dgt',
+            'https://infocar.dgt.es/datex2/v3/dgt/SituationPublication/incidencias.xml'],
 }
 UA = 'Mozilla/5.0 (Autoboard-nav incidencias; +https://github.com/Autoboard-nav/autoboard-nav)'
 
-def baja(url, intentos=3):
+def baja(url, intentos=2):
     ult = None
     for i in range(intentos):
         try:
@@ -115,12 +121,15 @@ def parsea(xml, f, ahora):
 
 def main(sal):
     ahora = int(time.time()); inc = []; cuenta = {}; fallos = 0
-    for f, url in FUENTES.items():
-        try:
-            L = parsea(baja(url), f, ahora); cuenta[f] = len(L); inc += L
-            print('%s: %d incidencias' % (f, len(L)))
-        except Exception as e:
-            fallos += 1; cuenta[f] = -1; print('%s: FALLO %s' % (f, e), file=sys.stderr)
+    for f, urls in FUENTES.items():
+        L = None
+        for url in urls:
+            try:
+                L = parsea(baja(url), f, ahora); print('%s: %d incidencias (%s)' % (f, len(L), url.split('/')[2])); break
+            except Exception as e:
+                print('%s: FALLO %s' % (f, e), file=sys.stderr)
+        if L is None: fallos += 1; cuenta[f] = -1
+        else: cuenta[f] = len(L); inc += L
     if fallos == len(FUENTES):
         print('todas las fuentes han fallado: no se publica', file=sys.stderr); return 1
     json.dump({'gen': ahora, 'fuentes': cuenta, 'inc': inc}, open(sal, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
