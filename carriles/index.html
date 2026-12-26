@@ -132,7 +132,8 @@ body.dia #avInc .inc i{color:#b86a00}
 #limite.sobre #vel{color:#ff5a4d}
 #vel{font-size:44px;font-weight:700;line-height:1;text-shadow:0 2px 8px rgba(0,0,0,.6)}
 #vel small{font-size:14px;color:var(--sub);font-weight:500;margin-left:4px}
-#barra{position:fixed;left:max(10px,env(safe-area-inset-left));bottom:max(10px,env(safe-area-inset-bottom));z-index:5;padding:9px 16px;font-size:15px;display:flex;gap:16px}
+#barra{position:fixed;left:max(10px,env(safe-area-inset-left));bottom:max(10px,env(safe-area-inset-bottom));z-index:5;padding:9px 16px;font-size:15px;display:flex;flex-wrap:wrap;gap:16px;row-gap:4px}
+#bpar{display:none;flex:0 0 100%;width:0;min-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center;font:700 13px/1.2 system-ui;color:#ff9f1c}
 #barra b{font-weight:750;font-size:clamp(20px,3.2vh,28px);line-height:1.1;display:block}
 #barra .dt{display:flex;flex-direction:column;align-items:center;min-width:64px}
 #barra small{font-size:10px;letter-spacing:.8px;color:var(--sub)}
@@ -202,8 +203,9 @@ body.dash #avTramo .tr1,body.dash #avTraf,body.dash #avAlt{font-size:clamp(10px,
 body.dash #avTramo{gap:4px}
 body.dash #avInc,body.dash #avTraf{display:none!important}   /* el aviso de obras/retención/accidente sale solo en el mapa del dashboard */
 body.dash #barra{left:50%;transform:translateX(-50%);gap:12px;padding:6px 12px}
-body.dash #barra b{font-size:clamp(16px,2.8vh,22px)}
+body.dash #barra b{font-size:clamp(16px,2.8vh,22px)}body.dash #bpar{font-size:11px}
 body.dash #limite{left:50%;transform:translateX(-50%);bottom:max(62px,calc(env(safe-area-inset-bottom) + 54px))}
+body.parB #limite{bottom:max(86px,calc(env(safe-area-inset-bottom) + 78px))}body.dash.parB #limite{bottom:max(78px,calc(env(safe-area-inset-bottom) + 70px))}
 @media (max-aspect-ratio:1/1){#panel{width:clamp(210px,46vw,300px)}}
 </style></head>
 <body>
@@ -221,7 +223,7 @@ body.dash #limite{left:50%;transform:translateX(-50%);bottom:max(62px,calc(env(s
   <div id="avAlt" class="tarj"></div>
 </div>
 <div id="limite"><div id="senal">50</div><div id="vel">0<small>km/h</small></div></div>
-<div id="barra" class="tarj"><div class="dt"><b id="hora">--:--</b><small>HORA</small></div><div class="dt"><b id="llega">--:--</b><small>LLEGADA</small></div><div class="dt"><b id="eta">—</b><small>RESTANTE</small></div><div class="dt"><b id="restante"></b><small>DISTANCIA</small></div></div>
+<div id="barra" class="tarj"><div id="bpar"></div><div class="dt"><b id="hora">--:--</b><small>HORA</small></div><div class="dt"><b id="llega">--:--</b><small>LLEGADA</small></div><div class="dt"><b id="eta">—</b><small>RESTANTE</small></div><div class="dt"><b id="restante"></b><small>DISTANCIA</small></div></div>
 <div id="osmTag" hidden></div>
 <div id="aviso">Simulación · datos de ejemplo</div>
 <div id="calleAct" class="tarj"></div>
@@ -326,7 +328,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-26 · 18:30 · Paradas: cargadores de otra zona + botones pegados a la derecha';
+const VERSION='2026-12-26 · 19:00 · Barra inferior: tiempo y distancia a la próxima parada';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -942,6 +944,7 @@ function hud(){
   { let al=false; if(CFG.avisoLim&&esc.radares) for(const r of esc.radares){ const d=r.s-sCoche; if(d<-15||d>500) continue; const ef=radEf(r); if(ef.del||ef.v==null) continue; if(vel*3.6>ef.v+(CFG.tol||0)){ al=true; break; } } $('halo').classList.toggle('on',al); }   /* a <500 m de un radar y por encima de su velocidad: halo rojo que respira */
   const rest=Math.max(0,esc.ruta.len-sCoche); const mins=esc.real?Math.max(1,Math.round(esc.tt*(rest/(esc.ruta.len-(esc.sIni||0)))/60)):esc.totalMin, nw=new Date(); const f2=d=>String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); $('hora').textContent=f2(nw); $('llega').textContent=f2(new Date(nw.getTime()+mins*60000));
   if(esc.real){ $('eta').textContent=fmtHM(Math.max(1,Math.round(esc.tt*(rest/(esc.ruta.len-(esc.sIni||0)))/60))); $('restante').textContent=(rest/1000).toFixed(1).replace('.',',')+' km'; } else { $('eta').textContent=fmtHM(esc.totalMin); $('restante').textContent=esc.totalKm.toFixed(1).replace('.',',')+' km'; }
+  { let t=''; try{ const P=esc.real&&Par.prox(); if(P){ const m=Math.max(1,Math.round(esc.tt*(P.d/(esc.ruta.len-(esc.sIni||0)))/60)); t='📍 '+(P.vias>1?'Parada '+P.i+' · ':'Parada · ')+P.n.split(',')[0].slice(0,28)+' · '+fmtHM(m)+' · '+fmtDist(P.d); } }catch(e){} const B=$('bpar'); if(B._t!==t){ B._t=t; B.textContent=t; B.style.display=t?'block':'none'; document.body.classList.toggle('parB',!!t); } }
 }
 
 /* ---------- controles ---------- */
@@ -2104,6 +2107,11 @@ const Par=(function(){
     if(VIAS.some(v=>Math.abs(v.lat-it.lat)<1e-4&&Math.abs(v.lon-it.lon)<1e-4)){ avisa('Esa parada ya está'); return; } if(VIAS.length>=20){ avisa('Máximo 20 paradas'); return; }
     const nom=String(it.nombre||'Parada').replace(/^(🏠|⭐) /,''); VIAS.push({id:it.id||('p'+Date.now()),lat:+it.lat,lon:+it.lon,nombre:nom,s:sDe(it.lat,it.lon)}); VIAS.sort((p,q)=>p.s-q.s); guardaVias();
     avisa('Parada añadida · '+nom.split(',')[0]+' · recalculando…'); ultRuta=-1e9; pedirRuta(); viasCambiadas(); E.pinta(); if(E.modo()) E.zonaUI(); };
+  /* próxima parada por delante en la ruta actual (para la barra de abajo); se recalcula como mucho 1 vez por segundo */
+  let _pt=0, _pv=null;
+  E.prox=()=>{ const t=performance.now(); if(t-_pt<1000) return _pv; _pt=t; _pv=null; if(!hayRuta()||!VIAS.length) return null; let best=null;
+    for(const v of VIAS){ const s=sDe(v.lat,v.lon); if(s>=sCoche-60&&(!best||s<best.s)) best={v,s}; }
+    if(best) _pv={n:best.v.nombre||'Parada',d:Math.max(0,best.s-sCoche),i:VIAS.indexOf(best.v)+1,vias:VIAS.length}; return _pv; };
   E.quita=(i)=>{ if(!VIAS[i]) return; const n=VIAS[i].nombre; VIAS.splice(i,1); guardaVias(); avisa('Parada quitada · recalculando…'); ultRuta=-1e9; pedirRuta(); viasCambiadas(); E.pinta(); };
   $('parHd').addEventListener('click',e=>{ const m=e.target.closest('[data-m]'); if(m){ cm=m.dataset.m; $('destQ').value=''; E.ph(); E.pinta(); listaDest([]); $('destQ').focus(); return; } const c=e.target.closest('[data-v]'); if(c) E.quita(+c.dataset.v); });
   /* a la izquierda del de cargadores; ambos pegados al borde derecho (mismo tamaño que el de Ajustes) */
