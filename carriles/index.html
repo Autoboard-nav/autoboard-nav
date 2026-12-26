@@ -325,7 +325,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-26 · 17:00 · Botón de paradas (dirección, favoritos, cargadores) junto al de cargadores';
+const VERSION='2026-12-26 · 17:30 · Las paradas viajan por el código de enlace igual que el destino';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -2115,7 +2115,7 @@ function arrancaReal(){
 function paraReal(){ real=false; document.body.classList.remove('conruta'); document.body.classList.remove('real','ctlAb'); if(gpsId!==null){ navigator.geolocation.clearWatch(gpsId); gpsId=null; } ['bPausa','bVel','bReinicia'].forEach(i=>$(i).style.display=''); $('panel').style.display=''; avisa('Simulación · datos de ejemplo'); closeDest(); }
 /* ---- destino ---- */
 function guardaReciente(d){ try{ const n=(d.nombre||'').replace(/^🏠 /,''); let L=JSON.parse(localStorage.getItem('destinos_rec')||'[]').filter(r=>r&&r.lat&&!(Math.abs(r.lat-d.lat)<1e-4&&Math.abs(r.lon-d.lon)<1e-4)); L.unshift({nombre:n,lat:+d.lat,lon:+d.lon}); localStorage.setItem('destinos_rec',JSON.stringify(L.slice(0,12))); }catch(e){} }
-function fijaDest(d){ if(!d.desdeEnlace) Enlace.publicar(d); guardaReciente(d); VIAS.length=0; guardaVias(); prevPend=true; try{ Prev.cierra(); }catch(e){} dest={lat:+d.lat,lon:+d.lon,nombre:d.nombre||''}; try{ localStorage.setItem('carriles_dest',JSON.stringify(dest)); }catch(e){} closeDest(); if(esc&&!esc.libre){ esc=null; LIBRE.t=-1e9; libreArranca(); } pedirRuta(); }
+function fijaDest(d){ if(!d.desdeEnlace) Enlace.publicar(d,[]); guardaReciente(d); VIAS.length=0; if(d.vias) for(const v of d.vias) VIAS.push(v); guardaVias(); prevPend=true; try{ Prev.cierra(); }catch(e){} dest={lat:+d.lat,lon:+d.lon,nombre:d.nombre||''}; try{ localStorage.setItem('carriles_dest',JSON.stringify(dest)); }catch(e){} closeDest(); if(esc&&!esc.libre){ esc=null; LIBRE.t=-1e9; libreArranca(); } pedirRuta(); }
 let destModo=false;   /* true = el mismo panel de búsqueda sirve para AÑADIR PARADAS (Par.abre) en vez de elegir destino */
 function abreDest(){ destModo=false; $('destQ').placeholder='Buscar destino…'; $('parHd').style.display='none'; $('dest').style.display='block'; $('destQ').value=''; listaDest([]); $('destQ').focus(); }
 function closeDest(){ $('dest').style.display='none'; if(destModo){ destModo=false; $('destQ').placeholder='Buscar destino…'; $('parHd').style.display='none'; } }
@@ -2436,9 +2436,18 @@ const Enlace=(function(){
   E.valido=()=>E.code.replace(/[^a-zA-Z0-9]/g,'').length>=6;
   E.azar=()=>{ const a='abcdefghjkmnpqrstuvwxyz23456789'; let t=''; for(let i=0;i<10;i++) t+=a[Math.floor(Math.random()*a.length)]; return t; };
   E.pinta=()=>{ const el=$('enlEst'); if(el) el.textContent=E.estado||'Sin código'; };
-  E.publicar=(p)=>{ if(!E.valido()||!p||!isFinite(p.lat)||!isFinite(p.lon)) return;
-    fetch(BASE+E.topic(),{method:'POST',body:JSON.stringify({d:E.device,n:p.nombre||'Destino',la:+p.lat,lo:+p.lon}),headers:{'Content-Type':'text/plain'}}).catch(()=>{}); };
-  E.recibe=(j)=>{ avisa('📲 Destino recibido: '+String(j.n||'Destino').split(',')[0]); fijaDest({lat:j.la,lon:j.lo,nombre:String(j.n||'Destino'),desdeEnlace:true}); };
+  /* el mensaje lleva destino (n, la, lo, igual que siempre: 3D-Driver y compañía lo entienden) y, solo de Carriles, las paradas en «v» */
+  E.publicar=(p,vias)=>{ if(!E.valido()||!p||!isFinite(p.lat)||!isFinite(p.lon)) return;
+    fetch(BASE+E.topic(),{method:'POST',body:JSON.stringify({d:E.device,n:p.nombre||'Destino',la:+p.lat,lo:+p.lon,v:(vias||[]).map(v=>({n:v.nombre||'Parada',la:+v.lat,lo:+v.lon,i:v.id}))}),headers:{'Content-Type':'text/plain'}}).catch(()=>{}); };
+  E.aplicando=false;
+  E.publicarParadas=()=>{ if(dest) E.publicar(dest,VIAS); };
+  E.recibe=(j)=>{ const tieneV=Array.isArray(j.v), vs=tieneV?j.v.filter(q=>q&&isFinite(q.la)&&isFinite(q.lo)).slice(0,20).map(q=>({id:q.i||('p'+Math.round(q.la*1e4)+'_'+Math.round(q.lo*1e4)),lat:+q.la,lon:+q.lo,nombre:String(q.n||'Parada'),s:0})):[];
+    const nom=String(j.n||'Destino'), mismo=dest&&Math.abs(dest.lat-j.la)<1e-4&&Math.abs(dest.lon-j.lo)<1e-4, sig=a=>a.map(v=>(+v.lat).toFixed(4)+','+(+v.lon).toFixed(4)).join('|');
+    E.aplicando=true; try{
+      if(mismo){ if(!tieneV||sig(vs)===sig(VIAS)) return;      /* mismo destino y mismas paradas (o un mensaje sin paradas, de otra app): nada que hacer */
+        VIAS.length=0; vs.forEach(v=>VIAS.push(v)); guardaVias(); avisa('📲 Paradas actualizadas: '+(vs.length||'sin')+' · recalculando…'); ultRuta=-1e9; pedirRuta(); try{ Par.pinta(); }catch(e){} return; }
+      avisa('📲 Destino recibido: '+nom.split(',')[0]+(vs.length?' · '+vs.length+(vs.length>1?' paradas':' parada'):'')); fijaDest({lat:j.la,lon:j.lo,nombre:nom,desdeEnlace:true,vias:vs});
+    }finally{ E.aplicando=false; } };
   E.iniciar=()=>{ if(E.es){ E.es.close(); E.es=null; } const gen=++E.gen;
     if(!E.valido()){ E.estado=E.code?'Código demasiado corto (mín. 6)':'Sin código'; E.pinta(); return; }
     E.estado='Conectando…'; E.pinta(); let es; try{ es=new EventSource(BASE+E.topic()+'/sse?since=30m'); }catch(e){ E.estado='Sin conexión'; E.pinta(); return; }
@@ -2453,6 +2462,7 @@ const Enlace=(function(){
   $('enlGen').onclick=()=>{ ci.value=Enlace.azar(); Enlace.set(ci.value); };
   $('enlCop').onclick=async()=>{ try{ await navigator.clipboard.writeText(Enlace.code); avisa('Código copiado'); }catch(e){ avisa('No se pudo copiar'); } };
   Enlace.iniciar(); }
+viasHook=()=>{ if(!Enlace.aplicando) Enlace.publicarParadas(); };   /* cualquier cambio de paradas (aquí, en cargadores o al alcanzarlas) se manda al otro aparato */
 /* ===== avisos de obras, accidentes, carriles/carreteras cortadas y vehículos averiados en los próximos km de la ruta (TomTom Traffic Incidents v5) =====
    Se consulta la caja que envuelve los próximos 12 km de ruta cada 90 s, se proyectan sobre la ruta (≤35 m; los de línea, solo si van en nuestro sentido) y se
    muestran debajo de los carteles de maniobra los 2 más cercanos a ≤10 km. Solo con ruta de TomTom (no en conducción libre). */
