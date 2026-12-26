@@ -282,6 +282,7 @@ body.parB #limite{bottom:max(86px,calc(env(safe-area-inset-bottom) + 78px))}body
   <details class="grp"><summary>🔗 Enlace y apps</summary>
   <div class="fila"><span>Código de enlace</span><input id="enlCod" type="text" maxlength="24" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="mín. 6 letras o números" style="width:9.5em;font:inherit;padding:6px 8px;border-radius:8px;border:1px solid #8a94a0;background:transparent;color:inherit"></div>
   <div class="fila"><span>Enlace con 3D-Driver y Lecoauto</span><span><button id="enlGen">Generar</button> <button id="enlCop">Copiar</button></span></div>
+  <div class="fila"><span>Compartir la ruta actual (enlace por WhatsApp, etc.)</span><span><button id="enlSh">📤 Compartir</button></span></div>
   <div class="fila"><span>Estado del enlace</span><b id="enlEst" style="font-size:.8em;text-align:right">Sin código</b></div>
   </details>
   <details class="grp"><summary>⚙️ Sistema</summary>
@@ -328,7 +329,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-26 · 21:15 · ntfy: vía alternativa por imagen y comprobación por EventSource';
+const VERSION='2026-12-26 · 21:45 · Compartir la ruta como enlace (Compartir de Android), sin pasar por ntfy';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -2070,7 +2071,7 @@ const Par=(function(){
   function sDe(lat,lon){ if(!hayRuta()) return 1e12; const q=aXY(lat,lon,esc.origen), P=esc.ruta.pts, C=esc.ruta.cum; let b=1e12,bi=0; for(let i=0;i<P.length;i+=4){ const d=(P[i][0]-q[0])**2+(P[i][1]-q[1])**2; if(d<b){ b=d; bi=i; } } return C[bi]; }
   E.pinta=()=>{ const H=$('parHd'), n=VIAS.length, b=$('bPar'); if(b){ b.classList.toggle('n',n>0); b.querySelector('i').textContent=n; }
     if(!destModo){ return; } H.style.display='block';
-    const MM='<div class="pm"><span data-m="dir" class="'+(cm==='dir'?'on':'')+'">📍 Dirección</span><span data-m="carg" class="'+(cm==='carg'?'on':'')+'">⚡ Cargador en otra zona</span></div>';
+    const MM='<div class="pm"><span data-m="dir" class="'+(cm==='dir'?'on':'')+'">📍 Dirección</span><span data-m="carg" class="'+(cm==='carg'?'on':'')+'">⚡ Cargador en otra zona</span></div>'+(dest?'<div class="pm"><span data-sh="1">📤 Compartir ruta (WhatsApp, Bluetooth…)</span></div>':'');
     const HT=MM+(dest?('<div class="t">PARADAS DE TU RUTA · destino: '+h((dest.nombre||'').split(',')[0])+'</div>'+(VIAS.length?VIAS.map((v,i)=>'<span class="c" data-v="'+i+'"><b>'+(i+1)+'</b> '+h((v.nombre||'Parada').split(',')[0].slice(0,34))+' ✕</span>').join(''):'<div style="opacity:.7;margin:0 2px 6px">Aún sin paradas. Elige abajo o busca una dirección.</div>')):'<div class="t" style="color:#ff9f1c;opacity:1">Primero elige un destino: la parada se añade a esa ruta.</div>'); if(H._ht!==HT){ H._ht=HT; H.innerHTML=HT; } };   /* solo se redibuja si cambia, para no perder toques */
   E.abre=()=>{ destModo=true; $('destQ').value=''; E.ph(); $('dest').style.display='block'; E.pinta(); listaDest([]); try{ if(cm==='dir') Carg.precarga(()=>{ if(destModo&&!$('destQ').value) listaDest([]); }); }catch(e){} };
   /* cargadores en la lista del panel (solo sin texto en el buscador) */
@@ -2113,7 +2114,7 @@ const Par=(function(){
     for(const v of VIAS){ const s=sDe(v.lat,v.lon); if(s>=sCoche-60&&(!best||s<best.s)) best={v,s}; }
     if(best) _pv={n:best.v.nombre||'Parada',d:Math.max(0,best.s-sCoche),i:VIAS.indexOf(best.v)+1,vias:VIAS.length}; return _pv; };
   E.quita=(i)=>{ if(!VIAS[i]) return; const n=VIAS[i].nombre; VIAS.splice(i,1); guardaVias(); avisa('Parada quitada · recalculando…'); ultRuta=-1e9; pedirRuta(); viasCambiadas(); E.pinta(); };
-  $('parHd').addEventListener('click',e=>{ const m=e.target.closest('[data-m]'); if(m){ cm=m.dataset.m; $('destQ').value=''; E.ph(); E.pinta(); listaDest([]); $('destQ').focus(); return; } const c=e.target.closest('[data-v]'); if(c) E.quita(+c.dataset.v); });
+  $('parHd').addEventListener('click',e=>{ if(e.target.closest('[data-sh]')){ Comp.comparte(); return; } const m=e.target.closest('[data-m]'); if(m){ cm=m.dataset.m; $('destQ').value=''; E.ph(); E.pinta(); listaDest([]); $('destQ').focus(); return; } const c=e.target.closest('[data-v]'); if(c) E.quita(+c.dataset.v); });
   /* a la izquierda del de cargadores; ambos pegados al borde derecho (mismo tamaño que el de Ajustes) */
   function pos(){ const t=$('bMas'), b=$('bPar'); if(!t||!b) return; const r=t.getBoundingClientRect(); if(!r.width) return; const a=$('bAj').getBoundingClientRect(); let w=r.width, hh=r.height; if(a.width){ w=a.width; hh=a.height; b.style.width=Math.round(w)+'px'; b.style.height=Math.round(hh)+'px'; }
     let l=Math.round(r.right-2*w-8); if(l<6) l=Math.round(r.right-w); b.style.left=l+'px'; b.style.bottom=Math.round(innerHeight-r.top+8)+'px'; }
@@ -2519,9 +2520,25 @@ const Enlace=(function(){
   return E; })();
 { const ci=$('enlCod'); ci.value=Enlace.code; ci.onchange=()=>Enlace.set(ci.value);
   $('enlGen').onclick=()=>{ ci.value=Enlace.azar(); Enlace.set(ci.value); };
+  $('enlSh').onclick=()=>Comp.comparte();
   $('enlCop').onclick=async()=>{ try{ await navigator.clipboard.writeText(Enlace.code); avisa('Código copiado'); }catch(e){ avisa('No se pudo copiar'); } };
   Enlace.iniciar(); }
 viasHook=()=>{ if(!Enlace.aplicando) Enlace.publicarParadas(); };   /* cualquier cambio de paradas (aquí, en cargadores o al alcanzarlas) se manda al otro aparato */
+/* ===== compartir la ruta (destino + paradas) como enlace por Compartir de Android/WhatsApp, sin pasar por ntfy: al abrirlo en otro aparato se carga la ruta ===== */
+const Comp=(function(){ const E={};
+  const b64=t=>btoa(unescape(encodeURIComponent(t))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''), ub64=t=>decodeURIComponent(escape(atob(t.replace(/-/g,'+').replace(/_/g,'/'))));
+  E.enlace=()=>{ if(!dest) return ''; const o={n:String(dest.nombre||'Destino').slice(0,60),la:+(+dest.lat).toFixed(6),lo:+(+dest.lon).toFixed(6),v:VIAS.slice(0,20).map(v=>({n:String(v.nombre||'Parada').slice(0,40),la:+(+v.lat).toFixed(6),lo:+(+v.lon).toFixed(6)}))};
+    return location.origin+location.pathname+'?real=1&r='+b64(JSON.stringify(o)); };
+  E.comparte=async()=>{ const u=E.enlace(); if(!u){ avisa('Primero elige un destino'); return; }
+    const txt='Ruta a '+String(dest.nombre||'destino').split(',')[0]+(VIAS.length?' con '+VIAS.length+(VIAS.length>1?' paradas':' parada'):'');
+    try{ if(navigator.share){ await navigator.share({title:'Ruta Carriles',text:txt,url:u}); return; } }catch(e){ if(e&&e.name==='AbortError') return; }
+    try{ await navigator.clipboard.writeText(u); avisa('Enlace copiado: pégalo en WhatsApp o donde quieras'); }catch(e){ avisa('No se pudo compartir ni copiar el enlace'); } };
+  E.lee=()=>{ try{ const q=new URLSearchParams(location.search).get('r'); if(!q) return; try{ history.replaceState(null,'',location.pathname+'?real=1'); }catch(e){}
+      const o=JSON.parse(ub64(q)); if(!isFinite(o.la)||!isFinite(o.lo)) return;
+      const vs=(Array.isArray(o.v)?o.v:[]).filter(x=>x&&isFinite(x.la)&&isFinite(x.lo)).slice(0,20).map(x=>({id:'p'+Math.round(x.la*1e4)+'_'+Math.round(x.lo*1e4),lat:+x.la,lon:+x.lo,nombre:String(x.n||'Parada'),s:0}));
+      avisa('📲 Ruta recibida: '+String(o.n||'Destino').split(',')[0]+(vs.length?' · '+vs.length+(vs.length>1?' paradas':' parada'):'')); fijaDest({lat:+o.la,lon:+o.lo,nombre:String(o.n||'Destino'),desdeEnlace:true,vias:vs}); }catch(e){} };
+  return E; })();
+setTimeout(()=>Comp.lee(),1500);
 /* ===== avisos de obras, accidentes, carriles/carreteras cortadas y vehículos averiados en los próximos km de la ruta (TomTom Traffic Incidents v5) =====
    Se consulta la caja que envuelve los próximos 12 km de ruta cada 90 s, se proyectan sobre la ruta (≤35 m; los de línea, solo si van en nuestro sentido) y se
    muestran debajo de los carteles de maniobra los 2 más cercanos a ≤10 km. Solo con ruta de TomTom (no en conducción libre). */
