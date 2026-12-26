@@ -23,7 +23,10 @@
   #lf.osmoscuro .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.82) contrast(.9)}
   .flecha{filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}
   #ajd{position:fixed;left:max(6px,env(safe-area-inset-left));top:max(6px,env(safe-area-inset-top));z-index:9;width:38px;height:38px;border:0;border-radius:19px;background:rgba(20,26,34,.78);color:#e8eef5;font-size:18px;padding:0}
-  #hoja{position:fixed;left:max(6px,env(safe-area-inset-left));top:calc(max(6px,env(safe-area-inset-top)) + 44px);z-index:10;width:min(300px,70vw);max-height:calc(100% - 60px);overflow:auto;padding:6px 10px;border-radius:14px;background:rgba(20,26,34,.96);color:#e8eef5;font:600 14px system-ui;display:none;box-shadow:0 6px 24px rgba(0,0,0,.55)}
+  #parD{position:fixed;left:max(6px,env(safe-area-inset-left));top:calc(max(6px,env(safe-area-inset-top)) + 46px);z-index:9;width:38px;height:38px;border:0;border-radius:19px;background:rgba(20,26,34,.78);color:#e8eef5;font-size:17px;padding:0}
+  #parD i{position:absolute;right:-3px;top:-4px;min-width:17px;height:17px;border-radius:9px;background:#ff9f1c;color:#111;font:800 10.5px/17px system-ui;font-style:normal;text-align:center;display:none}#parD.n i{display:block}
+  body.m-carr #parD{top:calc(max(6px,env(safe-area-inset-top)) + 46px)}
+  #hoja{position:fixed;left:max(6px,env(safe-area-inset-left));top:calc(max(6px,env(safe-area-inset-top)) + 92px);z-index:10;width:min(300px,70vw);max-height:calc(100% - 60px);overflow:auto;padding:6px 10px;border-radius:14px;background:rgba(20,26,34,.96);color:#e8eef5;font:600 14px system-ui;display:none;box-shadow:0 6px 24px rgba(0,0,0,.55)}
   #hoja .f{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid #2b323a}#hoja .f:first-child{border-top:0}
   #hoja button{min-width:92px;border:0;border-radius:10px;padding:9px 12px;background:#262c34;color:#e8eef5;font:600 14px system-ui}
   #hoja button:active{background:#3a4452}
@@ -61,6 +64,7 @@
 <div id="calle"></div>
 <div id="av"><b id="avT"></b><button id="avVer">Ver</button><button id="avX" aria-label="Descartar aviso">✕</button></div>
 <button id="ajd" aria-label="Ajustes del dashboard">⚙</button>
+<button id="parD" aria-label="Añadir parada a la ruta" title="Añadir parada">📍<i></i></button>
 <div id="hoja">
   <div class="f"><span>Vista</span><button id="hVista"></button></div>
   <div class="f"><span>Mapa</span><button id="b3d"></button></div>
@@ -89,6 +93,7 @@ function cfgCarr(){ const c=CARR_CFG[MODOS[modo]]; try{ const w=$('carr').conten
 function aplica(){ document.body.className=MODOS[modo]; $('hVista').textContent=NOM[modo]; wr('dash.modo',MODOS[modo]); if(!$('carr').getAttribute('src')) $('carr').src=URL_CARR; cfgCarr(); if(MODOS[modo]!=='m-carr'){ dim(); } }
 $('carr').addEventListener('load',cfgCarr);
 $('ajd').onclick=()=>{ const h=$('hoja'); h.style.display=h.style.display==='block'?'none':'block'; refHoja(); };
+$('parD').onclick=()=>{ evalC("Par.abre()"); $('hoja').style.display='none'; };
 $('hVista').onclick=()=>{ modo=(modo+1)%MODOS.length; aplica(); };
 $('hAj').onclick=()=>{ evalC("document.getElementById('bAj').click()"); $('hoja').style.display='none'; };
 $('hCl').onclick=()=>{ evalC("Claves.abre()"); $('hoja').style.display='none'; };
@@ -165,10 +170,15 @@ function leeCarr(){ return evalC(SRC_POS); }
 function leeRuta(){ return evalC(SRC_RUTA); }
 const angd=(a,b)=>((b-a+540)%360)-180;
 let calleT='', calleV=false;
-function calle(){ const c=evalC(SRC_CALLE); if(c&&!!c.m!==modal){ modal=!!c.m; cfgCarr(); $('ajd').style.display=modal?'none':''; if(modal) $('hoja').style.display='none'; }   /* con un panel de carriles abierto (buscar destino, rutas alternativas, claves…) el iframe se descubre entero para que no se corte por la izquierda */
+function calle(){ const c=evalC(SRC_CALLE); if(c&&!!c.m!==modal){ modal=!!c.m; cfgCarr(); $('ajd').style.display=modal?'none':''; $('parD').style.display=modal?'none':''; if(modal) $('hoja').style.display='none'; }   /* con un panel de carriles abierto (buscar destino, rutas alternativas, claves…) el iframe se descubre entero para que no se corte por la izquierda */
   const t=c&&c.t||'', v=!!(c&&c.via); if(t!==calleT){ calleT=t; $('calle').textContent=t; $('calle').style.display=t?'block':'none'; } if(v!==calleV){ calleV=v; $('calle').classList.toggle('via',v); } }
+/* paradas: las que tiene Carriles (VIAS) como círculos numerados en el mapa; el contador del botón 📍 */
+let parGrp=null, parSig='';
+function parTic(){ const V=evalC("(function(){try{return VIAS.map(function(v){return [+v.lat,+v.lon,v.nombre||''];});}catch(e){return null;}})()"); if(!V) return; $('parD').classList.toggle('n',V.length>0); $('parD').querySelector('i').textContent=V.length;
+  const sig=JSON.stringify(V); if(sig===parSig||!mapa) return; parSig=sig; if(parGrp){ mapa.removeLayer(parGrp); parGrp=null; } if(!V.length) return; parGrp=L.layerGroup().addTo(mapa);
+  V.forEach((v,i)=>L.marker([v[0],v[1]],{interactive:false,keyboard:false,zIndexOffset:500,icon:L.divIcon({className:'',iconSize:[26,26],iconAnchor:[13,13],html:'<div style="width:24px;height:24px;border-radius:50%;background:#ff9f1c;border:2.5px solid #fff;color:#111;font:800 13px/19px system-ui;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.6)">'+(i+1)+'</div>'})}).addTo(parGrp)); }
 let nT=0;
-function tic(){ calle(); if((nT++&1)===0) avTic(); if(MODOS[modo]==='m-carr'||!mapa) return; const d=leeCarr(); if(!d||typeof d.lat!=='number') return; $('msg').style.display='none';
+function tic(){ calle(); if((nT&3)===1) parTic(); if((nT++&1)===0) avTic(); if(MODOS[modo]==='m-carr'||!mapa) return; const d=leeCarr(); if(!d||typeof d.lat!=='number') return; $('msg').style.display='none';
   const nn=d.tema==='noche'; if(nn!==noche&&!sat){ noche=nn; poneCapa(); } else noche=nn;
   if(d.sig!==rutaSig){ rutaSig=d.sig; pintaRuta(d.sig?leeRuta():null); }
   if(expl&&!avVer&&performance.now()-ultToque>20000) sigue();   /* sin tocar el mapa 20 s: vuelve solo a seguir al coche */
