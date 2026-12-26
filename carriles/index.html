@@ -325,7 +325,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-26 · 17:30 · Las paradas viajan por el código de enlace igual que el destino';
+const VERSION='2026-12-26 · 18:00 · Botones de cargadores y paradas pegados al borde derecho';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -2038,8 +2038,8 @@ const Carg=(function(){
     const cur=()=>{ const V=c._V||[]; return V.find(x=>x.id===sel)||lista.find(x=>x.id===sel)||favs[sel]; };
     if(b){ const a=b.dataset.a; if(a==='cierra') return cierra(); if(a==='atras'){ ficha=false; pinta(); return; } if(a==='recarga'){ carga(true); return; } const x=cur(); if(x) accion(a,x); return; }
     if(cr){ const x=(c._V||[])[+cr.dataset.i]; if(!x) return; if(sel===x.id){ abreFicha(x); } else { sel=x.id; pinta(); } } });
-  /* el botón se coloca justo encima del de tema (Día/Noche/Auto) y sigue su posición */
-  function posBtn(){ const t=$('bMas'), b=$('bCarg'); if(!t||!b) return; const r=t.getBoundingClientRect(); if(!r.width){ return; } const a=$('bAj').getBoundingClientRect(); if(a.width){ b.style.width=Math.round(a.width)+'px'; b.style.height=Math.round(a.height)+'px'; } b.style.left=Math.round(r.left)+'px'; b.style.bottom=Math.round(innerHeight-r.top+8)+'px'; }
+  /* el botón se pega al borde derecho, justo encima del de tema (Día/Noche/Auto), y sigue su posición */
+  function posBtn(){ const t=$('bMas'), b=$('bCarg'); if(!t||!b) return; const r=t.getBoundingClientRect(); if(!r.width){ return; } const a=$('bAj').getBoundingClientRect(); if(a.width){ b.style.width=Math.round(a.width)+'px'; b.style.height=Math.round(a.height)+'px'; } b.style.left=Math.round(r.right-(a.width||r.width))+'px'; b.style.bottom=Math.round(innerHeight-r.top+8)+'px'; }
   $('bCarg').onclick=()=>{ if(ab) cierra(); else abre(); };
   setInterval(posBtn,700); addEventListener('resize',posBtn); setTimeout(posBtn,300);
   /* una parada se da por hecha al pasar a <100 m de ella */
@@ -2069,9 +2069,9 @@ const Par=(function(){
     avisa('Parada añadida · '+nom.split(',')[0]+' · recalculando…'); ultRuta=-1e9; pedirRuta(); viasCambiadas(); E.pinta(); };
   E.quita=(i)=>{ if(!VIAS[i]) return; const n=VIAS[i].nombre; VIAS.splice(i,1); guardaVias(); avisa('Parada quitada · recalculando…'); ultRuta=-1e9; pedirRuta(); viasCambiadas(); E.pinta(); };
   $('parHd').addEventListener('click',e=>{ const c=e.target.closest('[data-v]'); if(c) E.quita(+c.dataset.v); });
-  /* el botón se coloca a la izquierda del de cargadores (mismo tamaño, que es el de Ajustes) */
+  /* a la izquierda del de cargadores; ambos pegados al borde derecho (mismo tamaño que el de Ajustes) */
   function pos(){ const t=$('bMas'), b=$('bPar'); if(!t||!b) return; const r=t.getBoundingClientRect(); if(!r.width) return; const a=$('bAj').getBoundingClientRect(); let w=r.width, hh=r.height; if(a.width){ w=a.width; hh=a.height; b.style.width=Math.round(w)+'px'; b.style.height=Math.round(hh)+'px'; }
-    let l=Math.round(r.left-w-8); if(l<6) l=Math.round(r.left+w+8); b.style.left=l+'px'; b.style.bottom=Math.round(innerHeight-r.top+8)+'px'; }
+    let l=Math.round(r.right-2*w-8); if(l<6) l=Math.round(r.right-w); b.style.left=l+'px'; b.style.bottom=Math.round(innerHeight-r.top+8)+'px'; }
   $('bPar').onclick=()=>{ if(destModo&&$('dest').style.display==='block') closeDest(); else E.abre(); };
   setInterval(()=>{ pos(); E.pinta(); },700); addEventListener('resize',pos); setTimeout(pos,300);
   return E;
