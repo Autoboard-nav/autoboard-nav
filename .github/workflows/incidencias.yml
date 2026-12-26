@@ -1,0 +1,32 @@
+name: Incidencias oficiales (Trafikoa + DGT)
+# Cada 10 min descarga el DATEX II oficial, lo reduce a un JSON pequeño y lo publica en la rama «datos»
+# (una sola confirmación que se reescribe: no ensucia el historial de main). Carriles lo lee de
+# https://raw.githubusercontent.com/Autoboard-nav/autoboard-nav/datos/incidencias.json
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: incidencias
+  cancel-in-progress: true
+jobs:
+  datos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Descargar y convertir
+        run: python3 scripts/incidencias.py out/incidencias.json
+        env:
+          PYTHONUNBUFFERED: '1'
+      - name: Publicar en la rama datos
+        run: |
+          cd out
+          git init -q -b datos
+          git config user.name "incidencias-bot"
+          git config user.email "noreply@github.com"
+          git add incidencias.json
+          git commit -q -m "Incidencias $(date -u +%FT%TZ)"
+          git push -q --force "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" datos
