@@ -257,6 +257,7 @@ body.dash #limite{left:50%;transform:translateX(-50%);bottom:max(62px,calc(env(s
   <div class="fila"><span>Estado</span><b id="aEst" style="font-size:.8em;text-align:right"></b></div>
   <div class="fila"><span>OpenStreetMap</span><b id="aOsm" style="font-size:.8em;text-align:right">—</b></div>
   <div class="fila"><span>Versión</span><b id="verV" style="font-size:.8em"></b></div>
+  <div class="fila"><span>Incidencias oficiales (Trafikoa + DGT): obras, cortes y accidentes en tu ruta, además de TomTom</span><button id="aIncOf"></button></div>
   <div class="fila"><span>Rutas habituales: aprende por qué calles vas y las prefiere si no tardas más de 5 min</span><button id="aHabit">Sí</button></div>
   <div class="fila"><span>Olvidar las calles aprendidas</span><button id="aHabitBorra">Olvidar</button></div>
   <div class="fila"><span>Claves API (TomTom, MapTiler…) y pasarlas por código</span><button id="aClaves">Claves</button></div>
@@ -292,7 +293,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-25 · 22:30 · Luz de GPS junto a la lupa (verde/naranja/roja) y botón de cargadores cuadrado';
+const VERSION='2026-12-26 · 14:00 · Incidencias oficiales (Trafikoa + DGT) cruzadas con la ruta';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -2109,7 +2110,7 @@ window.addEventListener('appinstalled',()=>{ instPrompt=null; if(typeof refAj===
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')) window.addEventListener('load',()=>{ try{ navigator.serviceWorker.register('sw.js').catch(()=>{}); }catch(e){} });
 const COLORES=['#eef1f5','#d8282f','#1f5fd6','#20252b','#9aa3ad','#3aa35c'], SUAVES=['Normal','Alta','Máxima'];
 function pintaBTema(){ const m=CFG.tema||'auto'; $('bMas').textContent=m==='dia'?'☀️ Día':m==='noche'?'🌙 Noche':'🌓 Auto'; }
-function refAj(){ try{ refTram(); }catch(e){} try{ pintaBTema(); }catch(e){} try{ $('aHabit').textContent=Habit.activo()?('Sí · '+Habit.n()+' zonas'):'No'; if($('aHabitBorra').dataset.q!=='1') $('aHabitBorra').textContent='Olvidar'; }catch(e){} $('aWake').textContent=CFG.wake?('Sí'+(wakeEst&&wakeEst!=='sí'?' ('+wakeEst+')':'')):'No'; $('aInst').textContent=esApp()?'Instalada ✓':(instPrompt?'Instalar':'Menú ⋮ → Instalar app'); $('verV').textContent=VERSION; $('aGlb').textContent=glbCargando?'Cargando…':(glbListo?(CFG.glb===false?'Desactivado':'Activo')+' · '+glbMsg:(glbMsg||'Sin modelo')); $('aGlbR').textContent=(CFG.glbRot||0)+'°'; $('aNom').textContent=CFG.nombres===false?'No':'Sí'; $('aCamP').textContent=CFG.camParada===false?'No':'Sí'; $('aCamV').textContent=CFG.camVel===false?'No':'Sí'; $('aInc').textContent=CFG.avInc===false?'No':('Sí · '+Inc.estado()); $('cAV').textContent=Math.round((CFG.cAlt!=null?CFG.cAlt:1)*100)+'%'; $('cTV').textContent=Math.round((CFG.cTam||1)*100)+'%'; $('cPV').textContent=Math.round((CFG.cPos||0.74)*100)+'%'; $('incV').textContent=(CFG.incl||28)+'°'; $('zomV').textContent='×'+(CFG.zoom||1).toFixed(1); $('aTema').textContent=TEMA_N[['auto','dia','noche'].indexOf(CFG.tema||'auto')]+(CFG.tema==='auto'||!CFG.tema?' ('+(temaAct==='dia'?'día':'noche')+')':''); const tl=CFG.tol||0; $('tolV').textContent=(tl>0?'+':tl<0?'−':'')+Math.abs(tl)+' km/h'; const nb=Object.keys(RAD_ED).filter(k=>RAD_ED[k].del).length; $('aRad').textContent=nb?'Restaurar ('+nb+')':'Ninguno'; $('aBB').textContent=CFG.bicibus?'Sí':'No'; $('aLim').textContent=CFG.avisoLim?'Sí':'No'; { const m=marcador3d2d(); $('aMar').textContent=m==='3d'?(glbListo?'3D · Tesla Model 3':(glbCargando?'3D (cargando…)':'3D (sin modelo → 2D)')):m==='2d'?'2D · Tesla Model 3':'Flecha'; } $('aSuave').textContent=SUAVES[CFG.suave]||'Alta'; $('aPerf').textContent=CFG.perf?'Sí':'No';
+function refAj(){ try{ refTram(); }catch(e){} try{ pintaBTema(); }catch(e){} try{ $('aHabit').textContent=Habit.activo()?('Sí · '+Habit.n()+' zonas'):'No'; if($('aHabitBorra').dataset.q!=='1') $('aHabitBorra').textContent='Olvidar'; }catch(e){} $('aWake').textContent=CFG.wake?('Sí'+(wakeEst&&wakeEst!=='sí'?' ('+wakeEst+')':'')):'No'; $('aInst').textContent=esApp()?'Instalada ✓':(instPrompt?'Instalar':'Menú ⋮ → Instalar app'); $('verV').textContent=VERSION; $('aGlb').textContent=glbCargando?'Cargando…':(glbListo?(CFG.glb===false?'Desactivado':'Activo')+' · '+glbMsg:(glbMsg||'Sin modelo')); $('aGlbR').textContent=(CFG.glbRot||0)+'°'; $('aNom').textContent=CFG.nombres===false?'No':'Sí'; $('aCamP').textContent=CFG.camParada===false?'No':'Sí'; $('aCamV').textContent=CFG.camVel===false?'No':'Sí'; $('aInc').textContent=CFG.avInc===false?'No':('Sí · '+Inc.estado()); $('aIncOf').textContent=OfInc.estado(); $('cAV').textContent=Math.round((CFG.cAlt!=null?CFG.cAlt:1)*100)+'%'; $('cTV').textContent=Math.round((CFG.cTam||1)*100)+'%'; $('cPV').textContent=Math.round((CFG.cPos||0.74)*100)+'%'; $('incV').textContent=(CFG.incl||28)+'°'; $('zomV').textContent='×'+(CFG.zoom||1).toFixed(1); $('aTema').textContent=TEMA_N[['auto','dia','noche'].indexOf(CFG.tema||'auto')]+(CFG.tema==='auto'||!CFG.tema?' ('+(temaAct==='dia'?'día':'noche')+')':''); const tl=CFG.tol||0; $('tolV').textContent=(tl>0?'+':tl<0?'−':'')+Math.abs(tl)+' km/h'; const nb=Object.keys(RAD_ED).filter(k=>RAD_ED[k].del).length; $('aRad').textContent=nb?'Restaurar ('+nb+')':'Ninguno'; $('aBB').textContent=CFG.bicibus?'Sí':'No'; $('aLim').textContent=CFG.avisoLim?'Sí':'No'; { const m=marcador3d2d(); $('aMar').textContent=m==='3d'?(glbListo?'3D · Tesla Model 3':(glbCargando?'3D (cargando…)':'3D (sin modelo → 2D)')):m==='2d'?'2D · Tesla Model 3':'Flecha'; } $('aSuave').textContent=SUAVES[CFG.suave]||'Alta'; $('aPerf').textContent=CFG.perf?'Sí':'No';
   const c=$('aCol'); c.innerHTML=''; COLORES.forEach(col=>{ const i=document.createElement('i'); i.style.background=col; if(col===CFG.color) i.className='on'; i.onclick=()=>{ CFG.color=col; guardaCfg(); refAj(); }; c.appendChild(i); }); }
 $('bAj').onclick=()=>{ const a=$('ajustes'); a.style.display=a.style.display==='block'?'none':'block'; refAj(); };
 $('aCerrar').onclick=()=>{ $('ajustes').style.display='none'; };
@@ -2144,6 +2145,7 @@ $('aGlbR').onclick=()=>{ CFG.glbRot=((CFG.glbRot||0)+90)%360; guardaCfg(); refAj
 $('aCamP').onclick=()=>{ CFG.camParada=CFG.camParada===false; guardaCfg(); refAj(); };
 $('aCamV').onclick=()=>{ CFG.camVel=CFG.camVel===false; guardaCfg(); refAj(); };
 document.querySelectorAll('#ajustes details.grp').forEach(d=>d.addEventListener('toggle',()=>{ if(d.open) document.querySelectorAll('#ajustes details.grp').forEach(o=>{ if(o!==d) o.open=false; }); }));   /* ajustes en 5 grupos plegados: solo se despliega el que necesitas */
+$('aIncOf').onclick=()=>{ CFG.incOf=CFG.incOf===false; guardaCfg(); OfInc.reinicia(); Inc.reinicia(); refAj(); };
 $('aInc').onclick=()=>{ CFG.avInc=CFG.avInc===false; guardaCfg(); Inc.reinicia(); refAj(); };
 $('aUpd').onclick=async()=>{ $('aUpd').textContent='…'; try{ const rs=await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r=>r.unregister())); const ks=await caches.keys(); await Promise.all(ks.map(k=>caches.delete(k))); }catch(e){}
   try{ if(window.parent!==window&&typeof window.parent.actualizaDash==='function'){ window.parent.actualizaDash(); return; } }catch(e){}   /* dentro del dashboard se actualiza todo: la página del dashboard (y con ella carriles) */
@@ -2273,6 +2275,17 @@ const Enlace=(function(){
 /* ===== avisos de obras, accidentes, carriles/carreteras cortadas y vehículos averiados en los próximos km de la ruta (TomTom Traffic Incidents v5) =====
    Se consulta la caja que envuelve los próximos 12 km de ruta cada 90 s, se proyectan sobre la ruta (≤35 m; los de línea, solo si van en nuestro sentido) y se
    muestran debajo de los carteles de maniobra los 2 más cercanos a ≤10 km. Solo con ruta de TomTom (no en conducción libre). */
+/* ===== incidencias oficiales (Trafikoa + DGT): un workflow de GitHub las convierte cada 10 min en un JSON pequeño (rama «datos»); aquí se descargan y se cruzan con la ruta dentro de Inc ===== */
+const OfInc=(function(){
+  const URL0='https://raw.githubusercontent.com/Autoboard-nav/autoboard-nav/datos/incidencias.json';
+  let datos=null,t=0,pend=null,err='',gen=0;
+  async function carga(){ if(CFG.incOf===false) return []; const ahora=Date.now(); if(datos&&ahora-t<600000) return util(); if(pend) return pend;
+    pend=(async()=>{ try{ const ac=new AbortController(), tm=setTimeout(()=>ac.abort(),12000); let r; try{ r=await fetch(CFG.incOfUrl||URL0,{signal:ac.signal,cache:'no-cache'}); } finally{ clearTimeout(tm); } if(!r.ok) throw new Error('HTTP '+r.status); const j=await r.json(); datos=(j&&j.inc)||[]; gen=(j&&j.gen)||0; t=Date.now(); err=''; return util(); }
+      catch(e){ err=String(e.message||e).slice(0,24); t=Date.now()-540000; return datos?util():[]; } finally{ pend=null; } })(); return pend; }
+  const util=()=>(gen&&Date.now()/1000-gen>10800)?[]:(datos||[]);   /* si el workflow lleva más de 3 h parado, mejor no fiarse */
+  const estado=()=>CFG.incOf===false?'No':err?('error '+err):(datos===null?'sin datos aún':(gen&&Date.now()/1000-gen>10800?'datos obsoletos':datos.length+' avisos · '+Math.max(0,Math.round((Date.now()/1000-gen)/60))+' min'));
+  return {carga,estado,reinicia(){ t=0; }};
+})();
 const Inc=(function(){
   const E={lista:[],t:0,sHasta:0,pend:false,ruta:null,err:'',n:null,txt:'',tPinta:0};
   const TIPOS={1:['⚠️','Accidente'],6:['🚗','Retención'],7:['🚧','Carril cortado'],8:['⛔','Carretera cortada'],9:['🚧','Obras'],14:['🚗','Vehículo averiado']};
@@ -2294,13 +2307,28 @@ const Inc=(function(){
       const ev=(pr.events&&pr.events[0])||{}, via=(pr.roadNumbers&&pr.roadNumbers[0])||'';
       out.push({s0:a.s,s1:s1,cat,ico:tp[0],nom:tp[1],desc:ev.description||'',via,mag:pr.magnitudeOfDelay||0}); }
     out.sort((p,q)=>p.s0-q.s0); return out; };
-  async function consulta(){ const k=await claveTT(); if(!k) throw new Error('sin clave'); const sA=Math.max(0,sCoche-100), sB=Math.min(esc.ruta.len,sCoche+VENT);
+  /* oficiales: cruza los avisos de OfInc con la ruta (≤35 m, tramos densificados cada 25 m). No hay forma fiable de saber el sentido, así que avisa en ambos */
+  E.procesaOf=function(L,sA,sB){ const out=[], [i0,i1]=indices(sA-100,sB+100), P=esc.ruta.pts, ahora=Date.now()/1000; let a0=1e9,b0=1e9,c0=-1e9,d0=-1e9;
+    for(let i=i0;i<=i1&&i<P.length;i++){ a0=Math.min(a0,P[i][0]); b0=Math.min(b0,P[i][1]); c0=Math.max(c0,P[i][0]); d0=Math.max(d0,P[i][1]); } a0-=60; b0-=60; c0+=60; d0+=60;
+    for(const it of L||[]){ if(it.h&&it.h<ahora) continue; if(it.d&&it.d>ahora) continue; const co=it.p; if(!co||!co.length) continue;
+      const xy=co.map(c=>aXY(c[0],c[1],esc.origen)); let ma=1e9,mb=1e9,mc=-1e9,md=-1e9; for(const q of xy){ ma=Math.min(ma,q[0]); mb=Math.min(mb,q[1]); mc=Math.max(mc,q[0]); md=Math.max(md,q[1]); } if(mc<a0||ma>c0||md<b0||mb>d0) continue;
+      const dens=[]; for(let k=0;k<xy.length;k++){ dens.push(xy[k]); if(k){ const dx=xy[k][0]-xy[k-1][0], dy=xy[k][1]-xy[k-1][1], n=Math.min(200,Math.floor(Math.hypot(dx,dy)/25)); for(let m=1;m<n;m++) dens.push([xy[k-1][0]+dx*m/n,xy[k-1][1]+dy*m/n]); } }
+      let s0=1e9,s1=-1e9; for(const q of dens){ if(q[0]<a0||q[0]>c0||q[1]<b0||q[1]>d0) continue; const a=proyecta(q[0],q[1],i0,i1-1); if(a&&a.d<=35){ s0=Math.min(s0,a.s); s1=Math.max(s1,a.s); } } if(s0>1e8) continue;
+      const cierre=it.x||it.t==='cierre', cat=cierre?8:it.t==='obra'?9:it.t==='accidente'?1:14, tp=cierre?['⛔','Carretera cortada']:cat===9?['🚧','Obras']:cat===1?['⚠️','Accidente']:['⚠️','Incidencia'];
+      out.push({s0,s1:Math.max(s1,s0),cat,ico:tp[0],nom:tp[1],desc:it.n||'',via:it.v||(it.f==='eus'?'Trafikoa':'DGT'),mag:0,of:it.f}); }
+    return out; };
+  async function consultaTT(){ const k=await claveTT(); if(!k) throw new Error('sin clave'); const sA=Math.max(0,sCoche-100), sB=Math.min(esc.ruta.len,sCoche+VENT);
     let mnx=1e9,mny=1e9,mxx=-1e9,mxy=-1e9; for(let s=sA;s<=sB;s+=200){ const q=esc.ruta.at(s); mnx=Math.min(mnx,q.x); mxx=Math.max(mxx,q.x); mny=Math.min(mny,q.y); mxy=Math.max(mxy,q.y); } { const q=esc.ruta.at(sB); mnx=Math.min(mnx,q.x); mxx=Math.max(mxx,q.x); mny=Math.min(mny,q.y); mxy=Math.max(mxy,q.y); }
     const lo=aLL(mnx-500,mny-500,esc.origen), hi=aLL(mxx+500,mxy+500,esc.origen);    /* aLL devuelve [lat,lon] */
     const bbox=[lo[1],lo[0],hi[1],hi[0]].map(v=>v.toFixed(5)).join(',');
     const fields=encodeURIComponent('{incidents{type,geometry{type,coordinates},properties{iconCategory,magnitudeOfDelay,events{description,iconCategory},from,to,length,delay,roadNumbers}}}');
     const u='https://api.tomtom.com/traffic/services/5/incidentDetails?key='+k+'&bbox='+bbox+'&fields='+fields+'&language=es-ES&categoryFilter=1,6,7,8,9,14&timeValidityFilter=present';
     const r=await fetch(u); if(!r.ok) throw new Error('TomTom '+r.status); const j=await r.json(); return {lista:E.procesa(j,sA,sB),sB}; }
+  async function consulta(){ let r=null, eT=null; try{ r=await consultaTT(); }catch(e){ eT=e; }
+    const sA=Math.max(0,sCoche-100), sB=Math.min(esc.ruta.len,sCoche+VENT); let l2=[]; try{ l2=E.procesaOf(await OfInc.carga(),sA,sB); }catch(e){ l2=[]; }
+    if(!r){ if(!l2.length&&eT) throw eT; r={lista:[],sB}; }
+    const l1=r.lista, extra=l2.filter(o=>!l1.some(q=>Math.abs(q.s0-o.s0)<250&&((q.cat===1)===(o.cat===1))));   /* si TomTom ya da lo mismo, no se duplica */
+    return {lista:l1.concat(extra).sort((p,q)=>p.s0-q.s0),sB:r.sB}; }
   /* conducción libre (sin destino): no hay ruta por delante, así que se buscan incidentes en un cuadro de 10 km hacia el rumbo, de nuestra misma carretera (ref) y en nuestro sentido; la distancia es en línea recta */
   const refsDe=t=>String((t&&(t.ref||''))||'').split(/[;,]/).map(v=>v.replace(/\s+/g,'').toUpperCase()).filter(Boolean);
   function viaActual(){ try{ const G=LIBRE.graf; if(!G||!fix) return []; const q=aXY(fix.lat,fix.lon,G.o), sn=libreSnap(G,q[0],q[1],fix.hd,fix.spd,60); return sn?refsDe(sn.w.tags):[]; }catch(e){ return []; } }
