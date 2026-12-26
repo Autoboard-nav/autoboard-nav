@@ -26,7 +26,7 @@ out center tags;
 (
   node["place"~"^(city|town|village|suburb|neighbourhood|hamlet|quarter)$"]["name"](area.a);
 );
-out tags;
+out center tags;
 '''
 
 def descarga():
