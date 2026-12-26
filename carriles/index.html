@@ -181,6 +181,11 @@ body.real #gpsLuz{display:block}body.dash #gpsLuz{display:none!important}
 #dest input{flex:1;background:#101317;color:var(--txt);border:1px solid #2b323a;border-radius:10px;padding:11px 12px;font:600 16px system-ui}
 #dest button{background:#262c34;color:var(--txt);border:0;border-radius:10px;padding:11px 14px;font:600 15px system-ui}
 #destL{display:flex;flex-direction:column;gap:6px;margin-top:8px;max-height:45vh;overflow:auto}
+/* filas deslizables: derecha = amarillo (favoritos), izquierda = rojo (eliminar) */
+.sw{position:relative;border-radius:10px;overflow:hidden;flex:none}
+.swA,.swR{position:absolute;top:0;bottom:0;left:0;right:0;display:flex;align-items:center;font:800 14px system-ui;opacity:0;padding:0 16px}
+.swA{background:#f5b800;color:#1a1a1a;justify-content:flex-start}.swR{background:#d93025;color:#fff;justify-content:flex-end}
+.swF{position:relative;background:var(--card,#1b2026);touch-action:pan-y;will-change:transform}.swF *{touch-action:pan-y}
 body.parOn #destL{max-height:none;overflow:visible}   /* en «añadir parada» solo hace scroll el panel entero (dos zonas con scroll anidadas no responden bien al tacto, sobre todo en la mitad del dashboard) */
 #destL button{text-align:left}
 /* dentro del dashboard dividido (?dash=1): el iframe ocupa TODA la pantalla y es transparente; la escena (carretera y coche) se desplaza a la derecha y se difumina por la izquierda sobre el mapa.
@@ -330,7 +335,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-26 · 22:45 · Los desplegables se cierran al elegir parada o cargador';
+const VERSION='2026-12-26 · 23:15 · Deslizar: derecha = favorito (amarillo), izquierda = eliminar (rojo)';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -2078,7 +2083,7 @@ const Par=(function(){
   /* cargadores en la lista del panel (solo sin texto en el buscador) */
   E.cargadores=(L,cab)=>{ let items=[]; try{ items=Carg.paraPar().slice(0,10); }catch(e){} if(!items.length) return 0; cab('⚡ CARGADORES '+(hayRuta()?'EN TU RUTA':'CERCA DE TI'));
     items.forEach(o=>{ const x=o.x, row=document.createElement('div'); row.style.cssText='display:flex;gap:6px'; const b=document.createElement('button'); b.style.flex='1'; b.innerHTML='<span class="parKw" style="background:'+o.col+'">'+(x.kwMax?Math.round(x.kwMax)+' kW':'—')+'</span>'+h(x.n)+(x.op&&x.op!==x.n?' · '+h(x.op):'')+'<br><small style="opacity:.65">'+h(o.txt)+'</small>';
-      b.onclick=()=>E.anade({id:x.id,nombre:x.n+(x.op&&x.op!==x.n?' · '+x.op:''),lat:x.lat,lon:x.lon}); row.appendChild(b); L.appendChild(row); }); return items.length; };
+      const it={id:x.id,nombre:x.n+(x.op&&x.op!==x.n?' · '+x.op:''),lat:x.lat,lon:x.lon}; b.onclick=()=>E.anade(it); row.appendChild(b); L.appendChild(favDeslizable(row,it,()=>listaDest([]))); }); return items.length; };
   /* modo «cargador en otra zona»: se escribe una ciudad (p. ej. Valladolid) y salen sus cargadores, los más potentes primero */
   let cm='dir', zonas=[], zi=0, zL=null, zF=1, zMsg='', zTok=0;
   const FZ=[['Todos',0],['≥50 kW',50],['≥150 kW',150],['Tesla','t']];
@@ -2093,7 +2098,7 @@ const Par=(function(){
     V.forEach((x,i)=>{ const ya=VIAS.some(v=>Math.abs(v.lat-x.lat)<1e-4&&Math.abs(v.lon-x.lon)<1e-4), col=x.kwMax>=150?'#a259ff':x.kwMax>=50?'#1f9d55':x.kwMax>=22?'#2f7bff':'#7b8794';
       const inf=fmtDist(x.dz)+' del centro'+(x.pts?' · '+x.pts+' puntos':'')+(x.tesla?' · Tesla':'')+(x.sz!=null?(x.offz<=3000?' · en tu ruta, a '+fmtDist(Math.max(0,x.sz-sCoche))+' de ti':' · a '+fmtDist(x.offz)+' de tu ruta'):'');
       const row=document.createElement('div'); row.style.cssText='display:flex;gap:6px'; const b=document.createElement('button'); b.style.flex='1'; b.dataset.c=i;
-      b.innerHTML=(ya?'✓ ':'')+'<span class="parKw" style="background:'+col+'">'+(x.kwMax?Math.round(x.kwMax)+' kW':'—')+'</span>'+h(x.n)+(x.op&&x.op!==x.n?' · '+h(x.op):'')+'<br><small style="opacity:.65">'+h(inf)+'</small>'; row.appendChild(b); L.appendChild(row); }); };
+      b.innerHTML=(ya?'✓ ':'')+'<span class="parKw" style="background:'+col+'">'+(x.kwMax?Math.round(x.kwMax)+' kW':'—')+'</span>'+h(x.n)+(x.op&&x.op!==x.n?' · '+h(x.op):'')+'<br><small style="opacity:.65">'+h(inf)+'</small>'; row.appendChild(b); L.appendChild(favDeslizable(row,{nombre:x.n+(x.op&&x.op!==x.n?' · '+x.op:''),lat:x.lat,lon:x.lon},()=>E.zonaUI())); }); };
   async function cargaZona(i){ const tok=++zTok; zi=i; zL=null; zMsg='Buscando cargadores…'; E.zonaUI(); const z=zonas[i];
     try{ const r=await Carg.zona(z.lat,z.lon,25); if(tok!==zTok) return; zL=r; zMsg=''; }catch(e){ if(tok!==zTok) return; zL=[]; zMsg='No se pudo cargar: '+(e.name==='AbortError'?'tiempo agotado':e.message); }
     if(E.modo()) E.zonaUI(); }
@@ -2169,20 +2174,47 @@ function closeDest(){ $('dest').style.display='none'; document.body.classList.re
 const favLee=()=>{ try{ return JSON.parse(localStorage.getItem('favoritos')||'[]').filter(f=>f&&f.lat); }catch(e){ return []; } };
 const mismo=(a,b)=>Math.abs(a.lat-b.lat)<1e-4&&Math.abs(a.lon-b.lon)<1e-4;
 function favAlterna(it){ let F=favLee(); if(F.some(f=>mismo(f,it))) F=F.filter(f=>!mismo(f,it)); else F.unshift({nombre:it.nombre.replace(/^(🏠|⭐) /,''),lat:+it.lat,lon:+it.lon}); try{ localStorage.setItem('favoritos',JSON.stringify(F.slice(0,30))); }catch(e){} }
+const recLee=()=>{ try{ return JSON.parse(localStorage.getItem('destinos_rec')||'[]').filter(r=>r&&r.lat); }catch(e){ return []; } };
+const recGuarda=L=>{ try{ localStorage.setItem('destinos_rec',JSON.stringify(L.slice(0,12))); }catch(e){} };
+const favGuarda=F=>{ try{ localStorage.setItem('favoritos',JSON.stringify(F.slice(0,30))); }catch(e){} };
+function favAdd(it){ const n=String(it.nombre||'').replace(/^(🏠|⭐) /,''); const F=favLee().filter(f=>!mismo(f,it)); F.unshift({nombre:n,lat:+it.lat,lon:+it.lon}); favGuarda(F); recGuarda(recLee().filter(r=>!mismo(r,it))); }
+function favQuita(it){ favGuarda(favLee().filter(f=>!mismo(f,it))); guardaReciente(it); }      /* quitar la estrella: pasa a recientes */
+function favBorra(it){ favGuarda(favLee().filter(f=>!mismo(f,it))); }                               /* eliminar del todo */
+function recBorra(it){ recGuarda(recLee().filter(r=>!mismo(r,it))); }
+/* fila deslizable: der = {txt,fn} al deslizar a la derecha (amarillo); izq = {txt,fn} a la izquierda (rojo) */
+function deslizable(fg,der,izq){ const w=document.createElement('div'); w.className='sw'; const a=document.createElement('div'), r=document.createElement('div'); a.className='swA'; r.className='swR'; a.textContent=der?der.txt:''; r.textContent=izq?izq.txt:''; fg.classList.add('swF'); w.append(a,r,fg);
+  let x0=0,y0=0,dx=0,drag=false,lock=false,id=-1;
+  fg.addEventListener('pointerdown',e=>{ if(e.pointerType==='mouse'&&e.button!==0) return; id=e.pointerId; x0=e.clientX; y0=e.clientY; dx=0; drag=true; lock=false; });
+  fg.addEventListener('pointermove',e=>{ if(!drag||e.pointerId!==id) return; const mx=e.clientX-x0, my=e.clientY-y0;
+    if(!lock){ if(Math.abs(mx)>10&&Math.abs(mx)>Math.abs(my)*1.4){ lock=true; try{ fg.setPointerCapture(id); }catch(_){} } else if(Math.abs(my)>10){ drag=false; return; } else return; }
+    dx=((mx>0&&!der)||(mx<0&&!izq))?0:mx; fg.style.transition='none'; fg.style.transform='translateX('+dx+'px)'; a.style.opacity=dx>0?1:0; r.style.opacity=dx<0?1:0; });
+  const fin=()=>{ if(!lock){ drag=false; return; } drag=false; lock=false; w._sw=Date.now(); const W=w.clientWidth||300, um=Math.min(110,W*0.3); fg.style.transition='transform .18s';
+    if(dx>um&&der){ fg.style.transform='translateX('+W+'px)'; setTimeout(()=>der.fn(),170); }
+    else if(dx<-um&&izq){ fg.style.transform='translateX('+(-W)+'px)'; setTimeout(()=>izq.fn(),170); }
+    else { fg.style.transform=''; a.style.opacity=r.style.opacity=0; } };
+  fg.addEventListener('pointerup',fin); fg.addEventListener('pointercancel',fin);
+  fg.addEventListener('click',e=>{ if(w._sw&&Date.now()-w._sw<450){ e.stopPropagation(); e.preventDefault(); } },true);
+  return w; }
+/* cargador (u otro lugar) con deslizar a favoritos; refresca la lista con «ref» */
+function favDeslizable(row,it,ref){ const es=favLee().some(f=>mismo(f,it)); return deslizable(row,{txt:es?'⭐ Quitar de favoritos':'⭐ Añadir a favoritos',fn:()=>{ if(es){ favBorra(it); avisa('Quitado de favoritos'); } else { favAdd(it); avisa('⭐ Guardado en favoritos'); } ref&&ref(); }},null); }
 function listaDest(res){
   if(destModo&&Par.modo()){ Par.zonaUI(); return; }
   const L=$('destL'); L.innerHTML=''; const F=favLee(); const esFav=it=>F.some(f=>mismo(f,it));
   const cab=txt=>{ const h=document.createElement('div'); h.textContent=txt; h.style.cssText='font:700 12px system-ui;opacity:.6;margin:8px 2px 0'; L.appendChild(h); };
-  const fila=(it,etq)=>{ const row=document.createElement('div'); row.style.cssText='display:flex;gap:6px'; const b=document.createElement('button'); b.textContent=(etq||'')+it.nombre; b.style.flex='1'; b.onclick=()=>destModo?Par.anade(it):fijaDest(it); row.appendChild(b);
+  const fila=(it,etq,tipo)=>{ const row=document.createElement('div'); row.style.cssText='display:flex;gap:6px'; const b=document.createElement('button'); b.textContent=(etq||'')+it.nombre; b.style.flex='1'; b.onclick=()=>destModo?Par.anade(it):fijaDest(it); row.appendChild(b);
+    const ref=()=>listaDest(res);
+    if(tipo==='rec'){ L.appendChild(deslizable(row,{txt:'⭐ Añadir a favoritos',fn:()=>{ favAdd(it); avisa('⭐ Guardado en favoritos'); ref(); }},{txt:'🗑 Eliminar',fn:()=>{ recBorra(it); ref(); }})); return; }
+    if(tipo==='fav'){ const s=document.createElement('button'); s.textContent='★'; s.style.color='#f5b800'; s.title='Quitar de favoritos (pasa a recientes)'; s.onclick=()=>{ favQuita(it); avisa('Quitado de favoritos · pasa a recientes'); ref(); }; row.appendChild(s);
+      L.appendChild(deslizable(row,null,{txt:'🗑 Eliminar',fn:()=>{ favBorra(it); ref(); }})); return; }
     const s=document.createElement('button'); s.textContent=esFav(it)?'★':'☆'; s.title=esFav(it)?'Quitar de favoritos':'Añadir a favoritos'; s.onclick=()=>{ favAlterna(it); listaDest(res); }; row.appendChild(s);
     if(!destModo&&(!etq||etq!=='🏠 ')){ const h=document.createElement('button'); h.textContent='🏠'; h.title='Guardar como casa'; h.onclick=()=>{ try{ localStorage.setItem('casa_destino',JSON.stringify({nombre:it.nombre.split(' · ').slice(-1)[0],lat:it.lat,lon:it.lon})); }catch(e){} h.textContent='✓'; setTimeout(()=>listaDest(res),600); }; row.appendChild(h); }
     L.appendChild(row); };
   if(res.length){ res.forEach(it=>fila(it)); return; }
   let n=0; if(destModo) n+=Par.cargadores(L,cab);   /* al añadir parada, lo más habitual son los cargadores: van primero */
   const c=casaGuardada(); if(c){ fila({nombre:c.nombre||'Casa',lat:c.lat,lon:c.lon},'🏠 '); n++; }
-  if(F.length){ cab('FAVORITOS'); F.forEach(f=>fila(f,'⭐ ')); n+=F.length; }
+  if(F.length){ cab('FAVORITOS'); F.forEach(f=>fila(f,'',"fav")); n+=F.length; }
   let R=[]; try{ R=JSON.parse(localStorage.getItem('destinos_rec')||'[]').filter(r=>r&&r.lat&&!esFav(r)&&!(c&&mismo(c,r))).slice(0,6); }catch(e){}
-  if(R.length){ cab('RECIENTES'); R.forEach(r=>fila({nombre:r.nombre||r.name||(r.lat+','+r.lon),lat:r.lat,lon:r.lon})); n+=R.length; }
+  if(R.length){ cab('RECIENTES'); R.forEach(r=>fila({nombre:r.nombre||r.name||(r.lat+','+r.lon),lat:r.lat,lon:r.lon},'','rec')); n+=R.length; }
   if(!n) L.textContent='Escribe para buscar…';
 }
 let tBus=0;
