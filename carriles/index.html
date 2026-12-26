@@ -328,7 +328,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-26 · 20:45 · El enlace avisa si no puede enviar el destino';
+const VERSION='2026-12-26 · 21:15 · ntfy: vía alternativa por imagen y comprobación por EventSource';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -2400,18 +2400,19 @@ const claveUsuario=n=>{ try{ return (localStorage.getItem('clave_'+n)||'').trim(
 async function clavesAct(){ const v={}; ['maptiler','tomtom','ocm'].forEach(k=>{ const x=claveUsuario(k); if(x) v[k]=x; });
   if(!v.tomtom||!v.maptiler||!v.ocm){ try{ const t=await (await fetch('../index.html')).text(); [['maptiler',/maptiler:'([^']+)'/],['tomtom',/tomtom:'([^']+)'/],['ocm',/ocm:'([^']+)'/]].forEach(([k,re])=>{ if(!v[k]){ const m=t.match(re); if(m) v[k]=m[1]; } }); }catch(e){} }
   return v; }
-/* envío a ntfy con respaldo: primero POST normal; si el navegador lo rechaza ("Failed to fetch"), GET /publish?message= (sin cabecera Origin) y se comprueba que el mensaje consta en el tema */
+/* envío a ntfy con respaldo: POST normal; si el navegador lo rechaza ("Failed to fetch"), GET /publish?message= (sin cabecera Origin) primero con fetch y luego como imagen (los bloqueadores suelen dejar pasar imágenes). La comprobación lee el tema con EventSource, que funciona aunque fetch esté bloqueado */
+function ntfyLee(tema,msg){ return new Promise(res=>{ let es=null, t=null; const f=v=>{ try{ es&&es.close(); }catch(e){} clearTimeout(t); res(v); }; t=setTimeout(()=>f(false),7000);
+  try{ es=new EventSource('https://ntfy.sh/'+tema+'/sse?poll=1&since=2m'); }catch(e){ f(false); return; }
+  es.onmessage=ev=>{ try{ const m=JSON.parse(ev.data); if(m.event==='message'&&m.message===msg) f(true); }catch(e){} }; es.onerror=()=>setTimeout(()=>f(false),400); }); }
 async function ntfyPub(tema,msg,verifica){
-  let e1='';
-  try{ const r=await fetch('https://ntfy.sh/'+tema,{method:'POST',headers:{'Content-Type':'text/plain'},body:msg}); if(r.ok) return 'post'; e1='HTTP '+r.status; }catch(e){ e1=e.message||'sin conexión'; }
+  let e1=''; try{ const r=await fetch('https://ntfy.sh/'+tema,{method:'POST',headers:{'Content-Type':'text/plain'},body:msg}); if(r.ok) return 'post'; e1='HTTP '+r.status; }catch(e){ e1=e.message||'sin conexión'; }
   const u='https://ntfy.sh/'+tema+'/publish?message='+encodeURIComponent(msg);
   if(u.length>7000) throw new Error('POST rechazado ('+e1+') y el mensaje es demasiado largo para la vía alternativa');
-  try{ await fetch(u,{mode:'no-cors',cache:'no-store'}); }catch(e){ throw new Error('POST rechazado ('+e1+') y la vía alternativa tampoco llega: no hay conexión con ntfy.sh desde este navegador'); }
-  if(verifica){
-    let ok=false; try{ const t=await (await fetch('https://ntfy.sh/'+tema+'/json?poll=1&since=2m',{cache:'no-store'})).text(); ok=t.split('\n').some(l=>{ try{ return JSON.parse(l).message===msg; }catch(e){ return false; } }); }catch(e){}
-    if(!ok) throw new Error('POST rechazado ('+e1+'); la vía alternativa no se pudo confirmar. ntfy.sh parece bloquear los envíos de este navegador');
-  }
-  return 'get'; }
+  const vias=[['GET',async()=>{ await fetch(u,{mode:'no-cors',cache:'no-store'}); }],['imagen',()=>new Promise(r=>{ const im=new Image(); im.onload=im.onerror=()=>r(); im.src=u; setTimeout(r,4000); })]];
+  const det=[];
+  for(const [n,f] of vias){ try{ await f(); }catch(e){ det.push(n+': '+(e.message||'falla')); continue; }
+    if(!verifica) return n; if(await ntfyLee(tema,msg)) return n; det.push(n+': no consta en el tema'); }
+  throw new Error('POST rechazado ('+e1+') y la vía alternativa tampoco se pudo confirmar ['+det.join(' · ')+']'); }
 const __CL={
   b64:u=>btoa(String.fromCharCode.apply(null,Array.from(u))),
   ub64:s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)),
@@ -2478,7 +2479,7 @@ const Claves=(function(){
         clave=''; ms(n?'Guardadas. Se usan desde ya (recarga el mapa de 3D-Driver si lo tienes abierto).':'No has escrito ninguna clave nueva.',!!n); }catch(e){ ms(e.message||'No se pudo guardar en este navegador.'); } };
     d.querySelector('#clBorrar').onclick=()=>{ if(!confirm('¿Quitar las claves guardadas en este navegador?')) return; try{ ['maptiler','tomtom','ocm'].forEach(k=>localStorage.removeItem('clave_'+k)); }catch(e){} clave=''; ms('Quitadas.',true); };
     d.querySelector('#clEnv').onclick=async()=>{ if(!__CL.valido(cod.value)){ ms('El código necesita 10 letras o números como mínimo.'); return; } ms('Enviando…',true);
-      try{ const v=await __CL.enviar(cod.value); ms('Enviadas (cifradas'+(v==='get'?', por la vía alternativa':'')+'). En el otro sitio pulsa Recibir; vale durante 10 minutos.',true); }catch(e){ ms('No se pudo enviar: '+e.message); } };
+      try{ const v=await __CL.enviar(cod.value); ms('Enviadas (cifradas'+(v!=='post'?', por la vía alternativa ('+v+')':'')+'). En el otro sitio pulsa Recibir; vale durante 10 minutos.',true); }catch(e){ ms('No se pudo enviar: '+e.message); } };
     d.querySelector('#clRec').onclick=async()=>{ if(!__CL.valido(cod.value)){ ms('El código necesita 10 letras o números como mínimo.'); return; } ms('Esperando las claves (2 min)… envíalas ahora desde el otro sitio.',true);
       try{ const v=await __CL.esperar(cod.value,120000); ['maptiler','tomtom','ocm'].forEach(k=>{ if(v[k]) localStorage.setItem('clave_'+k,v[k]); }); clave=''; try{ if(!localStorage.getItem('d3d.linkcode')) localStorage.setItem('d3d.linkcode',cod.value.trim()); }catch(e){}
         ms('Recibidas y guardadas.',true); }catch(e){ ms(e.message); } };
