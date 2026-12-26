@@ -181,6 +181,7 @@ body.real #gpsLuz{display:block}body.dash #gpsLuz{display:none!important}
 #dest input{flex:1;background:#101317;color:var(--txt);border:1px solid #2b323a;border-radius:10px;padding:11px 12px;font:600 16px system-ui}
 #dest button{background:#262c34;color:var(--txt);border:0;border-radius:10px;padding:11px 14px;font:600 15px system-ui}
 #destL{display:flex;flex-direction:column;gap:6px;margin-top:8px;max-height:45vh;overflow:auto}
+body.parOn #destL{max-height:none;overflow:visible}   /* en «añadir parada» solo hace scroll el panel entero (dos zonas con scroll anidadas no responden bien al tacto, sobre todo en la mitad del dashboard) */
 #destL button{text-align:left}
 /* dentro del dashboard dividido (?dash=1): el iframe ocupa TODA la pantalla y es transparente; la escena (carretera y coche) se desplaza a la derecha y se difumina por la izquierda sobre el mapa.
    Los paneles y la barra de llegada quedan centrados, a caballo entre los dos mapas; el nombre de la vía lo pinta el dashboard arriba en el centro; la cámara y los botones extra están en los ajustes del dashboard */
@@ -329,7 +330,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-26 · 21:45 · Compartir la ruta como enlace (Compartir de Android), sin pasar por ntfy';
+const VERSION='2026-12-26 · 22:15 · Añadir parada: cargadores primero y scroll de todo el panel (dashboard)';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -2073,7 +2074,7 @@ const Par=(function(){
     if(!destModo){ return; } H.style.display='block';
     const MM='<div class="pm"><span data-m="dir" class="'+(cm==='dir'?'on':'')+'">📍 Dirección</span><span data-m="carg" class="'+(cm==='carg'?'on':'')+'">⚡ Cargador en otra zona</span></div>'+(dest?'<div class="pm"><span data-sh="1">📤 Compartir ruta (WhatsApp, Bluetooth…)</span></div>':'');
     const HT=MM+(dest?('<div class="t">PARADAS DE TU RUTA · destino: '+h((dest.nombre||'').split(',')[0])+'</div>'+(VIAS.length?VIAS.map((v,i)=>'<span class="c" data-v="'+i+'"><b>'+(i+1)+'</b> '+h((v.nombre||'Parada').split(',')[0].slice(0,34))+' ✕</span>').join(''):'<div style="opacity:.7;margin:0 2px 6px">Aún sin paradas. Elige abajo o busca una dirección.</div>')):'<div class="t" style="color:#ff9f1c;opacity:1">Primero elige un destino: la parada se añade a esa ruta.</div>'); if(H._ht!==HT){ H._ht=HT; H.innerHTML=HT; } };   /* solo se redibuja si cambia, para no perder toques */
-  E.abre=()=>{ destModo=true; $('destQ').value=''; E.ph(); $('dest').style.display='block'; E.pinta(); listaDest([]); try{ if(cm==='dir') Carg.precarga(()=>{ if(destModo&&!$('destQ').value) listaDest([]); }); }catch(e){} };
+  E.abre=()=>{ destModo=true; document.body.classList.add('parOn'); $('destQ').value=''; E.ph(); $('dest').style.display='block'; E.pinta(); listaDest([]); try{ if(cm==='dir') Carg.precarga(()=>{ if(destModo&&!$('destQ').value) listaDest([]); }); }catch(e){} };
   /* cargadores en la lista del panel (solo sin texto en el buscador) */
   E.cargadores=(L,cab)=>{ let items=[]; try{ items=Carg.paraPar().slice(0,10); }catch(e){} if(!items.length) return 0; cab('⚡ CARGADORES '+(hayRuta()?'EN TU RUTA':'CERCA DE TI'));
     items.forEach(o=>{ const x=o.x, row=document.createElement('div'); row.style.cssText='display:flex;gap:6px'; const b=document.createElement('button'); b.style.flex='1'; b.innerHTML='<span class="parKw" style="background:'+o.col+'">'+(x.kwMax?Math.round(x.kwMax)+' kW':'—')+'</span>'+h(x.n)+(x.op&&x.op!==x.n?' · '+h(x.op):'')+'<br><small style="opacity:.65">'+h(o.txt)+'</small>';
@@ -2163,8 +2164,8 @@ function paraReal(){ real=false; document.body.classList.remove('conruta'); docu
 function guardaReciente(d){ try{ const n=(d.nombre||'').replace(/^🏠 /,''); let L=JSON.parse(localStorage.getItem('destinos_rec')||'[]').filter(r=>r&&r.lat&&!(Math.abs(r.lat-d.lat)<1e-4&&Math.abs(r.lon-d.lon)<1e-4)); L.unshift({nombre:n,lat:+d.lat,lon:+d.lon}); localStorage.setItem('destinos_rec',JSON.stringify(L.slice(0,12))); }catch(e){} }
 function fijaDest(d){ if(!d.desdeEnlace) Enlace.publicar(d,[]); guardaReciente(d); VIAS.length=0; if(d.vias) for(const v of d.vias) VIAS.push(v); guardaVias(); prevPend=true; try{ Prev.cierra(); }catch(e){} dest={lat:+d.lat,lon:+d.lon,nombre:d.nombre||''}; try{ localStorage.setItem('carriles_dest',JSON.stringify(dest)); }catch(e){} closeDest(); if(esc&&!esc.libre){ esc=null; LIBRE.t=-1e9; libreArranca(); } pedirRuta(); }
 let destModo=false;   /* true = el mismo panel de búsqueda sirve para AÑADIR PARADAS (Par.abre) en vez de elegir destino */
-function abreDest(){ destModo=false; $('destQ').placeholder='Buscar destino…'; $('parHd').style.display='none'; $('dest').style.display='block'; $('destQ').value=''; listaDest([]); $('destQ').focus(); }
-function closeDest(){ $('dest').style.display='none'; if(destModo){ destModo=false; $('destQ').placeholder='Buscar destino…'; $('parHd').style.display='none'; } }
+function abreDest(){ destModo=false; document.body.classList.remove('parOn'); $('destQ').placeholder='Buscar destino…'; $('parHd').style.display='none'; $('dest').style.display='block'; $('destQ').value=''; listaDest([]); $('destQ').focus(); }
+function closeDest(){ $('dest').style.display='none'; document.body.classList.remove('parOn'); if(destModo){ destModo=false; $('destQ').placeholder='Buscar destino…'; $('parHd').style.display='none'; } }
 const favLee=()=>{ try{ return JSON.parse(localStorage.getItem('favoritos')||'[]').filter(f=>f&&f.lat); }catch(e){ return []; } };
 const mismo=(a,b)=>Math.abs(a.lat-b.lat)<1e-4&&Math.abs(a.lon-b.lon)<1e-4;
 function favAlterna(it){ let F=favLee(); if(F.some(f=>mismo(f,it))) F=F.filter(f=>!mismo(f,it)); else F.unshift({nombre:it.nombre.replace(/^(🏠|⭐) /,''),lat:+it.lat,lon:+it.lon}); try{ localStorage.setItem('favoritos',JSON.stringify(F.slice(0,30))); }catch(e){} }
@@ -2177,11 +2178,11 @@ function listaDest(res){
     if(!destModo&&(!etq||etq!=='🏠 ')){ const h=document.createElement('button'); h.textContent='🏠'; h.title='Guardar como casa'; h.onclick=()=>{ try{ localStorage.setItem('casa_destino',JSON.stringify({nombre:it.nombre.split(' · ').slice(-1)[0],lat:it.lat,lon:it.lon})); }catch(e){} h.textContent='✓'; setTimeout(()=>listaDest(res),600); }; row.appendChild(h); }
     L.appendChild(row); };
   if(res.length){ res.forEach(it=>fila(it)); return; }
-  let n=0; const c=casaGuardada(); if(c){ fila({nombre:c.nombre||'Casa',lat:c.lat,lon:c.lon},'🏠 '); n++; }
+  let n=0; if(destModo) n+=Par.cargadores(L,cab);   /* al añadir parada, lo más habitual son los cargadores: van primero */
+  const c=casaGuardada(); if(c){ fila({nombre:c.nombre||'Casa',lat:c.lat,lon:c.lon},'🏠 '); n++; }
   if(F.length){ cab('FAVORITOS'); F.forEach(f=>fila(f,'⭐ ')); n+=F.length; }
   let R=[]; try{ R=JSON.parse(localStorage.getItem('destinos_rec')||'[]').filter(r=>r&&r.lat&&!esFav(r)&&!(c&&mismo(c,r))).slice(0,6); }catch(e){}
   if(R.length){ cab('RECIENTES'); R.forEach(r=>fila({nombre:r.nombre||r.name||(r.lat+','+r.lon),lat:r.lat,lon:r.lon})); n+=R.length; }
-  if(destModo) n+=Par.cargadores(L,cab);
   if(!n) L.textContent='Escribe para buscar…';
 }
 let tBus=0;
