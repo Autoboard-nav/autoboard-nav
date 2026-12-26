@@ -68,7 +68,8 @@ body.real #bCarg{display:block}body.dash #bCarg{display:none!important}
 #bPar{position:fixed;z-index:6;display:none;background:rgba(29,33,39,.94);color:var(--txt);border:1px solid #2b323a;border-radius:12px;padding:0;font:600 20px system-ui;min-width:46px;line-height:1}
 body.real #bPar{display:block}body.dash #bPar{display:none!important}body.cargAb #bPar{display:none!important}
 #bPar i{position:absolute;right:-5px;top:-6px;min-width:18px;height:18px;border-radius:9px;background:#ff9f1c;color:#111;font:800 11px/18px system-ui;font-style:normal;display:none;text-align:center}#bPar.n i{display:block}
-#parHd{display:none;margin-top:8px;font:600 13px system-ui}#parHd .t{font:700 12px system-ui;opacity:.7;margin:0 2px 5px}#parHd .c{display:inline-block;margin:0 6px 6px 0;padding:7px 10px;border-radius:999px;background:#3a2a10;border:1px solid #ff9f1c;color:var(--txt)}#parHd .c b{color:#ff9f1c}
+#parHd{display:none;margin-top:8px;font:600 13px system-ui}#parHd .t{font:700 12px system-ui;opacity:.7;margin:0 2px 5px}#parHd .c{display:inline-block;margin:0 6px 6px 0;padding:7px 10px;border-radius:999px;background:rgba(255,159,28,.2);border:1px solid #ff9f1c;color:inherit}#parHd .c b{color:#ff9f1c}#parHd .pm{display:flex;gap:6px;margin-bottom:8px}#parHd .pm span{flex:1;text-align:center;padding:9px 6px;border-radius:10px;background:rgba(128,128,128,.16);border:1px solid rgba(128,128,128,.45);color:inherit;font:700 13px system-ui}#parHd .pm span.on{background:#ff9f1c;border-color:#ff9f1c;color:#111}
+.zch{display:inline-block;margin:6px 6px 0 0;padding:7px 11px;border-radius:999px;background:rgba(128,128,128,.16);border:1px solid rgba(128,128,128,.45);color:inherit;font:600 13px system-ui}.zch.on{background:#1f9d55;border-color:#1f9d55;color:#fff}.zinf{opacity:.7;font:600 12px system-ui;margin:8px 2px 4px}
 .parKw{display:inline-block;min-width:44px;text-align:center;border-radius:7px;padding:2px 6px;margin-right:8px;font:800 12px system-ui;color:#fff}
 #bCarg.on{background:#1f9d55;border-color:#1f9d55;color:#fff}
 #cg{display:none;position:fixed;right:max(10px,env(safe-area-inset-right));top:calc(max(10px,env(safe-area-inset-top)) + 58px);height:calc(100vh - max(10px,env(safe-area-inset-top)) - 58px - max(10px,env(safe-area-inset-bottom)) - 66px);width:min(31vw,285px);z-index:7;flex-direction:column;background:var(--card);color:var(--txt);border-radius:18px;box-shadow:0 4px 18px rgba(0,0,0,.5);overflow:hidden;font:13px/1.3 system-ui}
@@ -325,7 +326,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-26 · 17:30 · Las paradas viajan por el código de enlace igual que el destino';
+const VERSION='2026-12-26 · 18:30 · Paradas: buscar cargadores de otra zona (ej. Tesla en Valladolid)';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -2047,7 +2048,16 @@ const Carg=(function(){
   /* para el panel de paradas: cargadores ya cargados (en ruta o cercanos), sin abrir el panel de cargadores */
   const paraPar=()=>{ let L=lista.filter(x=>x.oper!==false); if(modo==='ruta') L=L.filter(x=>x.s!=null&&x.s>=sCoche-60&&x.off<=1500).sort((a,b)=>a.s-b.s); else L.sort((a,b)=>(a.d==null?1e12:a.d)-(b.d==null?1e12:b.d)); return L.map(x=>({x,txt:distTxt(x),col:colKw(x.kwMax)})); };
   const precarga=async cb=>{ try{ await carga(false); }catch(e){} if(cb) cb(); };
-  return {abre,cierra,paraPar,precarga,estado:()=>({ab,n:lista.length,sel,modo,filtro})};
+  /* búsqueda libre en una zona lejana (para organizar rutas largas): cargadores a <km> km de un punto, con su posición respecto a la ruta */
+  const zonaC={};
+  async function zona(lat,lon,km){ const ck=lat.toFixed(2)+','+lon.toFixed(2)+','+km; if(zonaC[ck]&&performance.now()-zonaC[ck].t<600000) return zonaC[ck].L;
+    const key=await llave(); if(!key) throw new Error('falta la clave de OpenChargeMap (Ajustes → Sistema → Claves API)');
+    const j=await trae('https://api.openchargemap.io/v3/poi/?output=json&compact=false&verbose=false&maxresults=250&key='+encodeURIComponent(key)+'&latitude='+lat.toFixed(5)+'&longitude='+lon.toFixed(5)+'&distance='+km+'&distanceunit=KM');
+    const ruta=hayRuta(), o=ruta&&esc.origen, P=ruta&&esc.ruta.pts, C=ruta&&esc.ruta.cum;
+    const L=(Array.isArray(j)?j:[]).map(norm).filter(Boolean).filter(x=>x.oper!==false).map(x=>{ x.dz=dKm(lat,lon,x.lat,x.lon); x.sz=null; x.offz=null; x.tesla=/tesla|supercharger/i.test((x.op||'')+' '+(x.n||''));
+      if(ruta){ const q=aXY(x.lat,x.lon,o); let b=1e12,bi=-1; for(let i=0;i<P.length;i+=8){ const d=(P[i][0]-q[0])**2+(P[i][1]-q[1])**2; if(d<b){ b=d; bi=i; } } if(bi>=0){ x.sz=C[bi]; x.offz=Math.sqrt(b); } } return x; });
+    zonaC[ck]={t:performance.now(),L}; return L; }
+  return {abre,cierra,paraPar,precarga,zona,estado:()=>({ab,n:lista.length,sel,modo,filtro})};
 })();
 /* ===== paradas: botón 📍 junto al de cargadores (y en el dashboard). Mismo panel de búsqueda que el destino, en modo «añadir parada»: dirección nueva, favoritos, recientes o cargadores de tu ruta ===== */
 let viasHook=null; function viasCambiadas(){ try{ Par.pinta(); }catch(e){} if(viasHook){ try{ viasHook(); }catch(e){} } }
@@ -2057,18 +2067,45 @@ const Par=(function(){
   function sDe(lat,lon){ if(!hayRuta()) return 1e12; const q=aXY(lat,lon,esc.origen), P=esc.ruta.pts, C=esc.ruta.cum; let b=1e12,bi=0; for(let i=0;i<P.length;i+=4){ const d=(P[i][0]-q[0])**2+(P[i][1]-q[1])**2; if(d<b){ b=d; bi=i; } } return C[bi]; }
   E.pinta=()=>{ const H=$('parHd'), n=VIAS.length, b=$('bPar'); if(b){ b.classList.toggle('n',n>0); b.querySelector('i').textContent=n; }
     if(!destModo){ return; } H.style.display='block';
-    H.innerHTML=dest?('<div class="t">PARADAS DE TU RUTA · destino: '+h((dest.nombre||'').split(',')[0])+'</div>'+(VIAS.length?VIAS.map((v,i)=>'<span class="c" data-v="'+i+'"><b>'+(i+1)+'</b> '+h((v.nombre||'Parada').split(',')[0].slice(0,34))+' ✕</span>').join(''):'<div style="opacity:.7;margin:0 2px 6px">Aún sin paradas. Elige abajo o busca una dirección.</div>')):'<div class="t" style="color:#ff9f1c;opacity:1">Primero elige un destino: la parada se añade a esa ruta.</div>'; };
-  E.abre=()=>{ destModo=true; $('destQ').value=''; $('destQ').placeholder='Añadir parada: buscar dirección…'; $('dest').style.display='block'; E.pinta(); listaDest([]); try{ Carg.precarga(()=>{ if(destModo&&!$('destQ').value) listaDest([]); }); }catch(e){} };
+    const MM='<div class="pm"><span data-m="dir" class="'+(cm==='dir'?'on':'')+'">📍 Dirección</span><span data-m="carg" class="'+(cm==='carg'?'on':'')+'">⚡ Cargador en otra zona</span></div>';
+    const HT=MM+(dest?('<div class="t">PARADAS DE TU RUTA · destino: '+h((dest.nombre||'').split(',')[0])+'</div>'+(VIAS.length?VIAS.map((v,i)=>'<span class="c" data-v="'+i+'"><b>'+(i+1)+'</b> '+h((v.nombre||'Parada').split(',')[0].slice(0,34))+' ✕</span>').join(''):'<div style="opacity:.7;margin:0 2px 6px">Aún sin paradas. Elige abajo o busca una dirección.</div>')):'<div class="t" style="color:#ff9f1c;opacity:1">Primero elige un destino: la parada se añade a esa ruta.</div>'); if(H._ht!==HT){ H._ht=HT; H.innerHTML=HT; } };   /* solo se redibuja si cambia, para no perder toques */
+  E.abre=()=>{ destModo=true; $('destQ').value=''; E.ph(); $('dest').style.display='block'; E.pinta(); listaDest([]); try{ if(cm==='dir') Carg.precarga(()=>{ if(destModo&&!$('destQ').value) listaDest([]); }); }catch(e){} };
   /* cargadores en la lista del panel (solo sin texto en el buscador) */
   E.cargadores=(L,cab)=>{ let items=[]; try{ items=Carg.paraPar().slice(0,10); }catch(e){} if(!items.length) return 0; cab('⚡ CARGADORES '+(hayRuta()?'EN TU RUTA':'CERCA DE TI'));
     items.forEach(o=>{ const x=o.x, row=document.createElement('div'); row.style.cssText='display:flex;gap:6px'; const b=document.createElement('button'); b.style.flex='1'; b.innerHTML='<span class="parKw" style="background:'+o.col+'">'+(x.kwMax?Math.round(x.kwMax)+' kW':'—')+'</span>'+h(x.n)+(x.op&&x.op!==x.n?' · '+h(x.op):'')+'<br><small style="opacity:.65">'+h(o.txt)+'</small>';
       b.onclick=()=>E.anade({id:x.id,nombre:x.n+(x.op&&x.op!==x.n?' · '+x.op:''),lat:x.lat,lon:x.lon}); row.appendChild(b); L.appendChild(row); }); return items.length; };
+  /* modo «cargador en otra zona»: se escribe una ciudad (p. ej. Valladolid) y salen sus cargadores, los más potentes primero */
+  let cm='dir', zonas=[], zi=0, zL=null, zF=1, zMsg='', zTok=0;
+  const FZ=[['Todos',0],['≥50 kW',50],['≥150 kW',150],['Tesla','t']];
+  E.modo=()=>!!(destModo&&cm==='carg');
+  E.ph=()=>{ $('destQ').placeholder=cm==='carg'?'Ciudad o zona (ej. Valladolid, Tesla Burgos)…':'Añadir parada: buscar dirección…'; };
+  E.zonaUI=()=>{ const L=$('destL'); L.innerHTML=''; const add=(html,cls)=>{ const d=document.createElement('div'); if(cls) d.className=cls; d.innerHTML=html; L.appendChild(d); return d; };
+    if(!zonas.length){ add(zMsg?h(zMsg):'Escribe la ciudad o zona donde quieres parar (ej. «Valladolid» o «Tesla Burgos») y verás sus cargadores en un radio de 25 km, los más potentes primero.','zinf'); return; }
+    add(zonas.map((z,i)=>'<span class="zch'+(i===zi?' on':'')+'" data-z="'+i+'">'+h((z=>{ const P=z.nombre.split(',').map(t=>t.trim()); return P[0].slice(0,22)+(P.length>1?' · '+P[P.length-1].slice(0,14):''); })(z))+'</span>').join('')+'<br>'+FZ.map((f,i)=>'<span class="zch'+(i===zF?' on':'')+'" data-f="'+i+'">'+f[0]+'</span>').join(''));
+    if(!zL){ add(h(zMsg||'Buscando cargadores…'),'zinf'); return; }
+    const f=FZ[zF][1]; let V=zL.filter(x=>f==='t'?x.tesla:(x.kwMax||0)>=f).sort((a,b)=>(b.kwMax||0)-(a.kwMax||0)||a.dz-b.dz).slice(0,40);
+    add(V.length?(V.length+(V.length===1?' cargador':' cargadores')+' a menos de 25 km de '+h(zonas[zi].nombre.split(',')[0])+(hayRuta()?' · ordenados por potencia':'')):'Ninguno con ese filtro en 25 km. Prueba «Todos» u otra zona.','zinf'); window._zV=V;
+    V.forEach((x,i)=>{ const ya=VIAS.some(v=>Math.abs(v.lat-x.lat)<1e-4&&Math.abs(v.lon-x.lon)<1e-4), col=x.kwMax>=150?'#a259ff':x.kwMax>=50?'#1f9d55':x.kwMax>=22?'#2f7bff':'#7b8794';
+      const inf=fmtDist(x.dz)+' del centro'+(x.pts?' · '+x.pts+' puntos':'')+(x.tesla?' · Tesla':'')+(x.sz!=null?(x.offz<=3000?' · en tu ruta, a '+fmtDist(Math.max(0,x.sz-sCoche))+' de ti':' · a '+fmtDist(x.offz)+' de tu ruta'):'');
+      const row=document.createElement('div'); row.style.cssText='display:flex;gap:6px'; const b=document.createElement('button'); b.style.flex='1'; b.dataset.c=i;
+      b.innerHTML=(ya?'✓ ':'')+'<span class="parKw" style="background:'+col+'">'+(x.kwMax?Math.round(x.kwMax)+' kW':'—')+'</span>'+h(x.n)+(x.op&&x.op!==x.n?' · '+h(x.op):'')+'<br><small style="opacity:.65">'+h(inf)+'</small>'; row.appendChild(b); L.appendChild(row); }); };
+  async function cargaZona(i){ const tok=++zTok; zi=i; zL=null; zMsg='Buscando cargadores…'; E.zonaUI(); const z=zonas[i];
+    try{ const r=await Carg.zona(z.lat,z.lon,25); if(tok!==zTok) return; zL=r; zMsg=''; }catch(e){ if(tok!==zTok) return; zL=[]; zMsg='No se pudo cargar: '+(e.name==='AbortError'?'tiempo agotado':e.message); }
+    if(E.modo()) E.zonaUI(); }
+  E.buscaZona=async q=>{ const tok=++zTok; if(/tesla|supercarg|supercharger/i.test(q)) zF=3;
+    const nom=q.replace(/\b(tesla|supercargadores?|superchargers?|cargadores?|ionity|zunder|iberdrola|repsol)\b/ig,'').replace(/\s+/g,' ').trim(); if(nom.length<3) return;
+    zonas=[]; zL=null; zMsg='Buscando zona…'; E.zonaUI();
+    try{ const k=await claveTT(); const r=await (await fetch('https://api.tomtom.com/search/2/search/'+encodeURIComponent(nom)+'.json?key='+k+'&language=es-ES&limit=4&idxSet=Geo')).json(); if(tok!==zTok) return;
+      zonas=(r.results||[]).filter(x=>x.position).map(x=>({nombre:(x.address&&x.address.freeformAddress)||nom,lat:x.position.lat,lon:x.position.lon})); }catch(e){ zMsg='No se pudo buscar la zona'; }
+    if(!zonas.length){ if(zMsg==='Buscando zona…') zMsg='Sin resultados para esa zona'; E.zonaUI(); return; } cargaZona(0); };
+  $('destL').addEventListener('click',e=>{ if(!E.modo()) return; const z=e.target.closest('[data-z]'), f=e.target.closest('[data-f]'), c=e.target.closest('[data-c]');
+    if(z){ cargaZona(+z.dataset.z); } else if(f){ zF=+f.dataset.f; E.zonaUI(); } else if(c){ const x=(window._zV||[])[+c.dataset.c]; if(x) E.anade({id:x.id,nombre:x.n+(x.op&&x.op!==x.n?' · '+x.op:''),lat:x.lat,lon:x.lon}); } });
   E.anade=(it)=>{ if(!dest){ avisa('Primero elige un destino: la parada se añade a esa ruta'); return; }
     if(VIAS.some(v=>Math.abs(v.lat-it.lat)<1e-4&&Math.abs(v.lon-it.lon)<1e-4)){ avisa('Esa parada ya está'); return; } if(VIAS.length>=20){ avisa('Máximo 20 paradas'); return; }
     const nom=String(it.nombre||'Parada').replace(/^(🏠|⭐) /,''); VIAS.push({id:it.id||('p'+Date.now()),lat:+it.lat,lon:+it.lon,nombre:nom,s:sDe(it.lat,it.lon)}); VIAS.sort((p,q)=>p.s-q.s); guardaVias();
-    avisa('Parada añadida · '+nom.split(',')[0]+' · recalculando…'); ultRuta=-1e9; pedirRuta(); viasCambiadas(); E.pinta(); };
+    avisa('Parada añadida · '+nom.split(',')[0]+' · recalculando…'); ultRuta=-1e9; pedirRuta(); viasCambiadas(); E.pinta(); if(E.modo()) E.zonaUI(); };
   E.quita=(i)=>{ if(!VIAS[i]) return; const n=VIAS[i].nombre; VIAS.splice(i,1); guardaVias(); avisa('Parada quitada · recalculando…'); ultRuta=-1e9; pedirRuta(); viasCambiadas(); E.pinta(); };
-  $('parHd').addEventListener('click',e=>{ const c=e.target.closest('[data-v]'); if(c) E.quita(+c.dataset.v); });
+  $('parHd').addEventListener('click',e=>{ const m=e.target.closest('[data-m]'); if(m){ cm=m.dataset.m; $('destQ').value=''; E.ph(); E.pinta(); listaDest([]); $('destQ').focus(); return; } const c=e.target.closest('[data-v]'); if(c) E.quita(+c.dataset.v); });
   /* el botón se coloca a la izquierda del de cargadores (mismo tamaño, que es el de Ajustes) */
   function pos(){ const t=$('bMas'), b=$('bPar'); if(!t||!b) return; const r=t.getBoundingClientRect(); if(!r.width) return; const a=$('bAj').getBoundingClientRect(); let w=r.width, hh=r.height; if(a.width){ w=a.width; hh=a.height; b.style.width=Math.round(w)+'px'; b.style.height=Math.round(hh)+'px'; }
     let l=Math.round(r.left-w-8); if(l<6) l=Math.round(r.left+w+8); b.style.left=l+'px'; b.style.bottom=Math.round(innerHeight-r.top+8)+'px'; }
@@ -2123,6 +2160,7 @@ const favLee=()=>{ try{ return JSON.parse(localStorage.getItem('favoritos')||'[]
 const mismo=(a,b)=>Math.abs(a.lat-b.lat)<1e-4&&Math.abs(a.lon-b.lon)<1e-4;
 function favAlterna(it){ let F=favLee(); if(F.some(f=>mismo(f,it))) F=F.filter(f=>!mismo(f,it)); else F.unshift({nombre:it.nombre.replace(/^(🏠|⭐) /,''),lat:+it.lat,lon:+it.lon}); try{ localStorage.setItem('favoritos',JSON.stringify(F.slice(0,30))); }catch(e){} }
 function listaDest(res){
+  if(destModo&&Par.modo()){ Par.zonaUI(); return; }
   const L=$('destL'); L.innerHTML=''; const F=favLee(); const esFav=it=>F.some(f=>mismo(f,it));
   const cab=txt=>{ const h=document.createElement('div'); h.textContent=txt; h.style.cssText='font:700 12px system-ui;opacity:.6;margin:8px 2px 0'; L.appendChild(h); };
   const fila=(it,etq)=>{ const row=document.createElement('div'); row.style.cssText='display:flex;gap:6px'; const b=document.createElement('button'); b.textContent=(etq||'')+it.nombre; b.style.flex='1'; b.onclick=()=>destModo?Par.anade(it):fijaDest(it); row.appendChild(b);
@@ -2138,7 +2176,8 @@ function listaDest(res){
   if(!n) L.textContent='Escribe para buscar…';
 }
 let tBus=0;
-$('destQ').oninput=()=>{ clearTimeout(tBus); const q=$('destQ').value.trim(); if(q.length<3){ listaDest([]); return; }
+$('destQ').oninput=()=>{ clearTimeout(tBus); const q=$('destQ').value.trim(); if(destModo&&Par.modo()){ if(q.length>=3) tBus=setTimeout(()=>Par.buscaZona(q),500); else Par.zonaUI(); return; }
+  if(q.length<3){ listaDest([]); return; }
   tBus=setTimeout(async()=>{ try{ const k=await claveTT(); const bias=fix?'&lat='+fix.lat.toFixed(4)+'&lon='+fix.lon.toFixed(4):'';
     const r=await (await fetch('https://api.tomtom.com/search/2/search/'+encodeURIComponent(q)+'.json?key='+k+'&language=es-ES&limit=6'+bias)).json();
     listaDest((r.results||[]).map(x=>({nombre:((x.poi&&x.poi.name)?x.poi.name+' · ':'')+((x.address&&x.address.freeformAddress)||''),lat:x.position.lat,lon:x.position.lon}))); }catch(e){ $('destL').textContent='Sin resultados'; } },400); };
