@@ -328,7 +328,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-26 · 19:00 · Barra inferior: tiempo y distancia a la próxima parada';
+const VERSION='2026-12-26 · 20:15 · Envío a ntfy con vía alternativa si el POST falla';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -2400,6 +2400,18 @@ const claveUsuario=n=>{ try{ return (localStorage.getItem('clave_'+n)||'').trim(
 async function clavesAct(){ const v={}; ['maptiler','tomtom','ocm'].forEach(k=>{ const x=claveUsuario(k); if(x) v[k]=x; });
   if(!v.tomtom||!v.maptiler||!v.ocm){ try{ const t=await (await fetch('../index.html')).text(); [['maptiler',/maptiler:'([^']+)'/],['tomtom',/tomtom:'([^']+)'/],['ocm',/ocm:'([^']+)'/]].forEach(([k,re])=>{ if(!v[k]){ const m=t.match(re); if(m) v[k]=m[1]; } }); }catch(e){} }
   return v; }
+/* envío a ntfy con respaldo: primero POST normal; si el navegador lo rechaza ("Failed to fetch"), GET /publish?message= (sin cabecera Origin) y se comprueba que el mensaje consta en el tema */
+async function ntfyPub(tema,msg,verifica){
+  let e1='';
+  try{ const r=await fetch('https://ntfy.sh/'+tema,{method:'POST',headers:{'Content-Type':'text/plain'},body:msg}); if(r.ok) return 'post'; e1='HTTP '+r.status; }catch(e){ e1=e.message||'sin conexión'; }
+  const u='https://ntfy.sh/'+tema+'/publish?message='+encodeURIComponent(msg);
+  if(u.length>7000) throw new Error('POST rechazado ('+e1+') y el mensaje es demasiado largo para la vía alternativa');
+  try{ await fetch(u,{mode:'no-cors',cache:'no-store'}); }catch(e){ throw new Error('POST rechazado ('+e1+') y la vía alternativa tampoco llega: no hay conexión con ntfy.sh desde este navegador'); }
+  if(verifica){
+    let ok=false; try{ const t=await (await fetch('https://ntfy.sh/'+tema+'/json?poll=1&since=2m',{cache:'no-store'})).text(); ok=t.split('\n').some(l=>{ try{ return JSON.parse(l).message===msg; }catch(e){ return false; } }); }catch(e){}
+    if(!ok) throw new Error('POST rechazado ('+e1+'); la vía alternativa no se pudo confirmar. ntfy.sh parece bloquear los envíos de este navegador');
+  }
+  return 'get'; }
 const __CL={
   b64:u=>btoa(String.fromCharCode.apply(null,Array.from(u))),
   ub64:s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)),
@@ -2413,8 +2425,7 @@ const __CL={
     if(!v.maptiler||!v.tomtom) throw new Error('Este dispositivo no tiene claves de MapTiler y TomTom que enviar.');
     const salt=crypto.getRandomValues(new Uint8Array(16)), iv=crypto.getRandomValues(new Uint8Array(12)), k=await __CL.clave(c,salt);
     const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},k,new TextEncoder().encode(JSON.stringify(v))));
-    const r=await fetch('https://ntfy.sh/'+await __CL.tema(c),{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({v:1,d:__CL.dev(),s:__CL.b64(salt),i:__CL.b64(iv),c:__CL.b64(ct)})});
-    if(!r.ok) throw new Error('ntfy HTTP '+r.status);
+    return await ntfyPub(await __CL.tema(c),JSON.stringify({v:1,d:__CL.dev(),s:__CL.b64(salt),i:__CL.b64(iv),c:__CL.b64(ct)}),true);
   },
   /* escucha el tema cifrado hasta recibir unas claves de OTRO dispositivo (de los últimos 10 min) o agotar el tiempo */
   esperar(c,ms){
@@ -2467,7 +2478,7 @@ const Claves=(function(){
         clave=''; ms(n?'Guardadas. Se usan desde ya (recarga el mapa de 3D-Driver si lo tienes abierto).':'No has escrito ninguna clave nueva.',!!n); }catch(e){ ms(e.message||'No se pudo guardar en este navegador.'); } };
     d.querySelector('#clBorrar').onclick=()=>{ if(!confirm('¿Quitar las claves guardadas en este navegador?')) return; try{ ['maptiler','tomtom','ocm'].forEach(k=>localStorage.removeItem('clave_'+k)); }catch(e){} clave=''; ms('Quitadas.',true); };
     d.querySelector('#clEnv').onclick=async()=>{ if(!__CL.valido(cod.value)){ ms('El código necesita 10 letras o números como mínimo.'); return; } ms('Enviando…',true);
-      try{ await __CL.enviar(cod.value); ms('Enviadas (cifradas). En el otro sitio pulsa Recibir; vale durante 10 minutos.',true); }catch(e){ ms('No se pudo enviar: '+e.message); } };
+      try{ const v=await __CL.enviar(cod.value); ms('Enviadas (cifradas'+(v==='get'?', por la vía alternativa':'')+'). En el otro sitio pulsa Recibir; vale durante 10 minutos.',true); }catch(e){ ms('No se pudo enviar: '+e.message); } };
     d.querySelector('#clRec').onclick=async()=>{ if(!__CL.valido(cod.value)){ ms('El código necesita 10 letras o números como mínimo.'); return; } ms('Esperando las claves (2 min)… envíalas ahora desde el otro sitio.',true);
       try{ const v=await __CL.esperar(cod.value,120000); ['maptiler','tomtom','ocm'].forEach(k=>{ if(v[k]) localStorage.setItem('clave_'+k,v[k]); }); clave=''; try{ if(!localStorage.getItem('d3d.linkcode')) localStorage.setItem('d3d.linkcode',cod.value.trim()); }catch(e){}
         ms('Recibidas y guardadas.',true); }catch(e){ ms(e.message); } };
@@ -2485,7 +2496,7 @@ const Enlace=(function(){
   E.pinta=()=>{ const el=$('enlEst'); if(el) el.textContent=E.estado||'Sin código'; };
   /* el mensaje lleva destino (n, la, lo, igual que siempre: 3D-Driver y compañía lo entienden) y, solo de Carriles, las paradas en «v» */
   E.publicar=(p,vias)=>{ if(!E.valido()||!p||!isFinite(p.lat)||!isFinite(p.lon)) return;
-    fetch(BASE+E.topic(),{method:'POST',body:JSON.stringify({d:E.device,n:p.nombre||'Destino',la:+p.lat,lo:+p.lon,v:(vias||[]).map(v=>({n:v.nombre||'Parada',la:+v.lat,lo:+v.lon,i:v.id}))}),headers:{'Content-Type':'text/plain'}}).catch(()=>{}); };
+    ntfyPub(E.topic(),JSON.stringify({d:E.device,n:p.nombre||'Destino',la:+p.lat,lo:+p.lon,v:(vias||[]).map(v=>({n:v.nombre||'Parada',la:+v.lat,lo:+v.lon,i:v.id}))}),false).catch(()=>{}); };
   E.aplicando=false;
   E.publicarParadas=()=>{ if(dest) E.publicar(dest,VIAS); };
   E.recibe=(j)=>{ const tieneV=Array.isArray(j.v), vs=tieneV?j.v.filter(q=>q&&isFinite(q.la)&&isFinite(q.lo)).slice(0,20).map(q=>({id:q.i||('p'+Math.round(q.la*1e4)+'_'+Math.round(q.lo*1e4)),lat:+q.la,lon:+q.lo,nombre:String(q.n||'Parada'),s:0})):[];
