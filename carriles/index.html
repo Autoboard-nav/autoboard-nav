@@ -39,6 +39,20 @@ html,body{touch-action:pan-x pan-y;margin:0;height:100%;background:var(--bg);col
 #avTramo .trb i{display:block;height:100%;background:#ff9f1c;width:0;transition:width .4s linear}
 #avTramo.mal .trb i{background:#e23a3a}#avTramo.mal .tr1 i{color:#ff6b5e}
 #bCarg{position:fixed;z-index:6;display:none;background:rgba(29,33,39,.94);color:var(--txt);border:1px solid #2b323a;border-radius:12px;padding:0;font:600 20px system-ui;min-width:46px;line-height:1}
+/* vista previa de rutas: al elegir destino, las alternativas sobre el mapa con cuenta atrás; si no tocas nada se queda la principal */
+#pv{display:none;position:fixed;inset:0;z-index:40;background:#1b2027;touch-action:none}body.pvAb #pv{display:block}
+#pvc{position:absolute;inset:0;width:100%;height:100%}
+#pvTop{position:absolute;left:0;right:0;top:0;padding:max(10px,env(safe-area-inset-top)) 12px 8px;background:linear-gradient(rgba(20,24,28,.88),rgba(20,24,28,0));color:#fff;font:800 14px system-ui;display:flex;gap:10px;align-items:center;pointer-events:none}
+#pvTop b{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pvBar{position:absolute;left:0;top:0;height:4px;background:#1db954;width:100%;transform-origin:left;pointer-events:none}
+#pvL{position:absolute;left:8px;right:8px;bottom:max(8px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:6px}
+.pvR{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:14px;background:rgba(29,33,39,.94);color:#eef1f5;border:2px solid transparent;font:600 13px system-ui}
+.pvR.sel{border-color:var(--c);background:rgba(36,42,50,.97)}
+.pvR i{width:14px;height:14px;border-radius:50%;background:var(--c);flex:none}
+.pvR div{flex:1;min-width:0}.pvR b{display:block;font-size:16px}.pvR small{display:block;color:#aab4c0;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pvR em{font-style:normal;font-weight:800;color:#ffb020;font-size:12px}
+#pv.land #pvL{left:auto;top:52px;width:min(42vw,380px);justify-content:flex-end}
+#pvAcc{display:flex;gap:8px}#pvAcc button{flex:1;height:44px;border:0;border-radius:12px;font:800 15px system-ui;color:#fff;background:#1f63ee}#pvAcc #pvX{flex:none;width:52px;background:#4a5563}
 body.real #bCarg{display:block}body.dash #bCarg{display:none!important}
 #bCarg.on{background:#1f9d55;border-color:#1f9d55;color:#fff}
 #cg{display:none;position:fixed;right:max(10px,env(safe-area-inset-right));top:calc(max(10px,env(safe-area-inset-top)) + 58px);height:calc(100vh - max(10px,env(safe-area-inset-top)) - 58px - max(10px,env(safe-area-inset-bottom)) - 66px);width:min(31vw,285px);z-index:7;flex-direction:column;background:var(--card);color:var(--txt);border-radius:18px;box-shadow:0 4px 18px rgba(0,0,0,.5);overflow:hidden;font:13px/1.3 system-ui}
@@ -257,6 +271,7 @@ body.dash #limite{left:50%;transform:translateX(-50%);bottom:max(62px,calc(env(s
   <div class="fila"><span>Estado</span><b id="aEst" style="font-size:.8em;text-align:right"></b></div>
   <div class="fila"><span>OpenStreetMap</span><b id="aOsm" style="font-size:.8em;text-align:right">—</b></div>
   <div class="fila"><span>Versión</span><b id="verV" style="font-size:.8em"></b></div>
+  <div class="fila"><span>Vista previa de rutas al elegir destino: segundos para decidir (0 = no mostrar; si no tocas nada va la principal)</span><button id="aPrev"></button></div>
   <div class="fila"><span>Rutas habituales: aprende por qué calles vas y las prefiere si no tardas más de 5 min</span><button id="aHabit">Sí</button></div>
   <div class="fila"><span>Olvidar las calles aprendidas</span><button id="aHabitBorra">Olvidar</button></div>
   <div class="fila"><span>Claves API (TomTom, MapTiler…) y pasarlas por código</span><button id="aClaves">Claves</button></div>
@@ -292,7 +307,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-25 · 22:30 · Luz de GPS junto a la lupa (verde/naranja/roja) y botón de cargadores cuadrado';
+const VERSION='2026-12-26 · 13:00 · Vista previa de rutas con cuenta atrás al elegir destino';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -1392,6 +1407,50 @@ const Habit=(()=>{ const K='carriles_habit', CEL=0.0003, CLO=CEL/0.73, TOL=300, 
   return {aprende,elige,metros,n:()=>Object.keys(M).length,olvida:()=>{ M={}; visto=new Set(); sucio=false; try{ localStorage.removeItem(K); }catch(e){} },guarda,activo,_M:()=>M};
 })();
 function rutaPts(){ return [fix,...VIAS,dest].map(q=>q.lat.toFixed(6)+','+q.lon.toFixed(6)).join(':'); }   /* TomTom admite paradas intermedias separadas por «:» */
+/* ===== vista previa de rutas: alternativas de TomTom sobre el mapa con cuenta atrás. Solo tras elegir destino (no en recálculos), parado o despacio ===== */
+let prevPend=false;
+const Prev=(function(){
+  let land=false,MW=0,cv=null,g=null,W=0,H=0,dpr=Math.min(2,window.devicePixelRatio||1),R=[],sel=0,vista=null,fin=null,tmr=0,t0=0,dur=0,pausa=false,sucio=false,raf=0; const cache=new Map(), ptrs=new Map(); let movido=false;
+  const COL=['#2f7bff','#1db954','#ff9f1c'], dia=()=>document.body.classList.contains('dia'), sty=()=>dia()?'streets-v2':'streets-v2-dark';
+  const wx=(lo,z)=>(lo+180)/360*256*Math.pow(2,z), wy=(la,z)=>{ const r=la*Math.PI/180; return (1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*256*Math.pow(2,z); };
+  function geom(rt){ const out=[]; for(const l of (rt.legs||[])) for(const q of (l.points||[])) out.push([q.latitude,q.longitude]); return out; }
+  function via(rt){ const I=(rt.guidance&&rt.guidance.instructions)||[], tot=(rt.summary||{}).lengthInMeters||0, m={}; for(let i=0;i<I.length;i++){ const a=I[i], b=I[i+1], d=((b?b.routeOffsetInMeters:tot)-(a.routeOffsetInMeters||0)); if(!(d>0)) continue; const n=(a.roadNumbers&&a.roadNumbers[0])||a.street||''; if(n) m[n]=(m[n]||0)+d; }
+    let best='',bd=0; for(const k in m) if(m[k]>bd){ bd=m[k]; best=k; } return best; }
+  function info(rt,i,hab){ const sm=rt.summary||{}, min=Math.round((sm.travelTimeInSeconds||0)/60), km=(sm.lengthInMeters||0)/1000, dl=Math.round((sm.trafficDelayInSeconds||0)/60); return {pts:geom(rt),min,km,dl,via:via(rt),hab}; }
+  function crea(){ const d=document.createElement('div'); d.id='pv'; d.innerHTML='<canvas id="pvc"></canvas><div id="pvBar"></div><div id="pvTop"><b id="pvT"></b></div><div id="pvL"></div>'; document.body.appendChild(d); cv=$('pvc'); g=cv.getContext('2d');
+    cv.addEventListener('pointerdown',e=>{ ptrs.set(e.pointerId,[e.clientX,e.clientY]); try{ cv.setPointerCapture(e.pointerId); }catch(_){} movido=false; pausar(); });
+    cv.addEventListener('pointermove',e=>{ const q=ptrs.get(e.pointerId); if(!q||!vista) return; const nx=e.clientX, ny=e.clientY, dx=nx-q[0], dy=ny-q[1]; if(ptrs.size===1){ if(!movido&&Math.hypot(dx,dy)<4) return; movido=true; vista.cx-=dx/vista.sc; vista.cy-=dy/vista.sc; }
+      else if(ptrs.size===2){ const o=[...ptrs.entries()].find(z=>z[0]!==e.pointerId)[1], dN=Math.hypot(nx-o[0],ny-o[1]), dO=Math.hypot(q[0]-o[0],q[1]-o[1]); if(dO>10&&dN>10){ zoom(Math.log2(dN/dO)); } movido=true; }
+      ptrs.set(e.pointerId,[nx,ny]); pinta(); });
+    const up=e=>{ ptrs.delete(e.pointerId); }; cv.addEventListener('pointerup',up); cv.addEventListener('pointercancel',up);
+    cv.addEventListener('wheel',e=>{ e.preventDefault(); pausar(); zoom(-Math.sign(e.deltaY)*0.4); pinta(); },{passive:false}); }
+  function zoom(dz){ if(!vista) return; const z0=vista.z, z1=Math.max(8,Math.min(18,z0+dz)), k=Math.pow(2,z1-z0); vista.cx*=k; vista.cy*=k; vista.z=z1; }
+  function encuadra(){ let a=1e9,b=1e9,c=-1e9,d=-1e9; for(const r of R) for(const q of r.pts){ a=Math.min(a,q[0]); b=Math.min(b,q[1]); c=Math.max(c,q[0]); d=Math.max(d,q[1]); }
+    const hh=land?H-90:Math.max(140,H-(R.length*60+120)); let z=17; for(;z>8;z-=0.25){ const w=wx(d,z)-wx(b,z), h=wy(a,z)-wy(c,z); if(Math.abs(w)<MW*0.84&&Math.abs(h)<hh*0.8) break; }
+    vista={z,cx:(wx(b,z)+wx(d,z))/2,cy:(wy(a,z)+wy(c,z))/2}; }
+  function tesela(z,x,y,key){ const k=sty()+'/'+z+'/'+x+'/'+y; let t=cache.get(k); if(t) return t.ok?t.img:null; const img=new Image(); t={img,ok:false}; cache.set(k,t); img.onload=()=>{ t.ok=true; pide(); }; img.src='https://api.maptiler.com/maps/'+sty()+'/256/'+z+'/'+x+'/'+y+(dpr>1?'@2x':'')+'.png?key='+encodeURIComponent(key); if(cache.size>150){ const ks=[...cache.keys()].slice(0,40); for(const q of ks) cache.delete(q); } return null; }
+  function pide(){ if(raf) return; raf=requestAnimationFrame(()=>{ raf=0; pinta(); }); }
+  function pinta(){ if(!g||!vista) return; g.setTransform(dpr,0,0,dpr,0,0); const D=dia(); g.fillStyle=D?'#e8ecf1':'#1b2027'; g.fillRect(0,0,W,H);
+    const z=vista.z, zi=Math.max(1,Math.min(18,Math.round(z))), s2=256*Math.pow(2,z-zi), ox=MW/2, oy=land?H/2+10:H/2-60, key=claveUsuario('maptiler');   /* el centro del mapa sube para dejar sitio a las tarjetas */
+    if(key){ const n=Math.pow(2,zi), x0=Math.floor((vista.cx-ox)/s2), x1=Math.floor((vista.cx+(W-ox))/s2), y0=Math.floor((vista.cy-oy)/s2), y1=Math.floor((vista.cy+(H-oy))/s2);
+      for(let ty=Math.max(0,y0);ty<=Math.min(n-1,y1);ty++) for(let tx=Math.max(0,x0);tx<=Math.min(n-1,x1);tx++){ const im=tesela(zi,tx,ty,key); if(im) g.drawImage(im,ox+tx*s2-vista.cx,oy+ty*s2-vista.cy,s2+0.5,s2+0.5); } }
+    const P=q=>[ox+(wx(q[1],z)-vista.cx),oy+(wy(q[0],z)-vista.cy)];
+    const ord=R.map((_,i)=>i).sort((a,b)=>(a===sel)-(b===sel));
+    for(const i of ord){ const r=R[i], on=i===sel; g.beginPath(); let st=Math.max(1,Math.floor(r.pts.length/1500)); for(let j=0;j<r.pts.length;j+=st){ const q=P(r.pts[j]); if(j) g.lineTo(q[0],q[1]); else g.moveTo(q[0],q[1]); } const q=P(r.pts[r.pts.length-1]); g.lineTo(q[0],q[1]); g.lineCap='round'; g.lineJoin='round';
+      g.strokeStyle=D?'rgba(255,255,255,.95)':'rgba(0,0,0,.75)'; g.lineWidth=on?11:7; g.globalAlpha=on?1:.7; g.stroke(); g.strokeStyle=COL[i%3]; g.lineWidth=on?7:4; g.stroke(); g.globalAlpha=1; }
+    const a=P(R[0].pts[0]), b=P(R[0].pts[R[0].pts.length-1]); g.fillStyle='#fff'; g.strokeStyle='#161a20'; g.lineWidth=3; g.beginPath(); g.arc(a[0],a[1],7,0,7); g.fill(); g.stroke(); g.fillStyle='#e23a3a'; g.strokeStyle='#fff'; g.beginPath(); g.arc(b[0],b[1],8,0,7); g.fill(); g.stroke(); }
+  function lista(){ const L=$('pvL'); L.innerHTML=''; const rap=Math.min(...R.map(r=>r.min));
+    R.forEach((r,i)=>{ const e=document.createElement('div'); e.className='pvR'+(i===sel?' sel':''); e.style.setProperty('--c',COL[i%3]); const et=[r.via?'por '+r.via:'', r.min===rap&&R.length>1?'la más rápida':'', r.hab?'tus calles habituales':'', r.dl>=2?'+'+r.dl+' min de tráfico':''].filter(Boolean).join(' · ');
+      e.innerHTML='<i></i><div><b>'+r.min+' min · '+(r.km<10?r.km.toFixed(1):Math.round(r.km))+' km</b><small>'+(et||'ruta '+(i+1))+'</small></div>'+(i===sel?'<em>elegida</em>':''); e.onclick=()=>{ pausar(); sel=i; lista(); pinta(); }; L.appendChild(e); });
+    const ac=document.createElement('div'); ac.id='pvAcc'; ac.innerHTML='<button id="pvGo">Ir ahora</button><button id="pvX">✕</button>'; L.appendChild(ac); $('pvGo').onclick=()=>cierra(sel); $('pvX').onclick=()=>cierra(-1); }
+  function pausar(){ if(pausa) return; pausa=true; clearInterval(tmr); $('pvBar').style.display='none'; $('pvT').textContent='Elige la ruta'; }
+  function tic(){ const q=(performance.now()-t0)/1000, rest=Math.max(0,Math.ceil(dur-q)); $('pvBar').style.transform='scaleX('+Math.max(0,1-q/dur)+')'; $('pvT').textContent='Ruta '+(sel+1)+' en '+rest+' s · toca para elegir'; if(q>=dur) cierra(sel); }
+  function cierra(v){ clearInterval(tmr); tmr=0; document.body.classList.remove('pvAb'); const f=fin; fin=null; if(f) f(v==null?-1:v); }
+  /* devuelve una promesa con el índice elegido (-1 = cancelado) */
+  function muestra(routes,segs,habIdx){ return new Promise(res=>{ if(fin) cierra(-1); if(!cv) crea(); fin=res; R=routes.map((rt,i)=>info(rt,i,i===habIdx&&habIdx>0)); sel=0; pausa=false; document.body.classList.add('pvAb'); W=window.innerWidth; H=window.innerHeight; land=W>H*1.15; MW=land?W-Math.min(W*0.42,380)-16:W; $('pv').classList.toggle('land',land); cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr); cv.style.width=W+'px'; cv.style.height=H+'px';
+      encuadra(); lista(); $('pvBar').style.display=''; $('pvBar').style.transform='scaleX(1)'; dur=segs; t0=performance.now(); clearInterval(tmr); tmr=setInterval(tic,200); tic(); pinta(); }); }
+  return {muestra,cierra:()=>{ if(fin) cierra(-1); },abierta:()=>!!fin,_sel:()=>sel,_R:()=>R};
+})();
 async function pedirRuta(){
   if(!fix||!dest||pidiendo) return; pidiendo=true; ultRuta=performance.now(); avisa('Calculando ruta…');
   try{
@@ -1399,6 +1458,8 @@ async function pedirRuta(){
     const hd=Number.isFinite(fix.hd)&&fix.spd>1.5?'&vehicleHeading='+Math.round(((fix.hd%360)+360)%360):'';
     const u='https://api.tomtom.com/routing/1/calculateRoute/'+rutaPts()+'/json?key='+k+'&language=es-ES&routeType=fastest&avoid=unpavedRoads&traffic=true&travelMode=car&instructionsType=text&language=es-ES&maxAlternatives='+(VIAS.length?0:2)+'&sectionType=traffic&sectionType=speedLimit&sectionType=lanes&sectionType=motorway'+hd;
     const ac=new AbortController(), tmR=setTimeout(()=>ac.abort(),15000); let r; try{ r=await fetch(u,{signal:ac.signal}); } finally{ clearTimeout(tmR); } if(!r.ok) throw new Error('TomTom '+r.status); let jr=await r.json(), nota=''; try{ const el=Habit.elige(jr.routes); if(el.idx>0){ jr={...jr,routes:[jr.routes[el.idx],...jr.routes.filter((_,i)=>i!==el.idx)]}; nota=' · por tus calles habituales'+(el.extraMin>0?' (+'+el.extraMin+' min)':''); } }catch(e){}
+    if(prevPend&&dest&&jr.routes&&jr.routes.length>1&&(CFG.prevS==null?10:CFG.prevS)>0&&!document.body.classList.contains('dash')&&!(fix.spd>5.5)){ prevPend=false; avisa('Rutas encontradas…'); let el2=-1; try{ el2=await Prev.muestra(jr.routes,CFG.prevS==null?10:CFG.prevS,nota?0:-1); }catch(e){ el2=0; try{ document.body.classList.remove('pvAb'); }catch(_){} } if(!dest){ pidiendo=false; return; } if(el2<0){ pidiendo=false; paraRuta(); return; } if(el2>0){ jr={...jr,routes:[jr.routes[el2],...jr.routes.filter((_,i)=>i!==el2)]}; nota=' · ruta elegida'; } }
+    else if(prevPend&&jr.routes) prevPend=false;
     const sc=escenarioReal(jr); if(!dest){ pidiendo=false; return; } if(!sc) throw new Error('ruta vacía');
     esc=sc; sCoche=sc.sIni||0; sGPS=sc.sIni||0; hdgSuave=null; carHdg=null; fuera=0; document.body.classList.remove('libre'); libreProv=false; osmVentana(); avisa('GPS real · '+(dest.nombre||'destino')+nota); $('panel').style.display=''; document.body.classList.add('conruta');
   }catch(e){ avisa('Error de ruta: '+e.message); }
@@ -1654,6 +1715,7 @@ const MapaR=(function(){
 let TRAMOS=[]; try{ TRAMOS=JSON.parse(localStorage.getItem('carriles_tramos')||'[]')||[]; }catch(e){ TRAMOS=[]; } let tramosVer=1, tramoIni=null;
 const guardaTramos=()=>{ try{ localStorage.setItem('carriles_tramos',JSON.stringify(TRAMOS)); }catch(e){} tramosVer++; };
 function refTram(){ $('aMM').textContent=CFG.mm===false?'No':'Sí'; $('aMR').textContent=CFG.mapaR?'Sí':'No'; $('aTraf').textContent=CFG.avTraf===false?'No':'Sí'; $('aTram').textContent=CFG.avTramo===false?'No':'Sí'; $('aAvR').textContent=CFG.avRadar===false?'No':'Sí'; $('aPit').textContent=CFG.pitidos===false?'No':'Sí'; $('aTun').textContent=CFG.tunel===false?'No':'Sí'; $('aDiag').textContent=DIAG.length?('Copiar ('+DIAG.length+')'):'Sin casos'; $('tmN').textContent=TRAMOS.length?(TRAMOS.length+' · borrar el último'):'ninguno'; $('tmIni').textContent=tramoIni?'Marcado ✓':'Marcar'; }
+$('aPrev').onclick=()=>{ const O=[0,5,10,15,20,30], v=CFG.prevS==null?10:CFG.prevS; CFG.prevS=O[(O.indexOf(v)+1)%O.length]; guardaCfg(); refAj(); };
 $('aHabit').onclick=()=>{ CFG.habit=CFG.habit===false; guardaCfg(); refAj(); };
 $('aHabitBorra').onclick=()=>{ const b=$('aHabitBorra'); if(b.dataset.q==='1'){ Habit.olvida(); b.dataset.q=''; refAj(); avisa('Calles aprendidas borradas'); } else { b.dataset.q='1'; b.textContent='¿Seguro?'; setTimeout(()=>{ b.dataset.q=''; refAj(); },4000); } };
 $('aPerf').onclick=()=>{ CFG.perf=!CFG.perf; guardaCfg(); if(CFG.perf){ Perf.on=true; Perf.t=0; } else Perf.apaga(); refAj(); };
@@ -1936,7 +1998,7 @@ function arrancaReal(){
 function paraReal(){ real=false; document.body.classList.remove('conruta'); document.body.classList.remove('real','ctlAb'); if(gpsId!==null){ navigator.geolocation.clearWatch(gpsId); gpsId=null; } ['bPausa','bVel','bReinicia'].forEach(i=>$(i).style.display=''); $('panel').style.display=''; avisa('Simulación · datos de ejemplo'); closeDest(); }
 /* ---- destino ---- */
 function guardaReciente(d){ try{ const n=(d.nombre||'').replace(/^🏠 /,''); let L=JSON.parse(localStorage.getItem('destinos_rec')||'[]').filter(r=>r&&r.lat&&!(Math.abs(r.lat-d.lat)<1e-4&&Math.abs(r.lon-d.lon)<1e-4)); L.unshift({nombre:n,lat:+d.lat,lon:+d.lon}); localStorage.setItem('destinos_rec',JSON.stringify(L.slice(0,12))); }catch(e){} }
-function fijaDest(d){ if(!d.desdeEnlace) Enlace.publicar(d); guardaReciente(d); VIAS.length=0; guardaVias(); dest={lat:+d.lat,lon:+d.lon,nombre:d.nombre||''}; try{ localStorage.setItem('carriles_dest',JSON.stringify(dest)); }catch(e){} closeDest(); if(esc&&!esc.libre){ esc=null; LIBRE.t=-1e9; libreArranca(); } pedirRuta(); }
+function fijaDest(d){ if(!d.desdeEnlace) Enlace.publicar(d); guardaReciente(d); VIAS.length=0; guardaVias(); prevPend=true; try{ Prev.cierra(); }catch(e){} dest={lat:+d.lat,lon:+d.lon,nombre:d.nombre||''}; try{ localStorage.setItem('carriles_dest',JSON.stringify(dest)); }catch(e){} closeDest(); if(esc&&!esc.libre){ esc=null; LIBRE.t=-1e9; libreArranca(); } pedirRuta(); }
 function abreDest(){ $('dest').style.display='block'; $('destQ').value=''; listaDest([]); $('destQ').focus(); }
 function closeDest(){ $('dest').style.display='none'; }
 const favLee=()=>{ try{ return JSON.parse(localStorage.getItem('favoritos')||'[]').filter(f=>f&&f.lat); }catch(e){ return []; } };
@@ -2060,7 +2122,7 @@ async function libreArranca(){
   }catch(e){ if(e.message!=='espera'&&e.message!=='osm'&&e.message!=='sin vía') avisa('Conducción libre: '+e.message); }
   LIBRE.busy=false;
 }
-function paraRuta(){ esc=null; dest=null; VIAS.length=0; guardaVias(); fuera=0; pidiendo=false; ultRuta=-1e9; document.body.classList.remove('conruta'); try{ localStorage.removeItem('carriles_dest'); }catch(e){} $('panel').style.display='none'; avisa('Ruta detenida · elige destino con 📍'); }
+function paraRuta(){ prevPend=false; try{ Prev.cierra(); }catch(e){} esc=null; dest=null; VIAS.length=0; guardaVias(); fuera=0; pidiendo=false; ultRuta=-1e9; document.body.classList.remove('conruta'); try{ localStorage.removeItem('carriles_dest'); }catch(e){} $('panel').style.display='none'; avisa('Ruta detenida · elige destino con 📍'); }
 $('bStop').onclick=paraRuta; $('bMas').onclick=()=>$('aTema').click();   /* antes abría cámara y selector; ahora cicla el tema Automático → Día → Noche (la inclinación está en Ajustes) */ $('destX').onclick=closeDest; /* lupa: toque = abre el buscador; deslizar hacia abajo = ir a casa */
 (()=>{ const b=$('bLupa'); let x0=0,y0=0,dy=0,arr=false,mov=false,tAb=0;
   b.addEventListener('pointerdown',e=>{ x0=e.clientX; y0=e.clientY; dy=0; arr=true; mov=false; try{ b.setPointerCapture(e.pointerId); }catch(_){} });
@@ -2109,7 +2171,7 @@ window.addEventListener('appinstalled',()=>{ instPrompt=null; if(typeof refAj===
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')) window.addEventListener('load',()=>{ try{ navigator.serviceWorker.register('sw.js').catch(()=>{}); }catch(e){} });
 const COLORES=['#eef1f5','#d8282f','#1f5fd6','#20252b','#9aa3ad','#3aa35c'], SUAVES=['Normal','Alta','Máxima'];
 function pintaBTema(){ const m=CFG.tema||'auto'; $('bMas').textContent=m==='dia'?'☀️ Día':m==='noche'?'🌙 Noche':'🌓 Auto'; }
-function refAj(){ try{ refTram(); }catch(e){} try{ pintaBTema(); }catch(e){} try{ $('aHabit').textContent=Habit.activo()?('Sí · '+Habit.n()+' zonas'):'No'; if($('aHabitBorra').dataset.q!=='1') $('aHabitBorra').textContent='Olvidar'; }catch(e){} $('aWake').textContent=CFG.wake?('Sí'+(wakeEst&&wakeEst!=='sí'?' ('+wakeEst+')':'')):'No'; $('aInst').textContent=esApp()?'Instalada ✓':(instPrompt?'Instalar':'Menú ⋮ → Instalar app'); $('verV').textContent=VERSION; $('aGlb').textContent=glbCargando?'Cargando…':(glbListo?(CFG.glb===false?'Desactivado':'Activo')+' · '+glbMsg:(glbMsg||'Sin modelo')); $('aGlbR').textContent=(CFG.glbRot||0)+'°'; $('aNom').textContent=CFG.nombres===false?'No':'Sí'; $('aCamP').textContent=CFG.camParada===false?'No':'Sí'; $('aCamV').textContent=CFG.camVel===false?'No':'Sí'; $('aInc').textContent=CFG.avInc===false?'No':('Sí · '+Inc.estado()); $('cAV').textContent=Math.round((CFG.cAlt!=null?CFG.cAlt:1)*100)+'%'; $('cTV').textContent=Math.round((CFG.cTam||1)*100)+'%'; $('cPV').textContent=Math.round((CFG.cPos||0.74)*100)+'%'; $('incV').textContent=(CFG.incl||28)+'°'; $('zomV').textContent='×'+(CFG.zoom||1).toFixed(1); $('aTema').textContent=TEMA_N[['auto','dia','noche'].indexOf(CFG.tema||'auto')]+(CFG.tema==='auto'||!CFG.tema?' ('+(temaAct==='dia'?'día':'noche')+')':''); const tl=CFG.tol||0; $('tolV').textContent=(tl>0?'+':tl<0?'−':'')+Math.abs(tl)+' km/h'; const nb=Object.keys(RAD_ED).filter(k=>RAD_ED[k].del).length; $('aRad').textContent=nb?'Restaurar ('+nb+')':'Ninguno'; $('aBB').textContent=CFG.bicibus?'Sí':'No'; $('aLim').textContent=CFG.avisoLim?'Sí':'No'; { const m=marcador3d2d(); $('aMar').textContent=m==='3d'?(glbListo?'3D · Tesla Model 3':(glbCargando?'3D (cargando…)':'3D (sin modelo → 2D)')):m==='2d'?'2D · Tesla Model 3':'Flecha'; } $('aSuave').textContent=SUAVES[CFG.suave]||'Alta'; $('aPerf').textContent=CFG.perf?'Sí':'No';
+function refAj(){ try{ refTram(); }catch(e){} try{ pintaBTema(); }catch(e){} try{ $('aPrev').textContent=(CFG.prevS==null?10:CFG.prevS)>0?((CFG.prevS==null?10:CFG.prevS)+' s'):'No'; }catch(e){} try{ $('aHabit').textContent=Habit.activo()?('Sí · '+Habit.n()+' zonas'):'No'; if($('aHabitBorra').dataset.q!=='1') $('aHabitBorra').textContent='Olvidar'; }catch(e){} $('aWake').textContent=CFG.wake?('Sí'+(wakeEst&&wakeEst!=='sí'?' ('+wakeEst+')':'')):'No'; $('aInst').textContent=esApp()?'Instalada ✓':(instPrompt?'Instalar':'Menú ⋮ → Instalar app'); $('verV').textContent=VERSION; $('aGlb').textContent=glbCargando?'Cargando…':(glbListo?(CFG.glb===false?'Desactivado':'Activo')+' · '+glbMsg:(glbMsg||'Sin modelo')); $('aGlbR').textContent=(CFG.glbRot||0)+'°'; $('aNom').textContent=CFG.nombres===false?'No':'Sí'; $('aCamP').textContent=CFG.camParada===false?'No':'Sí'; $('aCamV').textContent=CFG.camVel===false?'No':'Sí'; $('aInc').textContent=CFG.avInc===false?'No':('Sí · '+Inc.estado()); $('cAV').textContent=Math.round((CFG.cAlt!=null?CFG.cAlt:1)*100)+'%'; $('cTV').textContent=Math.round((CFG.cTam||1)*100)+'%'; $('cPV').textContent=Math.round((CFG.cPos||0.74)*100)+'%'; $('incV').textContent=(CFG.incl||28)+'°'; $('zomV').textContent='×'+(CFG.zoom||1).toFixed(1); $('aTema').textContent=TEMA_N[['auto','dia','noche'].indexOf(CFG.tema||'auto')]+(CFG.tema==='auto'||!CFG.tema?' ('+(temaAct==='dia'?'día':'noche')+')':''); const tl=CFG.tol||0; $('tolV').textContent=(tl>0?'+':tl<0?'−':'')+Math.abs(tl)+' km/h'; const nb=Object.keys(RAD_ED).filter(k=>RAD_ED[k].del).length; $('aRad').textContent=nb?'Restaurar ('+nb+')':'Ninguno'; $('aBB').textContent=CFG.bicibus?'Sí':'No'; $('aLim').textContent=CFG.avisoLim?'Sí':'No'; { const m=marcador3d2d(); $('aMar').textContent=m==='3d'?(glbListo?'3D · Tesla Model 3':(glbCargando?'3D (cargando…)':'3D (sin modelo → 2D)')):m==='2d'?'2D · Tesla Model 3':'Flecha'; } $('aSuave').textContent=SUAVES[CFG.suave]||'Alta'; $('aPerf').textContent=CFG.perf?'Sí':'No';
   const c=$('aCol'); c.innerHTML=''; COLORES.forEach(col=>{ const i=document.createElement('i'); i.style.background=col; if(col===CFG.color) i.className='on'; i.onclick=()=>{ CFG.color=col; guardaCfg(); refAj(); }; c.appendChild(i); }); }
 $('bAj').onclick=()=>{ const a=$('ajustes'); a.style.display=a.style.display==='block'?'none':'block'; refAj(); };
 $('aCerrar').onclick=()=>{ $('ajustes').style.display='none'; };
