@@ -328,7 +328,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-26 · 20:15 · Envío a ntfy con vía alternativa si el POST falla';
+const VERSION='2026-12-26 · 20:45 · El enlace avisa si no puede enviar el destino';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -2493,10 +2493,10 @@ const Enlace=(function(){
   E.topic=()=>'d3dclone-'+E.code.toLowerCase().replace(/[^a-z0-9]/g,'');
   E.valido=()=>E.code.replace(/[^a-zA-Z0-9]/g,'').length>=6;
   E.azar=()=>{ const a='abcdefghjkmnpqrstuvwxyz23456789'; let t=''; for(let i=0;i<10;i++) t+=a[Math.floor(Math.random()*a.length)]; return t; };
-  E.pinta=()=>{ const el=$('enlEst'); if(el) el.textContent=E.estado||'Sin código'; };
+  E.pinta=()=>{ const el=$('enlEst'); if(el) el.textContent=(E.estado||'Sin código')+(E.ultErr?' · ⚠ '+E.ultErr:''); };
   /* el mensaje lleva destino (n, la, lo, igual que siempre: 3D-Driver y compañía lo entienden) y, solo de Carriles, las paradas en «v» */
   E.publicar=(p,vias)=>{ if(!E.valido()||!p||!isFinite(p.lat)||!isFinite(p.lon)) return;
-    ntfyPub(E.topic(),JSON.stringify({d:E.device,n:p.nombre||'Destino',la:+p.lat,lo:+p.lon,v:(vias||[]).map(v=>({n:v.nombre||'Parada',la:+v.lat,lo:+v.lon,i:v.id}))}),false).catch(()=>{}); };
+    ntfyPub(E.topic(),JSON.stringify({d:E.device,n:p.nombre||'Destino',la:+p.lat,lo:+p.lon,v:(vias||[]).map(v=>({n:v.nombre||'Parada',la:+v.lat,lo:+v.lon,i:v.id}))}),true).then(v=>{ if(E.ultErr){ E.ultErr=''; E.pinta(); } }).catch(e=>{ E.ultErr='No se pudo enviar el destino: '+e.message; E.pinta(); try{ avisa('⚠ '+E.ultErr.slice(0,120)); }catch(x){} }); };
   E.aplicando=false;
   E.publicarParadas=()=>{ if(dest) E.publicar(dest,VIAS); };
   E.recibe=(j)=>{ const tieneV=Array.isArray(j.v), vs=tieneV?j.v.filter(q=>q&&isFinite(q.la)&&isFinite(q.lo)).slice(0,20).map(q=>({id:q.i||('p'+Math.round(q.la*1e4)+'_'+Math.round(q.lo*1e4)),lat:+q.la,lon:+q.lo,nombre:String(q.n||'Parada'),s:0})):[];
