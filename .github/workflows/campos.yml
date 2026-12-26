@@ -1,0 +1,32 @@
+name: Campos de fútbol de Euskadi (OpenStreetMap)
+# Una vez al mes (y a mano con «Run workflow») consulta Overpass, deja solo los campos de fútbol y los publica en la rama «datos-campos».
+# Rama propia: la rama «datos» la reescribe el workflow de incidencias cada 10 min y borraría este fichero.
+# Carriles lo lee de https://raw.githubusercontent.com/Autoboard-nav/autoboard-nav/datos-campos/campos.json
+on:
+  schedule:
+    - cron: '17 4 3 * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: campos
+  cancel-in-progress: true
+jobs:
+  datos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Descargar y convertir
+        run: python3 scripts/campos.py out/campos.json
+        env:
+          PYTHONUNBUFFERED: '1'
+      - name: Publicar en la rama datos-campos
+        run: |
+          cd out
+          git init -q -b datos-campos
+          git config user.name "campos-bot"
+          git config user.email "noreply@github.com"
+          git add campos.json
+          git commit -q -m "Campos de fútbol $(date -u +%F)"
+          git push -q --force "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" datos-campos

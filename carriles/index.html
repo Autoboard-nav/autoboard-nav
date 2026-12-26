@@ -339,7 +339,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-26 · 23:45 · Pestañas deslizables en el buscador: Recientes, Favoritos (y Cargadores al añadir parada)';
+const VERSION='2026-12-26 · 23:59 · Pestaña Campos de fútbol (base de Euskadi desde OpenStreetMap) con favoritos';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -2202,6 +2202,33 @@ function deslizable(fg,der,izq){ const w=document.createElement('div'); w.classN
 /* cargador (u otro lugar) con deslizar a favoritos; refresca la lista con «ref» */
 function favDeslizable(row,it,ref){ const es=favLee().some(f=>mismo(f,it)); return deslizable(row,{txt:es?'⭐ Quitar de favoritos':'⭐ Añadir a favoritos',fn:()=>{ if(es){ favBorra(it); avisa('Quitado de favoritos'); } else { favAdd(it); avisa('⭐ Guardado en favoritos'); } ref&&ref(); }},null); }
 /* pestañas del buscador (se deslizan hacia los lados): Cargadores (solo al añadir parada), Recientes, Favoritos y, si existe, Campos de fútbol */
+/* Campos de fútbol de Euskadi: base generada cada mes desde OpenStreetMap por el workflow «campos.yml» (rama datos-campos). Solo campos de fútbol. */
+const Campos=(()=>{
+  const URL='https://raw.githubusercontent.com/Autoboard-nav/autoboard-nav/datos-campos/campos.json', K='campos_cache', DIAS=7;
+  let D=null, cargando=false, error='', tErr=0;
+  const norm=t=>String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  const dist=(a,b,c,d)=>Math.hypot((c-a)*111.2,(d-b)*111.2*Math.cos(a*Math.PI/180));
+  function prepara(j){ return (j.c||[]).map(r=>({nombre:r[0],lat:r[1],lon:r[2],mun:r[3]||'',tipo:r[4],_n:norm(r[0]+' '+(r[3]||''))})); }
+  try{ const c=JSON.parse(localStorage.getItem(K)||'null'); if(c&&c.j&&c.j.c){ D=prepara(c.j); D._t=c.t; } }catch(e){}
+  async function carga(){ if(cargando||(error&&Date.now()-tErr<60000)) return; if(D&&Date.now()-(D._t||0)<DIAS*864e5) return; cargando=true; error='';
+    try{ const r=await fetch(URL+'?t='+Math.floor(Date.now()/36e5)); if(!r.ok) throw new Error('HTTP '+r.status); const j=await r.json(); const d=prepara(j); d._t=Date.now(); D=d;
+      try{ localStorage.setItem(K,JSON.stringify({t:d._t,j})); }catch(_){} }
+    catch(e){ tErr=Date.now(); if(!D) error=String(e.message||e); }
+    cargando=false; if(tabD==='campos'&&$('dest').style.display!=='none') listaDest([]); }
+  return {
+    disponible:()=>true, carga,
+    lista(L,cab,fila,vacio,q){ carga();
+      if(!D){ vacio(cargando||!error?'Cargando campos de fútbol…':'No se pudo cargar la base de campos ('+error+'). Comprueba la conexión o que el workflow «Campos de fútbol» se haya ejecutado en GitHub.'); return; }
+      let R=D; const W=norm(q).split(/\s+/).filter(Boolean);
+      if(W.length) R=R.filter(c=>W.every(w=>c._n.includes(w)));
+      const f=(typeof fix!=='undefined'&&fix)?fix:null;
+      if(f){ R=R.map(c=>({c,d:dist(f.lat,f.lon,c.lat,c.lon)})).sort((a,b)=>a.d-b.d); } else R=R.map(c=>({c,d:-1}));
+      if(!W.length&&!f) R=R.slice(0,0);
+      const tot=R.length; R=R.slice(0,40);
+      if(!tot){ vacio(W.length?'Ningún campo de fútbol coincide con «'+q+'».':'Escribe el nombre del campo o del pueblo para buscar.'); return; }
+      cab('⚽ '+(W.length?tot+' campos encontrados':'CAMPOS MÁS CERCANOS')+(tot>40?' · mostrando 40':'')+' · '+D.length+' en Euskadi');
+      R.forEach(x=>{ const c=x.c; fila({nombre:c.nombre+(c.mun&&c.nombre.indexOf(c.mun)<0?' · '+c.mun:''),lat:c.lat,lon:c.lon,sub:x.d>=0?(x.d<10?x.d.toFixed(1).replace('.',','):Math.round(x.d))+' km':''},c.tipo==='e'?'🏟 ':'⚽ ','campo'); }); } };
+})();
 let tabD='rec';
 function tabsDef(){ const T=[]; if(destModo) T.push(['carg','⚡ Cargadores']); T.push(['rec','🕘 Recientes'],['fav','⭐ Favoritos']); if(typeof Campos!=='undefined'&&Campos.disponible()) T.push(['campos','⚽ Campos de fútbol']); return T; }
 function tabsMuestra(v){ const E=$('destTabs'); E.style.display=v?'flex':'none'; if(!v) return; const T=tabsDef(); if(!T.some(t=>t[0]===tabD)) tabD=T[0][0];
@@ -2211,8 +2238,10 @@ function listaDest(res){
   if(destModo&&Par.modo()){ tabsMuestra(false); Par.zonaUI(); return; }
   const L=$('destL'); L.innerHTML=''; const F=favLee(); const esFav=it=>F.some(f=>mismo(f,it));
   const cab=txt=>{ const h=document.createElement('div'); h.textContent=txt; h.style.cssText='font:700 12px system-ui;opacity:.6;margin:8px 2px 0'; L.appendChild(h); };
-  const fila=(it,etq,tipo)=>{ const row=document.createElement('div'); row.style.cssText='display:flex;gap:6px'; const b=document.createElement('button'); b.textContent=(etq||'')+it.nombre; b.style.flex='1'; b.onclick=()=>destModo?Par.anade(it):fijaDest(it); row.appendChild(b);
+  const fila=(it,etq,tipo)=>{ const row=document.createElement('div'); row.style.cssText='display:flex;gap:6px'; const b=document.createElement('button'); b.textContent=(etq||'')+it.nombre+(it.sub?'  ·  '+it.sub:''); b.style.flex='1'; b.onclick=()=>destModo?Par.anade(it):fijaDest(it); row.appendChild(b);
     const ref=()=>listaDest(res);
+    if(tipo==='campo'){ const s=document.createElement('button'); s.textContent=esFav(it)?'★':'☆'; if(esFav(it)) s.style.color='#f5b800'; s.title=esFav(it)?'Quitar de favoritos':'Añadir a favoritos'; s.onclick=()=>{ favAlterna(it); ref(); }; row.appendChild(s);
+      L.appendChild(deslizable(row,{txt:esFav(it)?'★ Quitar de favoritos':'⭐ Añadir a favoritos',fn:()=>{ const ya=esFav(it); favAlterna(it); avisa(ya?'Quitado de favoritos':'⭐ Guardado en favoritos'); ref(); }},null)); return; }
     if(tipo==='rec'){ L.appendChild(deslizable(row,{txt:'⭐ Añadir a favoritos',fn:()=>{ favAdd(it); avisa('⭐ Guardado en favoritos'); ref(); }},{txt:'🗑 Eliminar',fn:()=>{ recBorra(it); ref(); }})); return; }
     if(tipo==='fav'){ const s=document.createElement('button'); s.textContent='★'; s.style.color='#f5b800'; s.title='Quitar de favoritos (pasa a recientes)'; s.onclick=()=>{ favQuita(it); avisa('Quitado de favoritos · pasa a recientes'); ref(); }; row.appendChild(s);
       L.appendChild(deslizable(row,null,{txt:'🗑 Eliminar',fn:()=>{ favBorra(it); ref(); }})); return; }
@@ -2231,7 +2260,7 @@ function listaDest(res){
 }
 let tBus=0;
 $('destQ').oninput=()=>{ clearTimeout(tBus); const q=$('destQ').value.trim(); if(destModo&&Par.modo()){ if(q.length>=3) tBus=setTimeout(()=>Par.buscaZona(q),500); else Par.zonaUI(); return; }
-  if(q.length<3){ listaDest([]); return; }
+  if(tabD==='campos'||q.length<3){ listaDest([]); return; }
   tBus=setTimeout(async()=>{ try{ const k=await claveTT(); const bias=fix?'&lat='+fix.lat.toFixed(4)+'&lon='+fix.lon.toFixed(4):'';
     const r=await (await fetch('https://api.tomtom.com/search/2/search/'+encodeURIComponent(q)+'.json?key='+k+'&language=es-ES&limit=6'+bias)).json();
     listaDest((r.results||[]).map(x=>({nombre:((x.poi&&x.poi.name)?x.poi.name+' · ':'')+((x.address&&x.address.freeformAddress)||''),lat:x.position.lat,lon:x.position.lon}))); }catch(e){ $('destL').textContent='Sin resultados'; } },400); };
