@@ -14,7 +14,7 @@
 <meta name="apple-mobile-web-app-title" content="AutoBoard">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<title>[AUTOPISTA PRUEBAS] autoboard-next · Fase 11 · v84 incidencias en barra</title>
+<title>[AUTOPISTA PRUEBAS] autoboard-next · Fase 11 · v85 desvíos Carriles→Next</title>
 <script>
 /* v267: tamaño de pantalla (como el zoom del navegador). Por defecto 100 % = igual que siempre. Se cambia en Ajustes → Aspecto del mapa. ?uizoom=100 lo restablece. */
 /* apps separadas: el mapa 3D nunca redirige a Carriles (cada una es su propia PWA). Se limpia la elección guardada por la versión anterior. */
@@ -9336,6 +9336,8 @@ function integrar(){
     if(S.vis) bC.style.display=(S.modo==='dock'&&S.forz)?'block':'none';
   }catch(e){} }
   setInterval(tick,1000);
+  /* desvío elegido en Carriles: Next recalcula por esa misma ruta (voz y mapa siguen lo mismo) */
+  window.__carrDesvio=async function(coords){ try{ if(!Array.isArray(coords)||coords.length<2) return; try{ avisoEnvio('↪ Desvío elegido: recalculando…'); }catch(e){} await tomarAlternativa({coords,sep:0}); }catch(e){ try{ registrarError('desvio-carriles',e.message); }catch(_){} } };
   /* Radares con Carriles a la vista: la barra es la de Carriles y la VOZ de Next se dispara con SUS radares (no con los de Next) */
   let ultK='';
   setInterval(()=>{ try{

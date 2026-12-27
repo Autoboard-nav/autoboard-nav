@@ -291,6 +291,7 @@ body.parB #limite{bottom:max(86px,calc(env(safe-area-inset-bottom) + 78px))}body
   <div class="fila"><span>Radar de tramo: aviso, media y banda en el arcén</span><button id="aTram"></button></div>
   <div class="fila"><span>Pitidos del radar de tramo (a 500 m, al entrar, si pasas de media, al salir)</span><button id="aPit"></button> <button id="aPitT">Probar</button></div>
   <div class="fila"><span>Túneles: ambiente oscuro, paredes y luces + GPS estimado</span><button id="aTun"></button></div>
+  <div class="fila"><span>Guía por voz de las maniobras (dentro de Next habla Next)</span><button id="aVoz"></button> <button id="aVozT">Probar</button></div>
   <div class="fila"><span>Retenciones por delante y ruta alternativa</span><button id="aTraf"></button></div>
   <div class="fila"><span>Tramo propio: marcar INICIO aquí</span><button id="tmIni">Marcar</button></div>
   <div class="fila"><span>Tramo propio: marcar FIN aquí</span><button id="tmFin">Marcar</button></div>
@@ -346,7 +347,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-27 · 20:40 · Botón «Cerrar aviso» bajo el minimapa ampliado + ficha de incidencia';
+const VERSION='2026-12-27 · 21:10 · Guía por voz en Carriles + desvíos de Carriles recalculan Next';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -953,6 +954,7 @@ function hud(){
   const ahora=performance.now(); if(ahora-ultHud<100) return; ultHud=ahora;
   const ms=esc.maniobras, i=ms.findIndex(m=>m.s>sCoche-4), m=ms[i]||ms[ms.length-1], sg=ms[i+1];
   const d=Math.max(0,m.s-sCoche);
+  try{ Voz.paso(m,d); }catch(e){}
   $('manDist').textContent=fmtDist(d); $('manCalle').textContent=m.calle;
   try{ cartelArriba(); }catch(e){}
   { const cn=Via.on?Via.txt:calleActual(), el=$('calleAct'); if(el.textContent!==cn) el.textContent=cn; if(el.classList.contains('via')!==!!Via.on) el.classList.toggle('via',!!Via.on); const v=cn?'block':'none'; if(el.style.display!==v) el.style.display=v; }
@@ -1096,6 +1098,28 @@ function escenarioReal(j){
    Se pide por ventanas de ~2,5 km por delante y se añaden a la escena sin tocar el resto.
    ===================================================================== */
 const OSM_VIAS='motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link';
+/* dentro de Next: al aceptar un desvío en Carriles, Next recalcula por esa misma ruta (así voz y pantalla siguen lo mismo) */
+function avisaNextDesvio(sc,bi,tgt){ const P=tgt||window.parent; if(!P||(P===window&&!tgt)||!P.__carrDesvio) return; const p=sc.ruta.pts, out=[];
+  for(let i=Math.max(0,bi);i<p.length;i+=5){ const ll=aLL(p[i][0],p[i][1],sc.origen); out.push([+ll[1].toFixed(6),+ll[0].toFixed(6)]); }
+  const u=aLL(p[p.length-1][0],p[p.length-1][1],sc.origen); out.push([+u[1].toFixed(6),+u[0].toFixed(6)]); P.__carrDesvio(out); }
+/* ===== guía por voz de las maniobras (como Next): a ~1 km, 400 m, 150 m y «ahora». Dentro de Next habla Next, aquí se calla ===== */
+const Voz=(function(){
+  const synth=window.speechSynthesis||null; let voz=null, ult=null, dichos=new Set(), desb=false;
+  const emb=()=>{ try{ return window.parent!==window&&!!window.parent.__voz; }catch(e){ return false; } };
+  const activa=()=>CFG.voz!==false&&!!synth&&!emb();
+  function elige(){ try{ const v=synth.getVoices(); voz=v.find(x=>/^es[-_]ES/i.test(x.lang))||v.find(x=>/^es/i.test(x.lang))||null; }catch(e){} }
+  if(synth){ elige(); try{ synth.onvoiceschanged=elige; }catch(e){} }
+  ['pointerdown','keydown'].forEach(ev=>addEventListener(ev,()=>{ if(desb||!synth) return; desb=true; try{ const u=new SpeechSynthesisUtterance(' '); u.volume=0; synth.speak(u); }catch(e){} },{once:true,passive:true}));
+  function di(t){ if(!synth) return; try{ if(synth.speaking&&synth.pending) synth.cancel(); const u=new SpeechSynthesisUtterance(t); u.lang='es-ES'; if(voz) u.voice=voz; u.rate=1; synth.speak(u); }catch(e){} }
+  const QUE={right:'gira a la derecha',left:'gira a la izquierda',slight_right:'gira ligeramente a la derecha',slight_left:'gira ligeramente a la izquierda',straight:'sigue recto',exit:'toma la salida'};
+  function accion(m){ if(m.arribo) return 'llegarás a tu destino'; if(m.rot&&m.ex) return 'en la rotonda, toma la salida '+Math.abs(m.ex); const c=m.calle||''; if(/^Sigues de frente/i.test(c)) return c.replace(/^Sigues/i,'sigue').replace(/·/g,',').replace(/\s+/g,' '); let a=QUE[m.tipo]||'continúa'; if(c&&!m.arribo) a+=' hacia '+c.replace(/·/g,',');  return a; }
+  function dist(d){ if(d>=950) return 'un kilómetro'; return (d>=100?Math.round(d/50)*50:Math.round(d/10)*10)+' metros'; }
+  function paso(m,d){ if(!activa()||!esc||!esc.real||!m){ return; }
+    const key=esc.maniobras.indexOf(m); if(ult!==esc){ ult=esc; dichos=new Set(); }
+    for(const thr of [30,150,400,1000]){ if(d<=thr&&!dichos.has(key+'|'+thr)){ for(const t of [30,150,400,1000]) if(t>=thr) dichos.add(key+'|'+t);
+      if(thr===30) di(m.arribo?'Has llegado a tu destino':'Ahora, '+accion(m)); else di('Dentro de '+dist(d)+', '+accion(m)); break; } } }
+  return {paso,di,activa,prueba(){ di('Guía por voz activada. Dentro de 400 metros, gira a la derecha.'); }};
+})();
 function aLL(x,y,o){ return [o.lat+y/(DEG*ER), o.lon+x/(DEG*ER*Math.cos(o.lat*DEG))]; }
 function enO(o,u,v){ return [o.x+o.hx*u+o.hy*v,o.y+o.hy*u-o.hx*v]; }
 let osmErr='', osmEnd='';
@@ -1641,7 +1665,7 @@ const Traf=(function(){
     if(bd>1600){ aviso('La alternativa ya no es válida'); return; }
     const sP=sc.ruta.cum[bi]; let sDiv=sc.ruta.len; { const o2=vieja.origen, pv=vieja.ruta.pts; for(let i=0;i<p.length;i++){ const ll=aLL(p[i][0],p[i][1],sc.origen), qq=aXY(ll[0],ll[1],o2); let m=1e9; for(let k=0;k<pv.length;k+=2){ const d=(pv[k][0]-qq[0])**2+(pv[k][1]-qq[1])**2; if(d<m) m=d; } if(m>625){ sDiv=sc.ruta.cum[i]; break; } } }
     if(sP>sDiv-60){ aviso('Ya has pasado el desvío'); return; }
-    esc=sc; sCoche=sP; sGPS=sP; hdgSuave=null; carHdg=null; fuera=0; osmVentana(); aviso('Ruta alternativa activada');
+    esc=sc; sCoche=sP; sGPS=sP; hdgSuave=null; carHdg=null; fuera=0; osmVentana(); aviso('Ruta alternativa activada'); try{ avisaNextDesvio(sc,bi); }catch(e){}
   }
   async function pideAlternativa(){
     if(pide||VIAS.length||!dest||!fix||!esc||!esc.real||esc.libre||typeof pidiendo!=='undefined'&&pidiendo) return; pide=true; const E=esc;
@@ -1851,6 +1875,7 @@ $('aPerf').onclick=()=>{ CFG.perf=!CFG.perf; guardaCfg(); if(CFG.perf){ Perf.on=
 if(CFG.perf) Perf.on=true;
 $('aMR').onclick=()=>{ CFG.mapaR=!CFG.mapaR; guardaCfg(); MapaR.reinicia(); refAj(); };
 $('aMM').onclick=()=>{ CFG.mm=CFG.mm===false; guardaCfg(); if(CFG.mm===false) Mini.oculta(); else Mini.reinicia(); refAj(); };
+$('aVoz').onclick=()=>{ CFG.voz=CFG.voz===false; guardaCfg(); refAj(); if(CFG.voz!==false) Voz.prueba(); }; $('aVozT').onclick=()=>Voz.prueba();
 $('aTraf').onclick=()=>{ CFG.avTraf=CFG.avTraf===false; guardaCfg(); Traf.reinicia(); refAj(); };
 $('aTram').onclick=()=>{ CFG.avTramo=CFG.avTramo===false; guardaCfg(); refAj(); };
 $('aAvR').onclick=()=>{ CFG.avRadar=CFG.avRadar===false; guardaCfg(); RadAv.oculta(); refAj(); if(CFG.avRadar!==false) Pit.toca('radar'); };
@@ -2441,7 +2466,7 @@ window.addEventListener('appinstalled',()=>{ instPrompt=null; if(typeof refAj===
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')) window.addEventListener('load',()=>{ try{ navigator.serviceWorker.register('sw.js').catch(()=>{}); }catch(e){} });
 const COLORES=['#eef1f5','#d8282f','#1f5fd6','#20252b','#9aa3ad','#3aa35c'], SUAVES=['Normal','Alta','Máxima'];
 function pintaBTema(){ const m=CFG.tema||'auto'; $('bMas').textContent=m==='dia'?'☀️ Día':m==='noche'?'🌙 Noche':'🌓 Auto'; }
-function refAj(){ try{ refTram(); }catch(e){} try{ pintaBTema(); }catch(e){} try{ $('aPrev').textContent=(CFG.prevS==null?10:CFG.prevS)>0?((CFG.prevS==null?10:CFG.prevS)+' s'):'No'; }catch(e){} try{ $('aHabit').textContent=Habit.activo()?('Sí · '+Habit.n()+' zonas'):'No'; if($('aHabitBorra').dataset.q!=='1') $('aHabitBorra').textContent='Olvidar'; }catch(e){} $('aWake').textContent=CFG.wake?('Sí'+(wakeEst&&wakeEst!=='sí'?' ('+wakeEst+')':'')):'No'; $('aInst').textContent=esApp()?'Instalada ✓':(instPrompt?'Instalar':'Menú ⋮ → Instalar app'); $('verV').textContent=VERSION; $('aGlb').textContent=glbCargando?'Cargando…':(glbListo?(CFG.glb===false?'Desactivado':'Activo')+' · '+glbMsg:(glbMsg||'Sin modelo')); $('aGlbR').textContent=(CFG.glbRot||0)+'°'; $('aNom').textContent=CFG.nombres===false?'No':'Sí'; $('aCamP').textContent=CFG.camParada===false?'No':'Sí'; $('aCamV').textContent=CFG.camVel===false?'No':'Sí'; $('aInc').textContent=CFG.avInc===false?'No':('Sí · '+Inc.estado()); $('aIncOf').textContent=OfInc.estado(); $('aCor').textContent=Cor.n()?(Cor.n()+' activo'+(Cor.n()>1?'s':'')+' · editar'):'Marcar'; $('cAV').textContent=Math.round((CFG.cAlt!=null?CFG.cAlt:1)*100)+'%'; $('cTV').textContent=Math.round((CFG.cTam||1)*100)+'%'; $('cPV').textContent=Math.round((CFG.cPos||0.74)*100)+'%'; $('incV').textContent=(CFG.incl||28)+'°'; $('zomV').textContent='×'+(CFG.zoom||1).toFixed(1); $('aTema').textContent=TEMA_N[['auto','dia','noche'].indexOf(CFG.tema||'auto')]+(CFG.tema==='auto'||!CFG.tema?' ('+(temaAct==='dia'?'día':'noche')+')':''); const tl=CFG.tol||0; $('tolV').textContent=(tl>0?'+':tl<0?'−':'')+Math.abs(tl)+' km/h'; const nb=Object.keys(RAD_ED).filter(k=>RAD_ED[k].del).length; $('aRad').textContent=nb?'Restaurar ('+nb+')':'Ninguno'; $('aBB').textContent=CFG.bicibus?'Sí':'No'; $('aLim').textContent=CFG.avisoLim?'Sí':'No'; { const m=marcador3d2d(); $('aMar').textContent=m==='3d'?(glbListo?'3D · Tesla Model 3':(glbCargando?'3D (cargando…)':'3D (sin modelo → 2D)')):m==='2d'?'2D · Tesla Model 3':'Flecha'; } $('aSuave').textContent=SUAVES[CFG.suave]||'Alta'; $('aPerf').textContent=CFG.perf?'Sí':'No';
+function refAj(){ try{ $('aVoz').textContent=CFG.voz===false?'No':'Sí'; }catch(e){} try{ refTram(); }catch(e){} try{ pintaBTema(); }catch(e){} try{ $('aPrev').textContent=(CFG.prevS==null?10:CFG.prevS)>0?((CFG.prevS==null?10:CFG.prevS)+' s'):'No'; }catch(e){} try{ $('aHabit').textContent=Habit.activo()?('Sí · '+Habit.n()+' zonas'):'No'; if($('aHabitBorra').dataset.q!=='1') $('aHabitBorra').textContent='Olvidar'; }catch(e){} $('aWake').textContent=CFG.wake?('Sí'+(wakeEst&&wakeEst!=='sí'?' ('+wakeEst+')':'')):'No'; $('aInst').textContent=esApp()?'Instalada ✓':(instPrompt?'Instalar':'Menú ⋮ → Instalar app'); $('verV').textContent=VERSION; $('aGlb').textContent=glbCargando?'Cargando…':(glbListo?(CFG.glb===false?'Desactivado':'Activo')+' · '+glbMsg:(glbMsg||'Sin modelo')); $('aGlbR').textContent=(CFG.glbRot||0)+'°'; $('aNom').textContent=CFG.nombres===false?'No':'Sí'; $('aCamP').textContent=CFG.camParada===false?'No':'Sí'; $('aCamV').textContent=CFG.camVel===false?'No':'Sí'; $('aInc').textContent=CFG.avInc===false?'No':('Sí · '+Inc.estado()); $('aIncOf').textContent=OfInc.estado(); $('aCor').textContent=Cor.n()?(Cor.n()+' activo'+(Cor.n()>1?'s':'')+' · editar'):'Marcar'; $('cAV').textContent=Math.round((CFG.cAlt!=null?CFG.cAlt:1)*100)+'%'; $('cTV').textContent=Math.round((CFG.cTam||1)*100)+'%'; $('cPV').textContent=Math.round((CFG.cPos||0.74)*100)+'%'; $('incV').textContent=(CFG.incl||28)+'°'; $('zomV').textContent='×'+(CFG.zoom||1).toFixed(1); $('aTema').textContent=TEMA_N[['auto','dia','noche'].indexOf(CFG.tema||'auto')]+(CFG.tema==='auto'||!CFG.tema?' ('+(temaAct==='dia'?'día':'noche')+')':''); const tl=CFG.tol||0; $('tolV').textContent=(tl>0?'+':tl<0?'−':'')+Math.abs(tl)+' km/h'; const nb=Object.keys(RAD_ED).filter(k=>RAD_ED[k].del).length; $('aRad').textContent=nb?'Restaurar ('+nb+')':'Ninguno'; $('aBB').textContent=CFG.bicibus?'Sí':'No'; $('aLim').textContent=CFG.avisoLim?'Sí':'No'; { const m=marcador3d2d(); $('aMar').textContent=m==='3d'?(glbListo?'3D · Tesla Model 3':(glbCargando?'3D (cargando…)':'3D (sin modelo → 2D)')):m==='2d'?'2D · Tesla Model 3':'Flecha'; } $('aSuave').textContent=SUAVES[CFG.suave]||'Alta'; $('aPerf').textContent=CFG.perf?'Sí':'No';
   const c=$('aCol'); c.innerHTML=''; COLORES.forEach(col=>{ const i=document.createElement('i'); i.style.background=col; if(col===CFG.color) i.className='on'; i.onclick=()=>{ CFG.color=col; guardaCfg(); refAj(); }; c.appendChild(i); }); }
 $('bAj').onclick=()=>{ const a=$('ajustes'); a.style.display=a.style.display==='block'?'none':'block'; refAj(); };
 $('aCerrar').onclick=()=>{ $('ajustes').style.display='none'; };
