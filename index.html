@@ -14,7 +14,7 @@
 <meta name="apple-mobile-web-app-title" content="AutoBoard">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<title>[AUTOPISTA PRUEBAS] autoboard-next · Fase 11 · v82 Carriles siempre</title>
+<title>[AUTOPISTA PRUEBAS] autoboard-next · Fase 11 · v83 buscador con pestañas</title>
 <script>
 /* v267: tamaño de pantalla (como el zoom del navegador). Por defecto 100 % = igual que siempre. Se cambia en Ajustes → Aspecto del mapa. ?uizoom=100 lo restablece. */
 /* apps separadas: el mapa 3D nunca redirige a Carriles (cada una es su propia PWA). Se limpia la elección guardada por la versión anterior. */
@@ -137,6 +137,20 @@ body.noche #navbanner #btnFavRuta.fav{color:#ffd166}
 body.noche #sugerencias .swF{background:#232a31}
 #sugerencias .sw .quitarRec,#sugerencias .sw .quitarFav,#sugerencias .sw .quitarCampo,#sugerencias .sw .favBtn{display:none!important}
 #sugerencias .sug{padding:11px 14px;color:#111111;font:600 15px system-ui,sans-serif;cursor:pointer;border-bottom:1px solid #eef1f4}
+#btnParkMapa{display:none!important}   /* los parkings ahora van en Buscar → Lugares de interés */
+#tabsBusq{position:fixed;top:max(56px,calc(env(safe-area-inset-top) + 48px));right:12px;width:var(--anchoPanel);max-width:calc(100vw - 24px);z-index:26;display:none;gap:6px;overflow-x:auto;white-space:nowrap;padding:8px 8px 6px;background:#ffffff;border-radius:14px 14px 0 0;border-bottom:1px solid #eef1f4;box-sizing:border-box;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+#tabsBusq::-webkit-scrollbar{display:none}
+#tabsBusq span{flex:none;padding:8px 14px;border-radius:18px;background:#eef1f4;color:#2f373f;font:700 14px system-ui,sans-serif;cursor:pointer}
+#tabsBusq span.on{background:#1565c0;color:#fff}
+body.noche #tabsBusq{background:#232a31;border-bottom-color:#323a43}body.noche #tabsBusq span{background:#2d353d;color:#e8edf2}body.noche #tabsBusq span.on{background:#1565c0;color:#fff}
+body.tabsB #sugerencias{top:calc(max(56px,calc(env(safe-area-inset-top) + 48px)) + 46px);max-height:calc(60vh - 46px);border-radius:0 0 14px 14px}
+#edBusq{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:60;width:min(420px,94vw);max-height:84vh;overflow-y:auto;background:#fff;color:#2f373f;border-radius:16px;padding:14px 16px;box-shadow:0 8px 30px rgba(0,0,0,.4);display:none;font:600 14px system-ui,sans-serif}
+body.noche #edBusq{background:#232a31;color:#e8edf2}
+#edBusq h3{margin:0 0 6px}#edBusq .sub{opacity:.65;font-size:12px;margin:10px 0 4px}
+#edBusq .fl{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid rgba(128,128,128,.2)}#edBusq .fl b{flex:1;font-weight:600}
+#edBusq button{border:0;border-radius:10px;padding:8px 12px;background:#eef1f4;color:#2f373f;font:700 14px system-ui}body.noche #edBusq button{background:#2d353d;color:#e8edf2}
+#edBusq input[type=text]{border:2px solid #cfd5dc;border-radius:10px;padding:9px 10px;font:15px system-ui;width:100%;box-sizing:border-box;margin:4px 0;background:#fff;color:#222}
+#edBusq .ok{background:#1e9e4a!important;color:#fff!important;width:100%;margin-top:12px}
 #catChips{display:flex;flex-wrap:wrap;gap:6px;padding:10px 12px 6px}
 #catChips .catChip{border:0;border-radius:18px;padding:9px 13px;background:#eef1f4;color:#2f373f;font:700 14px system-ui,sans-serif;cursor:pointer}
 body.noche #catChips .catChip{background:#2d353d;color:#e8edf2}
@@ -632,6 +646,7 @@ body.noche #radEd .chip{background:#2d353d;border-color:#3a434c;color:#e8edf2} b
   <div id="traficoGVres" style="font-size:12px;opacity:.9;padding:2px 14px;white-space:pre-wrap;word-break:break-word;user-select:text">Prueba: pulsa el botón para leer el feed oficial y ver si el navegador puede.</div>
   <button class="ajuste" id="btnGuardarRuta" style="background:#27384a">💾 Guardar ruta para pruebas (autopista)</button>
   <div id="guardarRutaDiag" style="font-size:11px;opacity:.9;padding:2px 14px;white-space:pre-wrap"></div>
+  <button class="ajuste" id="btnEdBusq">🗂️ Editar buscador: pestañas y lugares de interés</button>
   <button class="ajuste on" id="btnCarrInt" style="background:#27384a">🧭 Ventanas de maniobras y carriles: Carriles</button>
   <button class="ajuste" id="btnAutopista" style="background:#27384a">🛣️ Modo autopista</button>
   <button class="ajuste" id="btnApZoom" style="background:#27384a">🔍 Zoom en autopista</button>
@@ -2072,7 +2087,7 @@ function recientesFiltrados(q,max){
 }
 function recHTML(lista,titulo){
   if(!lista.length) return '';
-  return (titulo?'<div class="sub" style="padding:8px 14px 2px;font-weight:700;letter-spacing:.04em">🕘 RECIENTES</div>':'')+lista.map((r,i)=>
+  return (titulo?'<div class="sub recTit" style="padding:8px 14px 2px;font-weight:700;letter-spacing:.04em">🕘 RECIENTES</div>':'')+lista.map((r,i)=>
     '<div class="sug sugRec" data-idx="'+i+'" data-lat="'+r.lat+'" data-lon="'+r.lon+'" data-nom="'+escapeHTML(r.nombre||'').replace(/"/g,'&quot;')+'" style="display:flex;justify-content:space-between;align-items:center;gap:10px">'
     +'<div style="flex:1;min-width:0"><div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">🕘 '+escapeHTML(r.nombre)+'</div></div>'
     +'<button class="quitarRec" data-idx="'+i+'" title="Quitar de recientes" style="background:transparent;border:0;color:#8d99a5;font-size:18px;cursor:pointer;padding:6px 10px;flex:0 0 auto"><svg class="xsvg" viewBox="0 0 12 12" width="1em" height="1em" aria-hidden="true"><path d="M2 2L10 10M10 2L2 10" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg></button></div>').join('');
@@ -2118,6 +2133,7 @@ function catsGuardar(a){ try{ localStorage.setItem('cats_busq',JSON.stringify(a)
 let __catEdit=false, __catForm=false;
 function chipsCategoriaBusqueda(){
   const old=document.getElementById('catChips'); if(old) old.remove();
+  if(window.__tabsB&&(window.__tabAct!=='lug'||window.__camposVista)) return;
   const d=document.createElement('div'); d.id='catChips';
   const cats=catsLeer();
   if(__catForm){
@@ -2128,11 +2144,12 @@ function chipsCategoriaBusqueda(){
       +(cats.length<16?'<button class="catChip" data-a="add" style="background:#1565c0;color:#fff">➕ Añadir</button>':'')
       +'<button class="catChip" data-a="rst">↩️ Originales</button><button class="catChip" data-a="ok" style="background:#1e9e4a;color:#fff">✔ Listo</button>';
   } else {
-    d.innerHTML=cats.map(c=>'<button class="catChip" data-q="'+escapeHTML(c[1])+'">'+escapeHTML(c[0])+'</button>').join('')+'<button class="catChip" data-a="ed" title="Editar botones">✏️</button>';
+    d.innerHTML=(campoChipOn()?'<button class="catChip" data-a="campos">⚽ Campos de fútbol</button>':'')+cats.map(c=>'<button class="catChip" data-q="'+escapeHTML(c[1])+'">'+escapeHTML(c[0])+'</button>').join('')+'<button class="catChip" data-a="ed" title="Editar botones">✏️</button>';
   }
   d.onclick=ev=>{
     const b=ev.target.closest('.catChip'); if(!b) return;
     const a=b.dataset.a;
+    if(a==='campos'){ window.__camposVista=true; inputB.value=''; pintaCampos(''); return; }
     if(b.dataset.q){ buscarCategoriaCerca(b.dataset.q,b.textContent); return; }
     if(b.classList.contains('del')){ const c=catsLeer(); c.splice(Number(b.dataset.i),1); catsGuardar(c); chipsCategoriaBusqueda(); return; }
     if(a==='ed'){ __catEdit=true; }
@@ -2183,7 +2200,7 @@ function pintarFavoritos(){
       +'<div style="flex:1;min-width:0"><div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">⚽ '+escapeHTML(c.nombre||'Campo de fútbol')+'</div>'
       +'<div class="sub">Campo de fútbol favorito</div></div>'
       +'<button class="quitarCampo" data-idx="'+i+'" title="Quitar de favoritos" style="background:transparent;border:0;color:#ffd166;font-size:20px;cursor:pointer;padding:6px 10px;flex:0 0 auto"><svg class="xsvg" viewBox="0 0 12 12" width="1em" height="1em" aria-hidden="true"><path d="M2 2L10 10M10 2L2 10" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg></button>'
-      +'</div>').join('') + recHTML(recLista=recientesFiltrados('',8),true);
+      +'</div>').join('') + recHTML(recLista=recientesFiltrados('',window.__recMax||8),true);
   sugs.classList.add('on');
   engancharRec(recLista,pintarFavoritos);
   sugs.querySelectorAll('.sugCampo').forEach(el=>{
@@ -2235,6 +2252,7 @@ function aplicaSwipeSugs(){
       const lat=parseFloat(el.dataset.lat), lon=parseFloat(el.dataset.lon), nom=el.dataset.nom||'Destino';
       swDeslizable(el,{txt:'⭐ Añadir a favoritos',fn:()=>{ try{ if(esFavDir(lat,lon)<0) toggleFavDir({nombre:nom,dir:'',lat,lon}); }catch(e){} refrescaBusqueda(); }},{txt:'🗑 Eliminar',fn:click('.quitarRec')});
     } else if(el.classList.contains('sugFav')) swDeslizable(el,null,{txt:'🗑 Quitar de favoritos',fn:click('.quitarFav')});
+    else if(el.classList.contains('sugCampoDB')) swDeslizable(el,{txt:'⭐ Añadir a favoritos',fn:()=>anadeCampoFav(parseFloat(el.dataset.lat),parseFloat(el.dataset.lon),el.dataset.nom||'Campo de fútbol')},null);
     else if(el.classList.contains('sugCampo')) swDeslizable(el,null,{txt:'🗑 Quitar de favoritos',fn:click('.quitarCampo')});
     else if(el.classList.contains('sugRes')){ const fb=el.querySelector('.favBtn'), es=!!fb&&fb.textContent==='★'; swDeslizable(el,{txt:es?'⭐ Quitar de favoritos':'⭐ Añadir a favoritos',fn:click('.favBtn')},null); }
   });
@@ -2245,6 +2263,7 @@ document.getElementById('btnLupa').onclick=()=>{barraB.classList.add('on');input
 document.getElementById('btnCerrarBusqueda').onclick=()=>{barraB.classList.remove('on');sugs.classList.remove('on');inputB.value='';};
 inputB.addEventListener('input',()=>{
   clearTimeout(debounceTimer);
+  if(window.__camposVista){ pintaCampos(inputB.value); return; }
   const q=inputB.value.trim();
   if(q.length === 0){ pintarFavoritos(); return; }
   const rf=recientesFiltrados(q,4);
@@ -9176,6 +9195,100 @@ function integrar(){
     const rs=document.createElement('button'); rs.className='rst'; rs.textContent='↺ Restablecer botones'; rs.onclick=()=>{ cfg={orden:[],ocultos:[]}; guarda(); REG.forEach(r=>{ const b=document.getElementById(r.id); if(b){ b.style.order=''; b.classList.remove('usrOculto'); if(r.zona==='col') b.style.bottom=''; } }); aplica(); pinta(); }; cont.appendChild(rs);
   }
   aplica(); pinta(); window.__botones={REG,cfg:()=>cfg,aplica,pinta};
+})();
+</script>
+<script>
+/* ===== Buscador de Next con pestañas como Carriles: Recientes · Favoritos · Lugares de interés (+ campos de fútbol de Euskadi).
+   Las pestañas se desplazan de lado; todo se edita en Ajustes → «Editar buscador». ===== */
+(function(){
+  const TABS_ALL=[['rec','🕘 Recientes'],['fav','⭐ Favoritos'],['lug','📍 Lugares de interés']];
+  window.__tabsB=true; window.__tabAct='rec'; window.__camposVista=false;
+  const LS=(k,v)=>{ try{ if(v===undefined) return localStorage.getItem(k); localStorage.setItem(k,v); }catch(e){} };
+  function tabsLeer(){ try{ const a=JSON.parse(LS('tabs_busq')||'null'); if(Array.isArray(a)){ const r=a.filter(id=>TABS_ALL.some(t=>t[0]===id)); if(r.length) return r; } }catch(e){} return TABS_ALL.map(t=>t[0]); }
+  window.campoChipOn=()=>LS('campos_chip')!=='0';
+  const bar=document.createElement('div'); bar.id='tabsBusq'; document.body.appendChild(bar);
+  let sig='';
+  function pintaTabs(){
+    const vis=sugs.classList.contains('on')&&(!inputB.value||window.__camposVista);
+    document.body.classList.toggle('tabsB',vis); bar.style.display=vis?'flex':'none'; if(!vis) return;
+    const T=tabsLeer(), nuevo=T.join(',');
+    if(sig!==nuevo){ sig=nuevo; bar.innerHTML=T.map(id=>'<span data-t="'+id+'">'+TABS_ALL.find(t=>t[0]===id)[1]+'</span>').join(''); }
+    bar.querySelectorAll('span').forEach(e=>e.classList.toggle('on',e.dataset.t===window.__tabAct));
+  }
+  bar.addEventListener('click',e=>{ const t=e.target.closest('[data-t]'); if(!t) return; window.__tabAct=t.dataset.t; window.__camposVista=false; inputB.value=''; renderTab(); try{ t.scrollIntoView({inline:'nearest',block:'nearest'}); }catch(_){} });
+  const pf=pintarFavoritos;
+  const VACIO={rec:'Sin destinos recientes todavía.',fav:'Sin favoritos guardados.<br>Desliza un reciente a la derecha o busca una dirección y pulsa ☆.'};
+  function renderTab(){
+    const T=tabsLeer(), abierto=sugs.classList.contains('on');
+    if(!abierto||!T.includes(window.__tabAct)){ window.__tabAct=T[0]; window.__camposVista=false; }
+    if(window.__camposVista) pintaCampos(inputB.value);
+    else if(window.__tabAct==='lug'){ sugs.innerHTML=''; sugs.classList.add('on'); chipsCategoriaBusqueda(); }
+    else{
+      window.__recMax=window.__tabAct==='rec'?30:8; pf();
+      if(window.__tabAct==='rec') sugs.querySelectorAll('.sugFav,.sugCampo').forEach(e=>e.remove()); else sugs.querySelectorAll('.sugRec,.recTit').forEach(e=>e.remove());
+      if(!sugs.querySelector('.sugRec,.sugFav,.sugCampo')){ sugs.innerHTML='<div class="sug" style="color:#8d99a5;cursor:default">'+VACIO[window.__tabAct]+'</div>'; sugs.classList.add('on'); }
+    }
+    pintaTabs();
+  }
+  pintarFavoritos=renderTab;
+  new MutationObserver(pintaTabs).observe(sugs,{attributes:true,attributeFilter:['class']});
+  inputB.addEventListener('input',pintaTabs);
+  /* ---- campos de fútbol de Euskadi (misma base que Carriles: rama datos-campos; la caché se comparte con Carriles) ---- */
+  const CURL='https://raw.githubusercontent.com/Autoboard-nav/autoboard-nav/datos-campos/campos.json', CK='campos_cache', DIAS=7;
+  let CD=null, ccarg=false, cerr='', cte=0;
+  const norm=t=>String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  const cdist=(a,b,c,d)=>Math.hypot((c-a)*111.2,(d-b)*111.2*Math.cos(a*Math.PI/180));
+  const cprep=j=>(j.c||[]).map(r=>({nombre:r[0],lat:r[1],lon:r[2],mun:r[3]||'',tipo:r[4],_n:norm(r[0]+' '+(r[3]||''))}));
+  try{ const c=JSON.parse(LS(CK)||'null'); if(c&&c.j&&c.j.c){ CD=cprep(c.j); CD._t=c.t; } }catch(e){}
+  async function ccarga(){ if(ccarg||(cerr&&Date.now()-cte<60000)) return; if(CD&&Date.now()-(CD._t||0)<DIAS*864e5) return; ccarg=true; cerr='';
+    try{ const r=await fetch(CURL+'?t='+Math.floor(Date.now()/36e5)); if(!r.ok) throw new Error('HTTP '+r.status); const j=await r.json(); const d=cprep(j); d._t=Date.now(); CD=d; LS(CK,JSON.stringify({t:d._t,j})); }
+    catch(e){ cte=Date.now(); if(!CD) cerr=String(e.message||e); }
+    ccarg=false; if(window.__camposVista&&sugs.classList.contains('on')) pintaCampos(inputB.value); }
+  window.pintaCampos=function(q){
+    ccarga(); sugs.classList.add('on');
+    if(!CD){ sugs.innerHTML='<div class="sug" style="color:#8d99a5;cursor:default">'+(ccarg||!cerr?'Cargando campos de fútbol…':'No se pudo cargar la base de campos ('+escapeHTML(cerr)+')')+'</div>'; pintaTabs(); return; }
+    let R=CD; const W=norm(q).split(/\s+/).filter(Boolean); if(W.length) R=R.filter(c=>W.every(w=>c._n.includes(w)));
+    let la=null,lo=null; try{ if(typeof lastFix!=='undefined'&&lastFix){ la=lastFix.lat; lo=lastFix.lon; } else { const m=map.getCenter(); la=m.lat; lo=m.lng; } }catch(e){}
+    R=R.map(c=>({c,d:la==null?-1:cdist(la,lo,c.lat,c.lon)})); if(la!=null) R.sort((a,b)=>a.d-b.d);
+    const tot=R.length; R=R.slice(0,40);
+    if(!tot){ sugs.innerHTML='<div class="sug" style="color:#8d99a5;cursor:default">Ningún campo coincide con «'+escapeHTML(q)+'».</div>'; pintaTabs(); return; }
+    sugs.innerHTML='<div class="sub" style="padding:8px 14px 2px;font:700 12px system-ui,sans-serif;color:#8d99a5;letter-spacing:.04em">⚽ '+(W.length?tot+' CAMPOS ENCONTRADOS':'CAMPOS MÁS CERCANOS')+' · '+CD.length+' EN EUSKADI · desliza → para favoritos</div>'
+      +R.map(x=>{ const c=x.c, nom=c.nombre+(c.mun&&c.nombre.indexOf(c.mun)<0?' · '+c.mun:''), km=x.d<0?'':(x.d<10?x.d.toFixed(1).replace('.',','):Math.round(x.d))+' km';
+        return '<div class="sug sugCampoDB" data-lat="'+c.lat+'" data-lon="'+c.lon+'" data-nom="'+escapeHTML(nom).replace(/"/g,'&quot;')+'"><div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+(c.tipo==='e'?'🏟 ':'⚽ ')+escapeHTML(nom)+'</div>'+(km?'<div class="sub">'+km+'</div>':'')+'</div>'; }).join('');
+    sugs.querySelectorAll('.sugCampoDB').forEach(el=>{ el.onclick=()=>{ barraB.classList.remove('on'); sugs.classList.remove('on'); inputB.value=''; window.__camposVista=false; navegarA(parseFloat(el.dataset.lat),parseFloat(el.dataset.lon),el.dataset.nom); }; });
+    pintaTabs(); };
+  window.anadeCampoFav=function(lat,lon,nom){
+    try{ if(camposFavs.some(c=>distM(c.lat,c.lon,lat,lon)<30)){ avisoEnvio('Ya está en favoritos'); return; }
+      if(camposFavs.length>=MAX_CAMPOS_FAV){ alert('Ya tienes '+MAX_CAMPOS_FAV+' campos favoritos. Quita alguno para añadir otro.'); return; }
+      camposFavs.unshift({lat,lon,nombre:nom}); guardarCamposFavs(); try{ aplicarNombresCamposFavs(true); }catch(e){} avisoEnvio('⭐ Campo guardado: '+nom); }catch(e){} };
+  /* ---- editor en Ajustes ---- */
+  const ed=document.createElement('div'); ed.id='edBusq'; document.body.appendChild(ed);
+  function pintaEd(form){
+    const vis=tabsLeer(), orden=vis.concat(TABS_ALL.map(t=>t[0]).filter(id=>!vis.includes(id))), cats=catsLeer();
+    ed.innerHTML='<h3>🗂️ Editar buscador</h3><div class="sub">PESTAÑAS · ☑ mostrar · ▲▼ ordenar</div>'
+      +orden.map((id,i)=>'<div class="fl"><input type="checkbox" data-v="'+id+'"'+(vis.includes(id)?' checked':'')+'><b>'+TABS_ALL.find(t=>t[0]===id)[1]+'</b><button data-u="'+i+'">▲</button><button data-d="'+i+'">▼</button></div>').join('')
+      +'<div class="sub">LUGARES DE INTERÉS</div>'
+      +'<div class="fl"><input type="checkbox" data-camp="1"'+(campoChipOn()?' checked':'')+'><b>⚽ Campos de fútbol (Euskadi)</b></div>'
+      +cats.map((c,i)=>'<div class="fl"><b>'+escapeHTML(c[0])+' <span style="opacity:.5;font-weight:400">· '+escapeHTML(c[1])+'</span></b><button data-x="'+i+'">✕</button></div>').join('')
+      +(form?'<input type="text" id="edNom" placeholder="Emoji y nombre, ej: 🍕 Pizzerías" maxlength="24"><input type="text" id="edQ" placeholder="Qué buscar, ej: pizzería" maxlength="40"><button data-a="gua" class="ok">Guardar lugar</button>'
+        :'<div style="display:flex;gap:8px;margin-top:8px"><button data-a="add">➕ Añadir lugar</button><button data-a="rst">↩️ Originales</button></div>')
+      +'<button class="ok" data-a="cerrar">✔ Listo</button>';
+  }
+  function guardaOrden(orden){ LS('tabs_busq',JSON.stringify(orden)); }
+  ed.addEventListener('click',e=>{
+    const b=e.target.closest('button,input'); if(!b) return;
+    const vis=tabsLeer(), orden=vis.concat(TABS_ALL.map(t=>t[0]).filter(id=>!vis.includes(id)));
+    if(b.dataset.camp){ LS('campos_chip',b.checked?'1':'0'); return; }
+    if(b.dataset.v){ const on=ed.querySelectorAll('input[data-v]:checked'); const ids=[...ed.querySelectorAll('input[data-v]')].filter(i=>i.checked).map(i=>i.dataset.v); if(!ids.length){ b.checked=true; return; } guardaOrden(orden.filter(id=>ids.includes(id))); return; }
+    if(b.dataset.u!==undefined||b.dataset.d!==undefined){ const i=Number(b.dataset.u!==undefined?b.dataset.u:b.dataset.d), j=b.dataset.u!==undefined?i-1:i+1; if(j<0||j>=orden.length) return; [orden[i],orden[j]]=[orden[j],orden[i]]; guardaOrden(orden.filter(id=>vis.includes(id))); pintaEd(false); return; }
+    if(b.dataset.x!==undefined){ const c=catsLeer(); c.splice(Number(b.dataset.x),1); catsGuardar(c); pintaEd(false); return; }
+    const a=b.dataset.a;
+    if(a==='add') pintaEd(true);
+    else if(a==='rst'){ try{ localStorage.removeItem('cats_busq'); }catch(_){} pintaEd(false); }
+    else if(a==='gua'){ const nom=(document.getElementById('edNom').value||'').trim(); let q=(document.getElementById('edQ').value||'').trim(); if(!q) q=nom.replace(/^[^\p{L}\p{N}]+/u,'').trim(); if(!(nom&&q)) return; const c=catsLeer(); c.push([nom,q]); catsGuardar(c); pintaEd(false); }
+    else if(a==='cerrar'){ ed.style.display='none'; sig=''; if(sugs.classList.contains('on')) renderTab(); }
+  });
+  const bEd=document.getElementById('btnEdBusq'); if(bEd) bEd.onclick=()=>{ pintaEd(false); ed.style.display='block'; const pa=document.getElementById('panelAjustes'); };
 })();
 </script>
 <script>
