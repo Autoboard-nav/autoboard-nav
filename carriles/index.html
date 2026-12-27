@@ -1331,11 +1331,13 @@ function frenteSalidas(E){
     const n=Math.round(sg.n-(sg.op||0)); if(n<2||n>6) continue;                                           /* sin datos o una sola calzada de 1 carril: no hay «frente» que distinguir */
     const dx=x.side>0?['slight_right','right','sharp_right']:['slight_left','left','sharp_left'], lanes=[];
     if(sg.lanes&&sg.lanes.length===n&&!sg.op){ for(const l of sg.lanes){ const ds=(l.dirs&&l.dirs.length)?l.dirs:['straight']; lanes.push({dirs:ds,follow:ds.includes('straight')?1:(ds.some(d=>dx.includes(d))?0:1)}); } }   /* turn:lanes de OSM: los carriles que solo van a la salida no siguen de frente */
-    else { const nr=Math.max(1,Math.min(x.nR,n-1)); for(let i=0;i<n;i++){ const rampa=x.side>0?i>=n-nr:i<nr; lanes.push(rampa?{dirs:[x.side>0?'slight_right':'slight_left'],follow:0}:{dirs:['straight'],follow:1}); } }
+    else { /* Sin carril por carril en OSM: en autovía/autopista la salida casi siempre es un carril EXTRA de deceleración al lado y los carriles de la calzada siguen todos de frente */
+      const nr=Math.max(1,Math.min(x.nR,2)), ramp=()=>({dirs:[x.side>0?'slight_right':'slight_left'],follow:0}), rect=()=>({dirs:['straight'],follow:1});
+      for(let i=0;i<nr;i++) if(x.side<0) lanes.push(ramp()); for(let i=0;i<n;i++) lanes.push(rect()); for(let i=0;i<nr;i++) if(x.side>0) lanes.push(ramp()); }
     if(!lanes.some(l=>l.follow)||lanes.every(l=>l.follow)) continue;                                      /* todos o ninguno: no aporta */
-    const idx=lanes.map((l,i)=>l.follow?i:-1).filter(i=>i>=0), li=idx.reduce((p,c)=>p+c,0)/idx.length;
+    const idx=lanes.map((l,i)=>l.follow?i:-1).filter(i=>i>=0), nT=lanes.length, li=(sg.lanes&&sg.lanes.length===n&&!sg.op)?idx.reduce((p,c)=>p+c,0)/idx.length:idx[idx.length-1];   /* sin datos por carril se supone el carril derecho de los de frente (como el resto de la app): la carretera no se desplaza lateralmente */
     const a=Math.max(0,sAt-540), b=sAt+TAPER+12; if((E.bTT||[]).some(q=>q.s1>=a&&q.s0<=b)) continue;
-    E.bTT.push({s0:a,s1:b,n,cx:n*LW/2-(li+0.5)*LW,lanes,tipo:'straight',sMan:Math.round(sAt)});
+    E.bTT.push({s0:a,s1:b,n:nT,cx:nT*LW/2-(li+0.5)*LW,lanes,tipo:'straight',sMan:Math.round(sAt)});
     E.maniobras.push({via:'',s:sAt,tipo:'straight',calle:'Sigues de frente'+(x.ref?' · salida '+x.ref:'')+(x.dest?' · '+x.dest:''),sNum:x.ref||'',sDest:x.dest||'',sLado:x.side||1,salida:true,lanes,arribo:false,pi:-1,rot:false,ex:0,sint:true}); cambio=true; }
   if(cambio){ E.bTT.sort((u,v)=>u.s0-v.s0); E.maniobras.sort((u,v)=>u.s-v.s); const m=E.roads[0]; m.perfil=armaPerfil(E.bTT,E.osmSegs,E.ruta.len); llenaSt(m); }
 }
