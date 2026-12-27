@@ -345,7 +345,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-27 · 19:00 · Radar: voz de Next con los radares de Carriles';
+const VERSION='2026-12-27 · 19:40 · «✕ Ruta» dentro de Next acaba también la ruta de Next';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -2385,7 +2385,7 @@ async function libreArranca(){
   LIBRE.busy=false;
 }
 function paraRuta(){ prevPend=false; try{ Prev.cierra(); }catch(e){} esc=null; dest=null; VIAS.length=0; guardaVias(); fuera=0; pidiendo=false; ultRuta=-1e9; document.body.classList.remove('conruta'); try{ localStorage.removeItem('carriles_dest'); }catch(e){} $('panel').style.display='none'; avisa('Ruta detenida · elige destino con 📍'); }
-$('bStop').onclick=paraRuta; $('bMas').onclick=()=>$('aTema').click();   /* antes abría cámara y selector; ahora cicla el tema Automático → Día → Noche (la inclinación está en Ajustes) */ $('destX').onclick=closeDest; /* lupa: toque = abre el buscador; deslizar hacia abajo = ir a casa */
+$('bStop').onclick=()=>{ paraRuta(); try{ if(window.parent!==window){ const nb=window.parent.document.getElementById('btnPararRuta'); if(nb&&window.parent.__voz) nb.click(); } }catch(e){} };   /* dentro de Next: acaba también la ruta de Next */ $('bMas').onclick=()=>$('aTema').click();   /* antes abría cámara y selector; ahora cicla el tema Automático → Día → Noche (la inclinación está en Ajustes) */ $('destX').onclick=closeDest; /* lupa: toque = abre el buscador; deslizar hacia abajo = ir a casa */
 (()=>{ const b=$('bLupa'); let x0=0,y0=0,dy=0,arr=false,mov=false,tAb=0;
   b.addEventListener('pointerdown',e=>{ x0=e.clientX; y0=e.clientY; dy=0; arr=true; mov=false; try{ b.setPointerCapture(e.pointerId); }catch(_){} });
   b.addEventListener('pointermove',e=>{ if(!arr) return; const dx=e.clientX-x0; dy=e.clientY-y0; if(dy>8&&dy>Math.abs(dx)){ mov=true; b.style.transition='none'; b.style.transform='translateY('+Math.min(dy,90)+'px)'; } });

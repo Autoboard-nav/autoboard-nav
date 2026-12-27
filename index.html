@@ -14,7 +14,7 @@
 <meta name="apple-mobile-web-app-title" content="AutoBoard">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<title>[AUTOPISTA PRUEBAS] autoboard-next · Fase 11 · v80 buscador deslizable (Carriles)</title>
+<title>[AUTOPISTA PRUEBAS] autoboard-next · Fase 11 · v82 Carriles siempre</title>
 <script>
 /* v267: tamaño de pantalla (como el zoom del navegador). Por defecto 100 % = igual que siempre. Se cambia en Ajustes → Aspecto del mapa. ?uizoom=100 lo restablece. */
 /* apps separadas: el mapa 3D nunca redirige a Carriles (cada una es su propia PWA). Se limpia la elección guardada por la versión anterior. */
@@ -632,7 +632,7 @@ body.noche #radEd .chip{background:#2d353d;border-color:#3a434c;color:#e8edf2} b
   <div id="traficoGVres" style="font-size:12px;opacity:.9;padding:2px 14px;white-space:pre-wrap;word-break:break-word;user-select:text">Prueba: pulsa el botón para leer el feed oficial y ver si el navegador puede.</div>
   <button class="ajuste" id="btnGuardarRuta" style="background:#27384a">💾 Guardar ruta para pruebas (autopista)</button>
   <div id="guardarRutaDiag" style="font-size:11px;opacity:.9;padding:2px 14px;white-space:pre-wrap"></div>
-  <button class="ajuste on" id="btnCarrInt" style="background:#27384a">🛣️ Carriles en carretera y autopista: ON</button>
+  <button class="ajuste on" id="btnCarrInt" style="background:#27384a">🧭 Ventanas de maniobras y carriles: Carriles</button>
   <button class="ajuste" id="btnAutopista" style="background:#27384a">🛣️ Modo autopista</button>
   <button class="ajuste" id="btnApZoom" style="background:#27384a">🔍 Zoom en autopista</button>
   <button class="ajuste" id="btnPrecarga" style="background:#27384a">📡 Precarga de teselas</button>
@@ -9188,7 +9188,7 @@ function integrar(){
   let ON=true; try{ ON=localStorage.getItem('carr_int')!=='0'; }catch(e){} if(/[?&]ci=0\b/.test(location.search)) ON=false;
   const S={fr:null,url:'',vis:false,pend:false,forz:false,rap:0,len:0,t0:0,hid:0};
   const b64=t=>btoa(unescape(encodeURIComponent(t))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
-  const st=document.createElement('style'); st.textContent='#frCarr{position:fixed;left:0;top:0;width:100%;height:100%;border:0;z-index:5000;background:#0b0f14;display:none}#btnVolverMapa,#btnVerCarr{position:fixed;z-index:5001;display:none;border:0;border-radius:23px;height:46px;padding:0 16px;background:rgba(20,26,34,.92);color:#e8eef5;font:700 16px system-ui;box-shadow:0 2px 10px rgba(0,0,0,.5)}#btnVolverMapa{right:max(10px,env(safe-area-inset-right));top:calc(max(8px,env(safe-area-inset-top)) + 62px)}#btnVerCarr{right:max(10px,env(safe-area-inset-right));top:50%}'; document.head.appendChild(st);
+  const st=document.createElement('style'); st.textContent='#frCarr{position:fixed;left:0;top:0;width:100%;height:100%;border:0;z-index:5000;background:#0b0f14;display:none}#frCarr.dock{right:auto;width:50vw;border-right:2px solid #232c33}body.carr-dock #navbanner{display:none!important}#btnVolverMapa,#btnVerCarr{position:fixed;z-index:5001;display:none;border:0;border-radius:23px;height:46px;padding:0 16px;background:rgba(20,26,34,.92);color:#e8eef5;font:700 16px system-ui;box-shadow:0 2px 10px rgba(0,0,0,.5)}#btnVolverMapa{right:max(10px,env(safe-area-inset-right));top:calc(max(8px,env(safe-area-inset-top)) + 62px)}#btnVerCarr{right:max(10px,env(safe-area-inset-right));top:50%}'; document.head.appendChild(st);
   const bV=document.createElement('button'); bV.id='btnVolverMapa'; bV.textContent='← Mapa'; document.body.appendChild(bV);
   const bC=document.createElement('button'); bC.id='btnVerCarr'; bC.textContent='🛣️ Carriles'; document.body.appendChild(bC);
   function urlCarr(){ const d=(typeof ultimaRutaDestino!=='undefined')?ultimaRutaDestino:null; if(!d) return ''; const vs=(typeof paradasVia!=='undefined'&&paradasVia)||[];
@@ -9197,26 +9197,28 @@ function integrar(){
   function nivel(){ const e=(typeof steps!=='undefined'&&typeof stepIdx!=='undefined'&&steps[stepIdx])||null, v=(typeof speedKmh!=='undefined'&&speedKmh)||0, hw=!!(e&&e.hw), lim=(e&&e.limiteKmh)||0;
     return {rap:v>=60||(hw&&v>=30)||(lim>=70&&v>=40), lento:v<45&&!hw&&lim<70}; }
   function crea(url){ const f=document.createElement('iframe'); f.id='frCarr'; f.setAttribute('allow','geolocation; fullscreen'); f.src=url; document.body.appendChild(f); S.fr=f; S.url=url; S.t0=performance.now(); }
-  function quita(){ if(S.fr){ try{ S.fr.remove(); }catch(e){} } S.fr=null; S.url=''; S.vis=false; S.pend=false; bV.style.display=bC.style.display='none'; }
+  function quita(){ if(S.fr){ try{ S.fr.remove(); }catch(e){} } S.fr=null; S.url=''; S.vis=false; S.pend=false; S.modo=''; document.body.classList.remove('carr-dock'); bV.style.display=bC.style.display='none'; }
   function listo(){ try{ return !!S.fr.contentWindow.eval('!!(typeof esc!=="undefined"&&esc&&esc.real)'); }catch(e){ return false; } }
-  function muestra(){ S.fr.style.display='block'; S.vis=true; S.pend=false; bV.style.display='block'; bC.style.display='none'; }
-  function oculta(auto){ if(S.fr) S.fr.style.display='none'; S.vis=false; S.pend=false; S.hid=performance.now(); bV.style.display='none'; if(!auto){ S.forz=true; } bC.style.display=(S.fr&&S.forz)?'block':'none'; }
-  bV.onclick=()=>oculta(false);
-  bC.onclick=()=>{ S.forz=false; if(S.fr){ muestra(); } };
+  /* Dos formas de verlo: «full» (pantalla completa: carretera/autopista) y «dock» (mitad izquierda con el mapa de Next a la derecha: ciudad).
+     Con esto ON las ventanas de maniobras y carriles son SIEMPRE las de Carriles; las de Next quedan apagadas (#navbanner oculto). OFF = las de Next en todo. */
+  function modo(m){ if(!S.fr) return; S.modo=m; S.fr.classList.toggle('dock',m==='dock'); document.body.classList.toggle('carr-dock',m==='dock'&&S.vis); bV.style.display=(S.vis&&m==='full')?'block':'none'; bC.style.display=(S.vis&&m==='dock'&&S.forz)?'block':'none'; }
+  function muestra(m){ S.fr.style.display='block'; S.vis=true; S.pend=false; modo(m||'dock'); }
+  bV.onclick=()=>{ S.forz=true; modo('dock'); };
+  bC.onclick=()=>{ S.forz=false; S.rap=0; modo('full'); };
   function tick(){ try{
     const sim=(typeof simulando!=='undefined')&&simulando;
     const tiene=ON&&!sim&&typeof ultimaRutaDestino!=='undefined'&&ultimaRutaDestino&&typeof routeCoordsLL!=='undefined'&&routeCoordsLL&&routeCoordsLL.length>1;
-    if(!tiene){ if(S.fr||S.forz){ quita(); S.forz=false; } S.rap=S.len=0; return; }
+    if(!tiene){ if(S.fr||S.forz){ quita(); S.forz=false; } S.rap=S.len=0; document.body.classList.remove('carr-dock'); return; }
     const now=performance.now(), n=nivel(); S.rap=n.rap?(S.rap||now):0; S.len=n.lento?(S.len||now):0;
     const url=urlCarr();
-    if(S.fr&&url!==S.url){ S.url=url; S.t0=now; try{ S.fr.contentWindow.location.replace(url); }catch(e){ S.fr.src=url; } }   /* destino o paradas cambiados: Carriles recalcula */
+    if(!S.fr){ crea(url); S.pend=true; }
+    else if(url!==S.url){ S.url=url; S.t0=now; try{ S.fr.contentWindow.location.replace(url); }catch(e){ S.fr.src=url; } }   /* destino o paradas cambiados: Carriles recalcula */
     if(S.len&&now-S.len>=15000) S.forz=false;   /* en ciudad se vuelve a armar */
-    if(!S.vis){
-      if(!S.forz&&S.rap&&now-S.rap>=6000&&!S.pend){ if(!S.fr) crea(url); S.pend=true; S.t0=S.t0||now; }
-      if(S.pend){ if(!S.rap){ S.pend=false; } else if(listo()||now-S.t0>9000) muestra(); }
-      if(S.fr&&!S.vis&&!S.pend&&!S.forz&&S.hid&&now-S.hid>300000) quita();   /* 5 min oculto: se libera */
-      bC.style.display=(S.fr&&S.forz&&!S.vis)?'block':'none';
-    } else if(S.len&&now-S.len>=15000){ oculta(true); }
+    const quiereFull=!S.forz&&S.rap&&now-S.rap>=6000;
+    if(!S.vis){ if(listo()||now-S.t0>9000) muestra(quiereFull?'full':'dock'); }
+    else if(quiereFull&&S.modo!=='full') modo('full');
+    else if(S.modo==='full'&&S.len&&now-S.len>=15000) modo('dock');
+    if(S.vis) bC.style.display=(S.modo==='dock'&&S.forz)?'block':'none';
   }catch(e){} }
   setInterval(tick,1000);
   /* Radares con Carriles a la vista: la barra es la de Carriles y la VOZ de Next se dispara con SUS radares (no con los de Next) */
@@ -9229,7 +9231,7 @@ function integrar(){
     const nuevo=a.key!==ultK; ultK=a.key;
     if(window.__voz) __voz.radar(a.d,a.v,a.mal,!nuevo);
   }catch(e){} },500);
-  const b=document.getElementById('btnCarrInt'); if(b){ const pinta=()=>{ b.textContent='🛣️ Carriles en carretera y autopista: '+(ON?'ON':'OFF'); b.classList.toggle('on',ON); }; pinta(); b.onclick=()=>{ ON=!ON; try{ localStorage.setItem('carr_int',ON?'1':'0'); }catch(e){} pinta(); if(!ON) quita(); }; }
+  const b=document.getElementById('btnCarrInt'); if(b){ const pinta=()=>{ b.textContent='🧭 Ventanas de maniobras y carriles: '+(ON?'Carriles':'Next'); b.classList.toggle('on',ON); }; pinta(); b.onclick=()=>{ ON=!ON; try{ localStorage.setItem('carr_int',ON?'1':'0'); }catch(e){} pinta(); if(!ON) quita(); }; }
   window.__carrInt={estado:()=>({on:ON,vis:S.vis,pend:S.pend,forz:S.forz,url:S.url}),tick};
 })();
 </script>
