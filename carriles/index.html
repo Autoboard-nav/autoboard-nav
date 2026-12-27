@@ -346,7 +346,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-27 · 20:10 · Aviso de incidencia: «Ver» abre la ficha con toda la información';
+const VERSION='2026-12-27 · 20:40 · Botón «Cerrar aviso» bajo el minimapa ampliado + ficha de incidencia';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -2736,6 +2736,11 @@ const Inc=(function(){
 })();
 
 /* ===== pantalla de rutas alternativas: se abre tocando el aviso de obras/avería/accidente o la retención. Solo líneas (sin mapa debajo): ruta actual en azul, avisos marcados y alternativas de TomTom con su diferencia de tiempo; una llamada por apertura ===== */
+/* botón grande «Cerrar aviso» bajo el mapa de retención/corte (#mr): no depende de la ✕ de su esquina (en el Tesla quedaba tapada por un recuadro) */
+setInterval(()=>{ try{ let b=document.getElementById('mmCerrar'); const m=document.getElementById('mr'), ok=m&&m.style.display!=='none'&&m.offsetWidth>0;
+  if(!ok){ if(b) b.style.display='none'; return; }
+  if(!b){ b=document.createElement('button'); b.id='mmCerrar'; b.textContent='✕ Cerrar aviso'; b.style.cssText='position:fixed;z-index:12;height:46px;border:0;border-radius:14px;background:#343c45;color:#fff;font:700 16px system-ui;box-shadow:0 2px 10px rgba(0,0,0,.5)'; document.body.appendChild(b); b.onclick=()=>{ try{ Mini.avisoCierra(); }catch(e){} b.style.display='none'; }; }
+  const r=m.getBoundingClientRect(); b.style.left=r.left+'px'; b.style.width=r.width+'px'; b.style.top=Math.min(r.bottom+6,innerHeight-52)+'px'; b.style.display='block'; }catch(e){} },300);
 const Alt=(function(){
   const COLS=['#2ecc71','#f5a524','#b180ff','#ff7ab6'];
   let pan=null, cv=null, g=null, lista=null, info=null, btn=null, titulo=null, D=null, sel=0, W=0, H=0, dpr=1, caja=null, zoom=1, pX=0, pY=0, drag=null;
