@@ -1669,6 +1669,7 @@ function radarEnRuta(lat,lon,sCoche){
 function limRadarValido(v){ v=Number(v); return (Number.isFinite(v)&&v>=10&&v<=130)?v:0; }
 function comprobarRadaresCercanos(lat,lon,velocidadActualKmh){
   if(!avisosRadaresOn){apagarAlertaRadar();return;}
+  if(window.__carrDrive){apagarAlertaRadar();return;}   /* Carriles a la vista: los radares (y la voz) los manda Carriles */
   if((!gpsOn && !simulando) || !radaresCargados.length){apagarAlertaRadar();return;}
   const conRuta=routeCoordsLL.length>1;
   const enMarcha=velocidadActualKmh>=6;
@@ -9219,6 +9220,16 @@ function integrar(){
     } else if(S.len&&now-S.len>=15000){ oculta(true); }
   }catch(e){} }
   setInterval(tick,1000);
+  /* Radares con Carriles a la vista: la barra es la de Carriles y la VOZ de Next se dispara con SUS radares (no con los de Next) */
+  let ultK='';
+  setInterval(()=>{ try{
+    const w=S.fr&&S.fr.contentWindow;
+    if(!(ON&&S.vis&&w&&w.RadAv&&w.RadAv.act)){ window.__carrDrive=false; ultK=''; return; }
+    window.__carrDrive=true; const a=w.RadAv.act();
+    if(!a){ ultK=''; return; }
+    const nuevo=a.key!==ultK; ultK=a.key;
+    if(window.__voz) __voz.radar(a.d,a.v,a.mal,!nuevo);
+  }catch(e){} },500);
   const b=document.getElementById('btnCarrInt'); if(b){ const pinta=()=>{ b.textContent='🛣️ Carriles en carretera y autopista: '+(ON?'ON':'OFF'); b.classList.toggle('on',ON); }; pinta(); b.onclick=()=>{ ON=!ON; try{ localStorage.setItem('carr_int',ON?'1':'0'); }catch(e){} pinta(); if(!ON) quita(); }; }
   window.__carrInt={estado:()=>({on:ON,vis:S.vis,pend:S.pend,forz:S.forz,url:S.url}),tick};
 })();

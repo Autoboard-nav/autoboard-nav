@@ -345,7 +345,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-27 · 18:10 · Retención por niebla: se avisa como niebla (sin alarma roja)';
+const VERSION='2026-12-27 · 19:00 · Radar: voz de Next con los radares de Carriles';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -1948,9 +1948,10 @@ const RadBD=(function(){
 })();
 /* aviso de radar fijo: a ≤400 m, un pitido suave y un texto «Radar 50 · 380 m» (rojo si vas por encima del límite). Una vez por radar; el halo rojo de exceso sigue aparte */
 const RadAv=(function(){
-  const RADAV=400; let ultE=null, ult='', av=[];
+  const RADAV=400; let ultE=null, ult='', av=[], act=null;
+  const enNext=()=>{ try{ return window.parent!==window&&!!window.parent.__voz; }catch(e){ return false; } };
   const box=()=>$('avRad');
-  function oculta(){ const b=box(); if(b.style.display==='flex') b.style.display='none'; ult=''; }
+  function oculta(){ act=null; const b=box(); if(b.style.display==='flex') b.style.display='none'; ult=''; }
   const cerca=(a,r)=>Math.hypot((a.lon-r.lon)*111320*Math.cos(r.lat*Math.PI/180),(a.lat-r.lat)*111320)<40;
   function paso(){
     RadBD.actualiza();
@@ -1959,8 +1960,9 @@ const RadAv=(function(){
     const ahora=performance.now(); av=av.filter(a=>ahora-a.t<120000);
     let n=null, dn=1e9; for(const r of esc.radares){ const d=r.s-sCoche; if(d<-10||d>RADAV) continue; if(radEf(r).del) continue; if(d<dn){ dn=d; n=r; } }
     if(!n){ oculta(); return; }
-    const ya=av.find(a=>cerca(a,n)); if(ya) ya.t=ahora; else { av.push({lat:n.lat,lon:n.lon,t:ahora}); if(CFG.pitidos!==false) Pit.toca('radar'); }
+    const ya=av.find(a=>cerca(a,n)); if(ya) ya.t=ahora; else { av.push({lat:n.lat,lon:n.lon,t:ahora}); if(CFG.pitidos!==false&&!enNext()) Pit.toca('radar'); }
     const v=radEf(n).v, d=Math.max(0,dn), mal=v!=null&&vel*3.6>v+(CFG.tol||0);
+    act={key:n.key||(n.lat+','+n.lon),d,v:v||0,mal};
     const txt=(n.tipo==='semaforo'?'Radar de semáforo':'Radar'+(v!=null?' '+v:''))+' · '+fmtDist(d), sig=txt+'|'+mal; if(sig===ult) return; ult=sig;
     const b=box(); b.style.display='flex'; b.classList.toggle('mal',mal); b.textContent='📡 '+txt; }
   /* barra centrada bajo el coche: se coloca con la proyección de un punto 3,6 m detrás de él (sigue al coche aunque cambie el tamaño o la cámara) y sin pisar los botones de abajo */
@@ -1968,7 +1970,7 @@ const RadAv=(function(){
   function pos(p){ const b=box(); if(b.style.display!=='flex') return; const z=aCam(p.x-hx*3.6,p.y-hy*3.6,0); if(!(z[2]>0.5)) return;
     const k=1/(DPR||1), x=(CX+FP*z[0]/z[2])*k, y=Math.min((CY-FP*z[1]/z[2])*k+4,innerHeight-84);
     if(Math.abs(x-px)<0.6&&Math.abs(y-py)<0.6) return; px=x; py=y; b.style.left=x+'px'; b.style.top=y+'px'; }
-  return {paso,oculta,pos};
+  return {paso,oculta,pos,act:()=>act};
 })();
 /* ===== cargadores (OpenChargeMap): botón ⚡ sobre el de tema y pestaña en el hueco del minimapa. En ruta: los de delante (hasta 150 km, a ≤3 km de la ruta); sin ruta: los más cercanos.
    Tocar uno = seleccionarlo (Ir · Parada · ★); tocar el seleccionado = ficha completa. Paradas: TomTom con puntos intermedios; favoritos en este navegador ===== */
