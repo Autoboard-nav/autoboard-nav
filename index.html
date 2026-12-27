@@ -14,7 +14,7 @@
 <meta name="apple-mobile-web-app-title" content="AutoBoard">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<title>[AUTOPISTA PRUEBAS] autoboard-next · Fase 11 · v85 desvíos Carriles→Next</title>
+<title>[AUTOPISTA PRUEBAS] autoboard-next · Fase 11 · v86 forzar actualización</title>
 <script>
 /* v267: tamaño de pantalla (como el zoom del navegador). Por defecto 100 % = igual que siempre. Se cambia en Ajustes → Aspecto del mapa. ?uizoom=100 lo restablece. */
 /* apps separadas: el mapa 3D nunca redirige a Carriles (cada una es su propia PWA). Se limpia la elección guardada por la versión anterior. */
@@ -542,6 +542,7 @@ body.noche #radEd .chip{background:#2d353d;border-color:#3a434c;color:#e8edf2} b
 <div id="panelAjustes">
   <button class="cerrarPanel" id="btnCerrarAjustes"><svg class="xsvg" viewBox="0 0 12 12" width="1em" height="1em" aria-hidden="true"><path d="M2 2L10 10M10 2L2 10" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg></button>
   <h2>⚙️ Ajustes</h2>
+  <button class="ajuste" id="btnVerRoot">🔄 Forzar actualización</button>
   <div class="seccion">Visualización</div>
   <button class="ajuste on" id="btnEdificios">🏢 Edificios: ON</button>
   <button class="ajuste on" id="btnHitos">🏛️ Edificios singulares: ON</button>
@@ -7982,8 +7983,8 @@ window.__tramos=(function(){
 </script>
 <script>
 /* PWA: registra el service worker (solo en https o localhost). Si falla, la app funciona igual. */
-const AB_VERSION='2026-12-12 · 00:10 · mapa 3D · ⭐ favorito desde la ruta';
-try{ document.getElementById('verRoot').textContent=AB_VERSION; document.getElementById('verRoot2').textContent=AB_VERSION; document.getElementById('btnVerRoot').onclick=async()=>{ try{ const ks=await caches.keys(); await Promise.all(ks.map(k=>caches.delete(k))); const rs=await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r=>r.unregister())); }catch(e){} location.reload(); }; }catch(e){}
+const AB_VERSION='v86 · 2026-12-27 · Forzar actualización en Ajustes';
+try{ document.getElementById('btnVerRoot').textContent='🔄 Forzar actualización · '+AB_VERSION; { const v2=document.getElementById('verRoot2'); if(v2) v2.textContent=AB_VERSION; } document.getElementById('btnVerRoot').onclick=async function(){ this.textContent='🔄 Actualizando…'; try{ const ks=await caches.keys(); await Promise.all(ks.map(k=>caches.delete(k))); const rs=await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r=>r.unregister())); }catch(e){} location.reload(); }; }catch(e){}
 if('serviceWorker' in navigator && (location.protocol==='https:'||location.hostname==='localhost')){
   window.addEventListener('load',()=>{ try{ navigator.serviceWorker.register('sw.js').catch(()=>{}); }catch(e){} });
 }
