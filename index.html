@@ -14,7 +14,7 @@
 <meta name="apple-mobile-web-app-title" content="AutoBoard">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<title>[AUTOPISTA PRUEBAS] autoboard-next · Fase 11 · v79 carriles integrado</title>
+<title>[AUTOPISTA PRUEBAS] autoboard-next · Fase 11 · v81 radares solo Carriles</title>
 <script>
 /* v267: tamaño de pantalla (como el zoom del navegador). Por defecto 100 % = igual que siempre. Se cambia en Ajustes → Aspecto del mapa. ?uizoom=100 lo restablece. */
 /* apps separadas: el mapa 3D nunca redirige a Carriles (cada una es su propia PWA). Se limpia la elección guardada por la versión anterior. */
@@ -618,6 +618,7 @@ body.noche #radEd .chip{background:#2d353d;border-color:#3a434c;color:#e8edf2} b
   <button class="ajuste" id="btnGuardarRuta" style="background:#27384a">💾 Guardar ruta para pruebas (autopista)</button>
   <div id="guardarRutaDiag" style="font-size:11px;opacity:.9;padding:2px 14px;white-space:pre-wrap"></div>
   <button class="ajuste on" id="btnCarrInt" style="background:#27384a">🛣️ Carriles en carretera y autopista: ON</button>
+  <button class="ajuste on" id="btnRadCarr" style="background:#27384a">📸 Radares: solo avisos de Carriles: ON</button>
   <button class="ajuste" id="btnAutopista" style="background:#27384a">🛣️ Modo autopista</button>
   <button class="ajuste" id="btnApZoom" style="background:#27384a">🔍 Zoom en autopista</button>
   <button class="ajuste" id="btnPrecarga" style="background:#27384a">📡 Precarga de teselas</button>
@@ -9174,6 +9175,13 @@ function integrar(){
     } else if(S.len&&now-S.len>=15000){ oculta(true); }
   }catch(e){} }
   setInterval(tick,1000);
+  /* Radares: Next avisa con posibles radares (muchos falsos). Con esto ON se silencian los de Next y avisa solo la barra de Carriles. */
+  let RC=true; try{ RC=localStorage.getItem('rad_carr')!=='0'; }catch(e){}
+  const bR=document.getElementById('btnRadCarr');
+  const pintaR=()=>{ if(bR){ bR.textContent='📸 Radares: solo avisos de Carriles: '+(RC?'ON':'OFF'); bR.classList.toggle('on',RC); } const ba=document.getElementById('btnAvisosRadares'); if(ba&&RC){ ba.textContent='📸 Avisos radares de Next: OFF (usa Carriles)'; ba.classList.remove('on'); } };
+  const aplicaR=()=>{ if(!RC) return; try{ avisosRadaresOn=false; apagarAlertaRadar(); }catch(e){} };
+  if(bR) bR.onclick=()=>{ RC=!RC; try{ localStorage.setItem('rad_carr',RC?'1':'0'); }catch(e){} if(!RC){ try{ avisosRadaresOn=true; }catch(e){} const ba=document.getElementById('btnAvisosRadares'); if(ba){ ba.textContent='📸 Avisos radares: ON'; ba.classList.add('on'); } } pintaR(); aplicaR(); };
+  pintaR(); aplicaR(); setInterval(()=>{ aplicaR(); pintaR(); },1000);
   const b=document.getElementById('btnCarrInt'); if(b){ const pinta=()=>{ b.textContent='🛣️ Carriles en carretera y autopista: '+(ON?'ON':'OFF'); b.classList.toggle('on',ON); }; pinta(); b.onclick=()=>{ ON=!ON; try{ localStorage.setItem('carr_int',ON?'1':'0'); }catch(e){} pinta(); if(!ON) quita(); }; }
   window.__carrInt={estado:()=>({on:ON,vis:S.vis,pend:S.pend,forz:S.forz,url:S.url}),tick};
 })();
