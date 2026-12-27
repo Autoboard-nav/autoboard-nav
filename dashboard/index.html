@@ -127,12 +127,23 @@ function inicia(){
   const ic=L.divIcon({className:'',iconSize:[34,34],iconAnchor:[17,17],html:'<div style="width:34px;height:34px"><svg class="flecha" viewBox="0 0 34 34" width="34" height="34"><path d="M17 2 L30 31 L17 24 L4 31 Z" fill="#e5252a" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/></svg></div>'});
   marca=L.marker([43.26,-2.93],{icon:ic,interactive:false,keyboard:false,zIndexOffset:1000}).addTo(mapa);
   dim(); }
-function pintaRuta(r){ if(ruta){ mapa.removeLayer(ruta); mapa.removeLayer(rutaCasing); ruta=rutaCasing=null; } rutaPts=rutaCum=null; rIdx=-1; if(!r||!r.p||r.p.length<2) return; rutaPts=r.p; rutaCum=r.c;
-  rutaCasing=L.polyline(rutaPts,{color:'#fff',weight:11,opacity:.9,lineCap:'round',lineJoin:'round',interactive:false,smoothFactor:2}).addTo(mapa);
-  ruta=L.polyline(rutaPts,{color:'#1a73e8',weight:7,opacity:1,lineCap:'round',lineJoin:'round',interactive:false,smoothFactor:2}).addTo(mapa); }
+/* La ruta llega de Carriles cada 3 m (ya suavizada). Para que siga las carreteras y las curvas salgan redondas se dibuja con detalle fino en los primeros 3 km por delante
+   y, más lejos, con los puntos que de verdad cambian de dirección (Douglas-Peucker: 25 cm de tolerancia cerca, 1 m lejos): fiel a la calle y con pocos vértices, así el mapa no va a tirones. */
+let rutaKeep=null, rutaFino=null; const VENTANA=3000, OPT={color:'#1a73e8',weight:7,opacity:1,lineCap:'round',lineJoin:'round',interactive:false,smoothFactor:0.3};
+function dpMarca(P,tolM){ const n=P.length, keep=new Uint8Array(n), cosl=Math.cos(P[0][0]*Math.PI/180), tol2=(tolM/111200)*(tolM/111200); keep[0]=keep[n-1]=1; const st=[0,n-1];
+  while(st.length){ const b=st.pop(), a=st.pop(); if(b-a<2) continue; const ax=P[a][1]*cosl, ay=P[a][0], bx=P[b][1]*cosl, by=P[b][0], dx=bx-ax, dy=by-ay, L2=dx*dx+dy*dy; let md=-1, mi=-1;
+    for(let i=a+1;i<b;i++){ const px=P[i][1]*cosl-ax, py=P[i][0]-ay; let t=L2?(px*dx+py*dy)/L2:0; t=t<0?0:t>1?1:t; const ex=px-dx*t, ey=py-dy*t, d=ex*ex+ey*ey; if(d>md){ md=d; mi=i; } }
+    if(md>tol2){ keep[mi]=1; st.push(a,mi,mi,b); } }
+  return keep; }
+function trazo(lo,head){ const P=rutaPts, n=P.length; let hi=lo; const lim=(rutaCum[Math.min(lo,n-1)]||0)+VENTANA; while(hi<n&&rutaCum[hi]<lim) hi++;
+  const q=head?[head]:[]; for(let i=lo;i<hi;i++) if(rutaFino[i]) q.push(P[i]); for(let i=hi;i<n;i++) if(rutaKeep[i]) q.push(P[i]); return q; }
+function pintaRuta(r){ if(ruta){ mapa.removeLayer(ruta); mapa.removeLayer(rutaCasing); ruta=rutaCasing=null; } rutaPts=rutaCum=rutaKeep=rutaFino=null; rIdx=-1; if(!r||!r.p||r.p.length<2) return; rutaPts=r.p; rutaCum=r.c; rutaKeep=dpMarca(rutaPts,1); rutaFino=dpMarca(rutaPts,0.25);
+  const q=trazo(0,null);
+  rutaCasing=L.polyline(q,{color:'#fff',weight:11,opacity:.9,lineCap:'round',lineJoin:'round',interactive:false,smoothFactor:0.3}).addTo(mapa);
+  ruta=L.polyline(q,OPT).addTo(mapa); }
 /* la ruta ya recorrida desaparece: solo se dibuja desde el coche hacia delante */
 function recorta(s,ll){ if(!ruta||!rutaPts) return; let lo=0, hi=rutaCum.length-1; while(lo<hi){ const m=(lo+hi)>>1; if(rutaCum[m]<=s) lo=m+1; else hi=m; }
-  const ahora=performance.now(); if(lo===rIdx&&ahora-tRec<1000) return; rIdx=lo; tRec=ahora; const q=[ll].concat(rutaPts.slice(lo)); ruta.setLatLngs(q); rutaCasing.setLatLngs(q); }
+  const ahora=performance.now(); if(lo===rIdx&&ahora-tRec<1500) return; if(lo!==rIdx&&ahora-tRec<250) return; rIdx=lo; tRec=ahora; const q=trazo(lo,pMap||ll); ruta.setLatLngs(q); rutaCasing.setLatLngs(q); }   /* el principio de la línea es el coche suavizado (el mismo punto que la flecha), así no salta */
 const fmtD=m=>m>=1000?(m/1000).toFixed(1).replace('.',',')+' km':Math.max(10,Math.round(m/10)*10)+' m';
 const SRC_AVE="(function(){try{return Mini.dashEstado();}catch(e){return null;}})()", SRC_AVG="(function(){try{return Mini.dashGeom();}catch(e){return null;}})()";
 function avLimpia(){ if(avGrp){ mapa.removeLayer(avGrp); avGrp=null; } avCapas={}; avDat=null; }
@@ -164,7 +175,7 @@ const SRC_POS="(function(){try{const f=(typeof fix!=='undefined')?fix:null;const
  +"else if(f){o.lat=f.lat;o.lon=f.lon;o.hd=(typeof f.hd==='number'&&isFinite(f.hd)&&f.spd>1.5)?f.hd:null;o.sig='';}"
  +"return o;}catch(e){return null;}})()";
 const SRC_CALLE="(function(){try{const e=document.getElementById('calleAct');const m=['dest','altPan','radarEd','clavesPanel','diagVista'].some(id=>{const x=document.getElementById(id);return x&&getComputedStyle(x).display!=='none';});return e?{t:e.textContent,via:e.classList.contains('via'),m:m}:null;}catch(x){return null;}})()";
-const SRC_RUTA="(function(){try{const r=esc,p=r.ruta.pts,cm=r.ruta.cum,n=p.length,k=Math.max(1,Math.ceil(n/1200)),o=[],c=[];for(let i=0;i<n;i+=k){const l=aLL(p[i][0],p[i][1],r.origen);o.push([+l[0].toFixed(6),+l[1].toFixed(6)]);c.push(Math.round(cm[i]));}if((n-1)%k){const l=aLL(p[n-1][0],p[n-1][1],r.origen);o.push([+l[0].toFixed(6),+l[1].toFixed(6)]);c.push(Math.round(cm[n-1]));}return {p:o,c:c};}catch(e){return null;}})()";
+const SRC_RUTA="(function(){try{const r=esc,p=r.ruta.pts,cm=r.ruta.cum,n=p.length,k=Math.max(1,Math.ceil(n/60000)),o=[],c=[];for(let i=0;i<n;i+=k){const l=aLL(p[i][0],p[i][1],r.origen);o.push([+l[0].toFixed(6),+l[1].toFixed(6)]);c.push(Math.round(cm[i]));}if((n-1)%k){const l=aLL(p[n-1][0],p[n-1][1],r.origen);o.push([+l[0].toFixed(6),+l[1].toFixed(6)]);c.push(Math.round(cm[n-1]));}return {p:o,c:c};}catch(e){return null;}})()";
 function evalC(src){ try{ const w=$('carr').contentWindow; return w&&w.eval?w.eval(src):null; }catch(e){ return null; } }
 function leeCarr(){ return evalC(SRC_POS); }
 function leeRuta(){ return evalC(SRC_RUTA); }
