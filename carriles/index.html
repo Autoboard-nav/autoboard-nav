@@ -106,6 +106,12 @@ body.dia #avTramo .trb{background:#d5dbe2}
 #mr.av{pointer-events:auto}
 body.dash #mr{display:none!important}
 #mm{display:none;position:fixed;right:max(10px,env(safe-area-inset-right));top:calc(max(10px,env(safe-area-inset-top)) + 58px);width:96px;height:250px;z-index:6;pointer-events:none}
+#avBarra{position:fixed;left:34vw;top:max(8px,env(safe-area-inset-top));z-index:9;max-width:calc(100vw - 34vw - 130px);display:none;align-items:center;gap:8px;padding:5px 7px 5px 14px;min-height:46px;border-radius:23px;background:rgba(20,26,34,.94);color:#ff9f0a;font:700 15px system-ui;box-shadow:0 2px 12px rgba(0,0,0,.45)}
+body.dia #avBarra{background:rgba(255,255,255,.96);color:#b45f00}
+#avBarra b{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#avBarra button{height:36px;min-width:44px;border:0;border-radius:18px;padding:0 14px;background:#2d7ff9;color:#fff;font:700 14px system-ui}
+#avBarra button[data-a=x]{background:#343c45}
+body.dash #avBarra{display:none!important}
 #avInc{display:none;flex-direction:column;gap:5px;padding:7px 14px}
 #avInc .inc{display:flex;align-items:center;gap:10px;font-size:clamp(13px,1.7vw,16px);font-weight:700;white-space:nowrap}
 #avInc .inc span{font-size:1.25em}
@@ -339,7 +345,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-26 · 23:59 · Pestaña Campos de fútbol (base de Euskadi desde OpenStreetMap) con favoritos';
+const VERSION='2026-12-27 · 13:05 · Aviso de incidencia en barra con Ver / ✕ (el minimapa ya no cambia solo)';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -1659,7 +1665,12 @@ const Traf=(function(){
 /* ===== minimapa 2D fijo (norte arriba) con TODA la ruta: se dibuja una vez en una capa; cada medio segundo solo se pinta lo recorrido en gris, el punto del coche y los km que quedan ===== */
 const Mini=(function(){
   /* solo la línea de la ruta, sin mapa ni recuadro: la ruta se gira una vez para que salida→destino quede hacia arriba; el coche sube por ella */
-  const W=96, H=250, M=12; let AW=176, AH=330, selA=0, hitA=null, kSel='', cv=null, g=null, base=null, bg=null, dpr=1, t0=0, vis=false, sig='', sucio=true, V=null, modoA=false, evA=null, evMapa=null; const desc=new Set(), pitado=new Set();
+  const W=96, H=250, M=12; let AW=176, AH=330, selA=0, hitA=null, kSel='', cv=null, g=null, base=null, bg=null, dpr=1, t0=0, vis=false, sig='', sucio=true, V=null, modoA=false, evA=null, evMapa=null; const desc=new Set(), pitado=new Set(), ver=new Set(); let bar=null, evB=null;
+  /* barra de aviso (como en el Dashboard): el aviso NO cambia el minimapa solo; la barra ofrece «Ver» (entonces sí sale la tarjeta de desvíos / el mapa) o «✕» (descartar) */
+  function barra(ev){ if(!ev){ evB=null; if(bar&&bar.style.display!=='none') bar.style.display='none'; return; }
+    if(!bar){ bar=document.createElement('div'); bar.id='avBarra'; bar.innerHTML='<b></b><button data-a="v">Ver</button><button data-a="x" aria-label="Descartar aviso">✕</button>'; document.body.appendChild(bar);
+      bar.addEventListener('click',e=>{ const a=e.target.closest('button'); if(!a||!evB) return; if(a.dataset.a==='v') ver.add(evB.k); else desc.add(evB.k); bar.style.display='none'; evB=null; t0=0; sucio=true; }); }
+    evB=ev; const d=ev.s0-sCoche, t=ev.ico+' '+ev.txt+(d>30?' · a '+fmtDist(d):' · en el tramo'); const b=bar.firstChild; if(b.textContent!==t) b.textContent=t; if(bar.style.display!=='flex') bar.style.display='flex'; }
   function crea(){ cv=document.createElement('canvas'); cv.id='mm'; dpr=Math.min(2,window.devicePixelRatio||1); cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr); document.body.appendChild(cv); g=cv.getContext('2d'); cv.onclick=e=>{ if(!modoA||!evA||!hitA) return; const r=cv.getBoundingClientRect(), x=e.clientX-r.left, y=e.clientY-r.top, dentro=b=>b&&x>=b[0]&&x<=b[0]+b[2]&&y>=b[1]&&y<=b[1]+b[3], H0=hitA;
     if(x>r.width-38&&y<38){ desc.add(evA.k); t0=0; return; }
     for(const c of H0.chips) if(dentro(c.r)){ selA=c.i; t0=0; return; }
@@ -1709,9 +1720,12 @@ const Mini=(function(){
   }
   function paso(){
     const on=CFG.mm!==false&&esc&&esc.real&&!esc.libre&&esc.ruta&&esc.origen&&fix;
-    if(!on){ if(vis&&cv){ cv.style.display='none'; vis=false; } return; }
-    const now=performance.now(); if(now-t0<500) return; t0=now; if(DASH_SINMINI){ dashPaso(); if(vis&&cv){ cv.style.display='none'; vis=false; } if(modoA) saleA(); return; } if(!cv) crea(); if(!vis){ cv.style.display='block'; vis=true; }
-    { const E0=esc, ev=evento(E0); if(ev&&!desc.has(ev.k)){ if(CFG.mapaR){ evMapa=ev; try{ Alt.precarga(E0,ev.k); }catch(e){} if(!pitado.has(ev.k)){ pitado.add(ev.k); try{ if(CFG.pitidos!==false) Pit.toca('aviso'); }catch(e){} } if(modoA) saleA(); if(vis&&cv){ cv.style.display='none'; vis=false; } return; } if(!modoA) entraA(); evA=ev; try{ Alt.precarga(E0,ev.k); }catch(e){} if(!pitado.has(ev.k)){ pitado.add(ev.k); try{ if(CFG.pitidos!==false) Pit.toca('aviso'); }catch(e){} } pintaAlerta(E0,ev,document.body.classList.contains('dia')); return; } if(modoA) saleA(); evMapa=null; }
+    if(!on){ barra(null); if(vis&&cv){ cv.style.display='none'; vis=false; } return; }
+    const now=performance.now(); if(now-t0<500) return; t0=now; if(DASH_SINMINI){ barra(null); }  if(DASH_SINMINI){ dashPaso(); if(vis&&cv){ cv.style.display='none'; vis=false; } if(modoA) saleA(); return; } if(!cv) crea(); if(!vis){ cv.style.display='block'; vis=true; }
+    { const E0=esc, ev=evento(E0), pend=ev&&!desc.has(ev.k);
+      if(pend&&!ver.has(ev.k)){ barra(ev); try{ Alt.precarga(E0,ev.k); }catch(e){} if(!pitado.has(ev.k)){ pitado.add(ev.k); try{ if(CFG.pitidos!==false) Pit.toca('aviso'); }catch(e){} } if(modoA) saleA(); evMapa=null; }
+      else if(pend){ barra(null); if(CFG.mapaR){ evMapa=ev; try{ Alt.precarga(E0,ev.k); }catch(e){} if(!pitado.has(ev.k)){ pitado.add(ev.k); try{ if(CFG.pitidos!==false) Pit.toca('aviso'); }catch(e){} } if(modoA) saleA(); if(vis&&cv){ cv.style.display='none'; vis=false; } return; } if(!modoA) entraA(); evA=ev; try{ Alt.precarga(E0,ev.k); }catch(e){} if(!pitado.has(ev.k)){ pitado.add(ev.k); try{ if(CFG.pitidos!==false) Pit.toca('aviso'); }catch(e){} } pintaAlerta(E0,ev,document.body.classList.contains('dia')); return; }
+      if(!pend) barra(null); if(modoA) saleA(); evMapa=null; }
     if(CFG.mapaR){ if(modoA) saleA(); if(vis&&cv){ cv.style.display='none'; vis=false; } return; }   /* con el mapa real activo, la tira de la ruta sobra; la tarjeta de aviso se queda */
     const E=esc, dia=document.body.classList.contains('dia'), s2=(E.trafico||[]).map(t=>Math.round(t.s0/50)+'-'+Math.round(t.s1/50)+t.mag).join()+(dia?'d':'n');
     if(!E._mmV) E._mmV=vista(E); if(V!==E._mmV||sig!==s2){ sucio=true; V=E._mmV; sig=s2; }
@@ -1740,7 +1754,7 @@ const Mini=(function(){
   function avisoMapa(){ const ev=evMapa; if(!ev||desc.has(ev.k)||!CFG.mapaR||ev.s0-sCoche>10000) return null;   /* a más de 10 km todavía no hace falta mirar el mapa */ const pre=Alt.cache(esc), D=pre&&pre.D, R=D?D.rutas:null; let mej=0; if(R) for(let i=1;i<R.length;i++) if(R[i].rt&&(mej===0||R[i].dt<R[mej].dt)) mej=i; return {ev,R,mej,d:ev.s0-sCoche,fail:pre&&pre.fail,buscando:!pre||(!R&&!pre.fail)}; }
   function avisoUsa(i){ const pre=Alt.cache(esc); if(evMapa&&pre&&pre.D&&Alt.usaIdx(pre.D,i)){ desc.add(evMapa.k); evMapa=null; return true; } return false; }
   function avisoCierra(){ if(evMapa){ desc.add(evMapa.k); evMapa=null; } }
-  return {paso,avisoMapa,avisoUsa,avisoCierra,enAlerta:()=>modoA,dashEstado,dashGeom,dashUsa,dashDescarta,oculta(){ if(cv) cv.style.display='none'; vis=false; },reinicia(){ t0=0; sucio=true; desc.clear(); pitado.clear(); }};
+  return {paso,avisoMapa,avisoUsa,avisoCierra,enAlerta:()=>modoA,dashEstado,dashGeom,dashUsa,dashDescarta,oculta(){ if(cv) cv.style.display='none'; vis=false; },reinicia(){ t0=0; sucio=true; desc.clear(); pitado.clear(); ver.clear(); barra(null); }};
 })();
 /* ===== mapa lateral real (opcional: Ajustes → Mapa lateral real): teselas de MapTiler con TU clave (Ajustes → Claves API), mapa girado con el rumbo, ruta en azul y flecha roja del coche. Se pinta ~8 veces por segundo y solo si está activado ===== */
 const MapaR=(function(){
