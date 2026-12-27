@@ -345,7 +345,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-27 · 13:05 · Aviso de incidencia en barra con Ver / ✕ (el minimapa ya no cambia solo)';
+const VERSION='2026-12-27 · 18:10 · Retención por niebla: se avisa como niebla (sin alarma roja)';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -808,9 +808,11 @@ function escena(p,sRef,modo){
   }
 }
 /* ruta con color donde hay retención o aviso: rojo = retención fuerte/accidente, naranja = retención moderada/avería, rojo oscuro = corte, amarillo = obras/carril cortado */
+/* retención por niebla: TomTom marca como «retención» (rojo) tramos largos donde solo se va lento por la niebla. Si un aviso de niebla cubre ≥ la mitad del tramo, se avisa como niebla (gris azulado, sin alarma roja) */
+function nieblaEn(s0,s1){ try{ if(typeof Inc==='undefined'||!esc||Inc.ruta!==esc.ruta||!Inc.lista) return false; const L=Math.max(1,s1-s0); let cub=0; for(const q of Inc.lista){ if(q.cat!==2) continue; const a=Math.max(s0,q.s0-300), b=Math.min(s1,Math.max(q.s1,q.s0+30)+300); if(b>a) cub+=b-a; } return cub>=L*0.5; }catch(e){ return false; } }
 function tramosColor(sa,sb){ const T=[]; if(!esc||!esc.real||esc.libre) return T;
-  for(const t of (esc.trafico||[]).slice().sort((x,y)=>(x.cat==='ROAD_CLOSURE')-(y.cat==='ROAD_CLOSURE')||x.mag-y.mag)){ if(t.s1<sa||t.s0>sb) continue; T.push(t.cat==='ROAD_CLOSURE'?[t.s0,t.s1,'#b3001b','#ff8a96']:t.mag>=3?[t.s0,t.s1,'#ff3b30','#ffb3ad']:[t.s0,t.s1,'#ff9f0a','#ffd9a0']); }
-  if(typeof Inc!=='undefined'&&Inc.ruta===esc.ruta&&Inc.lista) for(const q of Inc.lista){ if(q.s1<sa||q.s0>sb) continue; const c=q.cat===9||q.cat===7?['#ffd60a','#fff3a6']:q.cat===8?['#b3001b','#ff8a96']:q.cat===1?['#ff3b30','#ffb3ad']:['#ff9f0a','#ffd9a0']; T.push([q.s0-8,Math.max(q.s1,q.s0+25)+8,c[0],c[1]]); }   /* los avisos van después: pisan a la retención */
+  for(const t of (esc.trafico||[]).slice().sort((x,y)=>(x.cat==='ROAD_CLOSURE')-(y.cat==='ROAD_CLOSURE')||x.mag-y.mag)){ if(t.s1<sa||t.s0>sb) continue; T.push(t.cat==='ROAD_CLOSURE'?[t.s0,t.s1,'#b3001b','#ff8a96']:nieblaEn(t.s0,t.s1)?[t.s0,t.s1,'#8aa4b8','#d3e0ea']:t.mag>=3?[t.s0,t.s1,'#ff3b30','#ffb3ad']:[t.s0,t.s1,'#ff9f0a','#ffd9a0']); }
+  if(typeof Inc!=='undefined'&&Inc.ruta===esc.ruta&&Inc.lista) for(const q of Inc.lista){ if(q.s1<sa||q.s0>sb) continue; const c=q.cat===2?['#8aa4b8','#d3e0ea']:q.cat===9||q.cat===7?['#ffd60a','#fff3a6']:q.cat===8?['#b3001b','#ff8a96']:q.cat===1?['#ff3b30','#ffb3ad']:['#ff9f0a','#ffd9a0']; T.push([q.s0-8,Math.max(q.s1,q.s0+25)+8,c[0],c[1]]); }   /* los avisos van después: pisan a la retención */
   return T; }
 function colorEn(T,s){ let r=null; for(const t of T) if(s>=t[0]&&s<=t[1]) r=[t[2],t[3]]; return r; }
 function mezcla(hex,f){ const n=parseInt(hex.slice(1),16), r=(n>>16)&255, g2=(n>>8)&255, b=n&255; const m=v=>Math.max(0,Math.min(255,Math.round(v*f))); return 'rgb('+m(r)+','+m(g2)+','+m(b)+')'; }
@@ -1619,9 +1621,9 @@ const Traf=(function(){
     const E=esc, L=(E.trafico||[]).filter(t=>t.s1>sCoche&&t.s0-sCoche<=20000).sort((a,b)=>a.s0-b.s0), c=cT();
     if(!L.length){ oculta(c); return; }
     let t=L[0], delay=t.delay, fin=t.s1; for(let i=1;i<L.length&&L[i].s0-fin<1500;i++){ delay+=L[i].delay; fin=Math.max(fin,L[i].s1); }
-    const cerr=t.cat==='ROAD_CLOSURE', dentro=sCoche>=t.s0, min=Math.round(delay/60), grave=cerr||t.mag>=3;
-    const txt=cerr?('Carretera cortada en '+fmt(Math.max(0,t.s0-sCoche))):dentro?('En retención · quedan '+fmt(fin-sCoche)+(min>=1?' · +'+min+' min':'')):('Retención en '+fmt(t.s0-sCoche)+(min>=1?' · +'+min+' min':''));
-    const sig=txt+grave; if(sig===ult) return; ult=sig; c.style.display='flex'; c.classList.toggle('mal',grave); c.innerHTML='<span>'+(cerr?'⛔':'🚗')+'</span><b>'+txt+'</b>';
+    const cerr=t.cat==='ROAD_CLOSURE', dentro=sCoche>=t.s0, min=Math.round(delay/60), nb=!cerr&&nieblaEn(t.s0,fin), grave=!nb&&(cerr||t.mag>=3);
+    const txt=nb?(dentro?('Niebla · tráfico lento · quedan '+fmt(fin-sCoche)):('Niebla · tráfico lento en '+fmt(t.s0-sCoche))):cerr?('Carretera cortada en '+fmt(Math.max(0,t.s0-sCoche))):dentro?('En retención · quedan '+fmt(fin-sCoche)+(min>=1?' · +'+min+' min':'')):('Retención en '+fmt(t.s0-sCoche)+(min>=1?' · +'+min+' min':''));
+    const sig=txt+grave; if(sig===ult) return; ult=sig; c.style.display='flex'; c.classList.toggle('mal',grave); c.innerHTML='<span>'+(cerr?'⛔':nb?'🌫️':'🚗')+'</span><b>'+txt+'</b>';
   }
   function tarjetaAlt(){
     const c=cA(); if(!cand){ oculta(c); return; }
@@ -1696,8 +1698,8 @@ const Mini=(function(){
   }
   /* ---- modo alerta: si hay un corte, retención fuerte o aviso por delante en la ruta, el minimapa se agranda y muestra el tramo desde el coche hasta el problema, con su distancia; al tocarlo se abren las alternativas. Solo se dibuja cuando hay algo ---- */
   function evento(E){ let best=null; const cand=[];
-    if(typeof Inc!=='undefined'&&Inc.ruta===E.ruta&&Inc.lista) for(const q of Inc.lista){ if(q.s1<sCoche-5||q.s0-sCoche>25000) continue; cand.push({s0:q.s0,s1:Math.max(q.s1,q.s0+30),ico:q.ico||'⚠️',txt:q.nom||'Aviso',col:'#ff9f0a',k:'i'+Math.round(q.s0/100)}); }
-    for(const t of (E.trafico||[])){ const cie=t.cat==='ROAD_CLOSURE'; if(!(cie||t.mag>=3||(t.mag>=2&&t.delay>=120))) continue; if(t.s1<sCoche-5||t.s0-sCoche>40000) continue; cand.push({s0:t.s0,s1:t.s1,ico:cie?'⛔':'🚗',txt:cie?'Carretera cortada':'Retención'+(t.delay>=60?' · +'+Math.round(t.delay/60)+' min':''),col:cie?'#b3001b':'#ff3b30',k:'t'+Math.round(t.s0/100)}); }
+    if(typeof Inc!=='undefined'&&Inc.ruta===E.ruta&&Inc.lista) for(const q of Inc.lista){ if(q.s1<sCoche-5||q.s0-sCoche>25000) continue; cand.push({s0:q.s0,s1:Math.max(q.s1,q.s0+30),ico:q.ico||'⚠️',txt:q.nom||'Aviso',col:q.cat===2?'#8aa4b8':'#ff9f0a',k:'i'+Math.round(q.s0/100)}); }
+    for(const t of (E.trafico||[])){ const cie=t.cat==='ROAD_CLOSURE'; if(!(cie||t.mag>=3||(t.mag>=2&&t.delay>=120))) continue; if(t.s1<sCoche-5||t.s0-sCoche>40000) continue; if(!cie&&nieblaEn(t.s0,t.s1)) continue; cand.push({s0:t.s0,s1:t.s1,ico:cie?'⛔':'🚗',txt:cie?'Carretera cortada':'Retención'+(t.delay>=60?' · +'+Math.round(t.delay/60)+' min':''),col:cie?'#b3001b':'#ff3b30',k:'t'+Math.round(t.s0/100)}); }
     for(const c of cand) if(!best||c.s0<best.s0) best=c; return best; }
   function tam(w,h){ cv.style.width=w+'px'; cv.style.height=h+'px'; cv.width=Math.round(w*dpr); cv.height=Math.round(h*dpr); }
   function entraA(){ AW=Math.round(Math.max(200,Math.min(360,innerWidth*(document.documentElement.classList.contains('dash')?0.30:0.36))));   /* en el dashboard el panel es más estrecho para no tapar la barra de llegada */ AH=150;   /* tarjeta compacta (sin mapa): el detalle está en la pantalla de desvíos */ modoA=true; tam(AW,AH); cv.style.pointerEvents='auto'; cv.style.cursor='pointer'; }
@@ -2646,7 +2648,7 @@ const OfInc=(function(){
 })();
 const Inc=(function(){
   const E={lista:[],t:0,sHasta:0,pend:false,ruta:null,err:'',n:null,txt:'',tPinta:0};
-  const TIPOS={1:['⚠️','Accidente'],6:['🚗','Retención'],7:['🚧','Carril cortado'],8:['⛔','Carretera cortada'],9:['🚧','Obras'],14:['🚗','Vehículo averiado']};
+  const TIPOS={1:['⚠️','Accidente'],2:['🌫️','Niebla'],6:['🚗','Retención'],7:['🚧','Carril cortado'],8:['⛔','Carretera cortada'],9:['🚧','Obras'],14:['🚗','Vehículo averiado']};
   const VENT=12000, VISTA=10000, PASO_S=90000;
   E.estado=()=>E.err?E.err:(E.n===null?'sin datos aún':(E.n?E.n+' en '+Math.round(VISTA/1000)+' km':'ninguno'));
   E.reinicia=()=>{ E.lista=[]; E.t=0; E.ruta=null; E.err=''; E.n=null; E.sHasta=0; E.pinta(true); };
@@ -2680,7 +2682,7 @@ const Inc=(function(){
     const lo=aLL(mnx-500,mny-500,esc.origen), hi=aLL(mxx+500,mxy+500,esc.origen);    /* aLL devuelve [lat,lon] */
     const bbox=[lo[1],lo[0],hi[1],hi[0]].map(v=>v.toFixed(5)).join(',');
     const fields=encodeURIComponent('{incidents{type,geometry{type,coordinates},properties{iconCategory,magnitudeOfDelay,events{description,iconCategory},from,to,length,delay,roadNumbers}}}');
-    const u='https://api.tomtom.com/traffic/services/5/incidentDetails?key='+k+'&bbox='+bbox+'&fields='+fields+'&language=es-ES&categoryFilter=1,6,7,8,9,14&timeValidityFilter=present';
+    const u='https://api.tomtom.com/traffic/services/5/incidentDetails?key='+k+'&bbox='+bbox+'&fields='+fields+'&language=es-ES&categoryFilter=1,2,6,7,8,9,14&timeValidityFilter=present';
     const r=await fetch(u); if(!r.ok) throw new Error('TomTom '+r.status); const j=await r.json(); return {lista:E.procesa(j,sA,sB),sB}; }
   async function consulta(){ let r=null, eT=null; try{ r=await consultaTT(); }catch(e){ eT=e; }
     const sA=Math.max(0,sCoche-100), sB=Math.min(esc.ruta.len,sCoche+VENT); let l2=[]; try{ l2=E.procesaOf(await OfInc.carga(),sA,sB); }catch(e){ l2=[]; }
@@ -2693,7 +2695,7 @@ const Inc=(function(){
   async function consultaLibre(){ const k=await claveTT(); if(!k) throw new Error('sin clave'); const h=fix.hd*DEG, hx=Math.sin(h), hy=Math.cos(h), o={lat:fix.lat,lon:fix.lon};
     const c=aLL(hx*5000,hy*5000,o), lo=aLL(hx*5000-5600,hy*5000-5600,o), hi=aLL(hx*5000+5600,hy*5000+5600,o), bbox=[lo[1],lo[0],hi[1],hi[0]].map(v=>v.toFixed(5)).join(',');
     const fields=encodeURIComponent('{incidents{type,geometry{type,coordinates},properties{iconCategory,magnitudeOfDelay,events{description,iconCategory},roadNumbers}}}');
-    const u='https://api.tomtom.com/traffic/services/5/incidentDetails?key='+k+'&bbox='+bbox+'&fields='+fields+'&language=es-ES&categoryFilter=1,6,7,8,9,14&timeValidityFilter=present';
+    const u='https://api.tomtom.com/traffic/services/5/incidentDetails?key='+k+'&bbox='+bbox+'&fields='+fields+'&language=es-ES&categoryFilter=1,2,6,7,8,9,14&timeValidityFilter=present';
     const ac=new AbortController(), tm=setTimeout(()=>ac.abort(),15000); let r; try{ r=await fetch(u,{signal:ac.signal}); } finally{ clearTimeout(tm); } if(!r.ok) throw new Error('TomTom '+r.status); const j=await r.json();
     const refs=viaActual(), out=[]; for(const it of (j&&j.incidents)||[]){ const pr=it.properties||{}, tp=TIPOS[pr.iconCategory]; if(!tp||!it.geometry) continue; if(pr.iconCategory===6&&(pr.magnitudeOfDelay||0)<2) continue;
       const co=it.geometry.type==='Point'?[it.geometry.coordinates]:(it.geometry.coordinates||[]); if(!co.length) continue;
