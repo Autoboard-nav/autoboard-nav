@@ -794,6 +794,7 @@ function escena(p,sRef,modo){
         sg.lanes.forEach((ln,i)=>{ if(!ln.follow) return; const P=[],Q=[]; for(const z of stRange){ const lI=z.izq+i*LW+0.15, lD=z.izq+(i+1)*LW-0.15; P.push([z.x+z.hy*lI,z.y-z.hx*lI]); Q.push([z.x+z.hy*lD,z.y-z.hx*lD]); }
           { const cap=capIni?capRedonda([(P[0][0]+Q[0][0])/2,(P[0][1]+Q[0][1])/2],stRange[0].hx,stRange[0].hy,Math.hypot(P[0][0]-Q[0][0],P[0][1]-Q[0][1])/2):[]; llenar([...P,...Q.reverse(),...cap],COL.azul,grande?0.9:0.86); } });
         const sepA=grande?[tope-10,tope-24,tope-38]:[tope-12,tope-30,tope-48];
+        { const paso=grande?26:52, alc=grande?150:320; for(let sa=sepA[sepA.length-1]-paso; sa>sIni+8; sa-=paso) if(Math.abs(sa-sRef)<=alc) sepA.push(sa); }   /* flechas repetidas por todo el tramo con carriles (no solo junto a la maniobra), también en la ventana grande del cruce */
         for(const sa of sepA) if(sa>sIni+4&&sa<sFin) sg.lanes.forEach((ln,i)=>flechaSuelo(r,sa,i,ln.dirs,ln.follow?'#ffffff':'#a9b2bd',ln.follow?0.97:0.85,grande?1.35:1)); }
   } }
   const sa=sRef+(modo==='cruce'?0:1.5), sb=Math.min(esc.ruta.len,sRef+RAD), cinta=[];
