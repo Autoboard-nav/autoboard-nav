@@ -14,7 +14,7 @@
 <meta name="apple-mobile-web-app-title" content="AutoBoard">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<title>[AUTOPISTA PRUEBAS] autoboard-next · Fase 11 · v83 buscador con pestañas</title>
+<title>[AUTOPISTA PRUEBAS] autoboard-next · Fase 11 · v84 incidencias en barra</title>
 <script>
 /* v267: tamaño de pantalla (como el zoom del navegador). Por defecto 100 % = igual que siempre. Se cambia en Ajustes → Aspecto del mapa. ?uizoom=100 lo restablece. */
 /* apps separadas: el mapa 3D nunca redirige a Carriles (cada una es su propia PWA). Se limpia la elección guardada por la versión anterior. */
@@ -137,7 +137,8 @@ body.noche #navbanner #btnFavRuta.fav{color:#ffd166}
 body.noche #sugerencias .swF{background:#232a31}
 #sugerencias .sw .quitarRec,#sugerencias .sw .quitarFav,#sugerencias .sw .quitarCampo,#sugerencias .sw .favBtn{display:none!important}
 #sugerencias .sug{padding:11px 14px;color:#111111;font:600 15px system-ui,sans-serif;cursor:pointer;border-bottom:1px solid #eef1f4}
-#btnParkMapa{display:none!important}   /* los parkings ahora van en Buscar → Lugares de interés */
+#btnParkMapa{display:none!important}
+body.carr-on #btnIncOf{display:none!important}   /* con Carriles, las incidencias salen como aviso en barra (Ver / ✕) */   /* los parkings ahora van en Buscar → Lugares de interés */
 #tabsBusq{position:fixed;top:max(56px,calc(env(safe-area-inset-top) + 48px));right:12px;width:var(--anchoPanel);max-width:calc(100vw - 24px);z-index:26;display:none;gap:6px;overflow-x:auto;white-space:nowrap;padding:8px 8px 6px;background:#ffffff;border-radius:14px 14px 0 0;border-bottom:1px solid #eef1f4;box-sizing:border-box;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 #tabsBusq::-webkit-scrollbar{display:none}
 #tabsBusq span{flex:none;padding:8px 14px;border-radius:18px;background:#eef1f4;color:#2f373f;font:700 14px system-ui,sans-serif;cursor:pointer}
@@ -9299,6 +9300,7 @@ function integrar(){
    Ajustes → «Carriles en carretera y autopista» lo apaga (se guarda) · emergencia: ?ci=0 en la URL. Con simulación no actúa (Carriles lee el GPS real). */
 (function(){
   let ON=true; try{ ON=localStorage.getItem('carr_int')!=='0'; }catch(e){} if(/[?&]ci=0\b/.test(location.search)) ON=false;
+  document.body.classList.toggle('carr-on',ON);
   const S={fr:null,url:'',vis:false,pend:false,forz:false,rap:0,len:0,t0:0,hid:0};
   const b64=t=>btoa(unescape(encodeURIComponent(t))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
   const st=document.createElement('style'); st.textContent='#frCarr{position:fixed;left:0;top:0;width:100%;height:100%;border:0;z-index:5000;background:#0b0f14;display:none}#frCarr.dock{right:auto;width:50vw;border-right:2px solid #232c33}body.carr-dock #navbanner{display:none!important}#btnVolverMapa,#btnVerCarr{position:fixed;z-index:5001;display:none;border:0;border-radius:23px;height:46px;padding:0 16px;background:rgba(20,26,34,.92);color:#e8eef5;font:700 16px system-ui;box-shadow:0 2px 10px rgba(0,0,0,.5)}#btnVolverMapa{right:max(10px,env(safe-area-inset-right));top:calc(max(8px,env(safe-area-inset-top)) + 62px)}#btnVerCarr{right:max(10px,env(safe-area-inset-right));top:50%}'; document.head.appendChild(st);
@@ -9344,7 +9346,7 @@ function integrar(){
     const nuevo=a.key!==ultK; ultK=a.key;
     if(window.__voz) __voz.radar(a.d,a.v,a.mal,!nuevo);
   }catch(e){} },500);
-  const b=document.getElementById('btnCarrInt'); if(b){ const pinta=()=>{ b.textContent='🧭 Ventanas de maniobras y carriles: '+(ON?'Carriles':'Next'); b.classList.toggle('on',ON); }; pinta(); b.onclick=()=>{ ON=!ON; try{ localStorage.setItem('carr_int',ON?'1':'0'); }catch(e){} pinta(); if(!ON) quita(); }; }
+  const b=document.getElementById('btnCarrInt'); if(b){ const pinta=()=>{ b.textContent='🧭 Ventanas de maniobras y carriles: '+(ON?'Carriles':'Next'); b.classList.toggle('on',ON); }; pinta(); b.onclick=()=>{ ON=!ON; document.body.classList.toggle('carr-on',ON); try{ localStorage.setItem('carr_int',ON?'1':'0'); }catch(e){} pinta(); if(!ON) quita(); }; }
   window.__carrInt={estado:()=>({on:ON,vis:S.vis,pend:S.pend,forz:S.forz,url:S.url}),tick};
 })();
 </script>

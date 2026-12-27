@@ -106,6 +106,7 @@ body.dia #avTramo .trb{background:#d5dbe2}
 #mr.av{pointer-events:auto}
 body.dash #mr{display:none!important}
 #mm{display:none;position:fixed;right:max(10px,env(safe-area-inset-right));top:calc(max(10px,env(safe-area-inset-top)) + 58px);width:96px;height:250px;z-index:6;pointer-events:none}
+#incInfo{position:fixed;left:50%;transform:translateX(-50%);top:max(62px,calc(env(safe-area-inset-top) + 54px));z-index:9;width:min(94vw,340px);display:none;background:rgba(20,26,34,.97);color:#e8eef5;border-radius:16px;padding:12px 14px;font:600 14px system-ui;box-shadow:0 6px 24px rgba(0,0,0,.55)}#incInfo h4{margin:0 0 6px;font:800 17px system-ui}#incInfo div{display:flex;justify-content:space-between;gap:10px;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.08)}#incInfo span{opacity:.6;flex:none}#incInfo b{text-align:right;font-weight:600}#incInfo p{margin:8px 0 0;opacity:.7;font-size:13px}#incInfo button{margin-top:10px;width:100%;height:40px;border:0;border-radius:12px;background:#2d7ff9;color:#fff;font:700 15px system-ui}body.dia #incInfo{background:rgba(255,255,255,.98);color:#1d242c}
 #avBarra{position:fixed;left:34vw;top:max(8px,env(safe-area-inset-top));z-index:9;max-width:calc(100vw - 34vw - 130px);display:none;align-items:center;gap:8px;padding:5px 7px 5px 14px;min-height:46px;border-radius:23px;background:rgba(20,26,34,.94);color:#ff9f0a;font:700 15px system-ui;box-shadow:0 2px 12px rgba(0,0,0,.45)}
 body.dia #avBarra{background:rgba(255,255,255,.96);color:#b45f00}
 #avBarra b{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -345,7 +346,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-27 · 19:40 · «✕ Ruta» dentro de Next acaba también la ruta de Next';
+const VERSION='2026-12-27 · 20:10 · Aviso de incidencia: «Ver» abre la ficha con toda la información';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
@@ -1672,9 +1673,16 @@ const Mini=(function(){
   /* solo la línea de la ruta, sin mapa ni recuadro: la ruta se gira una vez para que salida→destino quede hacia arriba; el coche sube por ella */
   const W=96, H=250, M=12; let AW=176, AH=330, selA=0, hitA=null, kSel='', cv=null, g=null, base=null, bg=null, dpr=1, t0=0, vis=false, sig='', sucio=true, V=null, modoA=false, evA=null, evMapa=null; const desc=new Set(), pitado=new Set(), ver=new Set(); let bar=null, evB=null;
   /* barra de aviso (como en el Dashboard): el aviso NO cambia el minimapa solo; la barra ofrece «Ver» (entonces sí sale la tarjeta de desvíos / el mapa) o «✕» (descartar) */
+  /* ficha del aviso al pulsar «Ver»: todo lo que se sabe (tipo, descripción, vía, tramo, longitud, retraso) y a cuánto está; las alternativas salen en el minimapa */
+  function infoInc(ev){ let c=document.getElementById('incInfo'); if(!c){ c=document.createElement('div'); c.id='incInfo'; document.body.appendChild(c); c.addEventListener('click',e=>{ if(e.target.closest('[data-a=x]')) c.style.display='none'; }); }
+    const q=ev.inf||{}, d=ev.s0-sCoche, L=[]; const fila=(k,v)=>{ if(v) L.push('<div><span>'+k+'</span><b>'+String(v).replace(/</g,'&lt;')+'</b></div>'); };
+    const largo=Math.max(q.len||0,ev.s1-ev.s0), min=q.delay>=60?Math.round(q.delay/60):0;
+    fila('Distancia',d>30?'a '+fmtDist(d):'estás en el tramo'); fila(q.jam?'Situación':'Descripción',q.jam?(q.cerr?'Carretera cortada':'Tráfico lento o parado'):q.desc); fila('Vía',q.via); fila('Desde',q.from); fila('Hasta',q.to);
+    if(largo>=50) fila('Longitud afectada',fmtDist(largo)); if(min) fila('Retraso estimado','+'+min+' min'); fila('Fuente','TomTom Traffic'+(q.jam?' (ruta)':''));
+    c.innerHTML='<h4>'+ev.ico+' '+ev.txt+'</h4>'+L.join('')+'<p>Alternativas: en el minimapa, pestañas de ruta y botón «Desvíos».</p><button data-a="x">Cerrar</button>'; c.style.display='block'; }
   function barra(ev){ if(!ev){ evB=null; if(bar&&bar.style.display!=='none') bar.style.display='none'; return; }
     if(!bar){ bar=document.createElement('div'); bar.id='avBarra'; bar.innerHTML='<b></b><button data-a="v">Ver</button><button data-a="x" aria-label="Descartar aviso">✕</button>'; document.body.appendChild(bar);
-      bar.addEventListener('click',e=>{ const a=e.target.closest('button'); if(!a||!evB) return; if(a.dataset.a==='v') ver.add(evB.k); else desc.add(evB.k); bar.style.display='none'; evB=null; t0=0; sucio=true; }); }
+      bar.addEventListener('click',e=>{ const a=e.target.closest('button'); if(!a||!evB) return; if(a.dataset.a==='v'){ ver.add(evB.k); infoInc(evB); } else desc.add(evB.k); bar.style.display='none'; evB=null; t0=0; sucio=true; }); }
     evB=ev; const d=ev.s0-sCoche, t=ev.ico+' '+ev.txt+(d>30?' · a '+fmtDist(d):' · en el tramo'); const b=bar.firstChild; if(b.textContent!==t) b.textContent=t; if(bar.style.display!=='flex') bar.style.display='flex'; }
   function crea(){ cv=document.createElement('canvas'); cv.id='mm'; dpr=Math.min(2,window.devicePixelRatio||1); cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr); document.body.appendChild(cv); g=cv.getContext('2d'); cv.onclick=e=>{ if(!modoA||!evA||!hitA) return; const r=cv.getBoundingClientRect(), x=e.clientX-r.left, y=e.clientY-r.top, dentro=b=>b&&x>=b[0]&&x<=b[0]+b[2]&&y>=b[1]&&y<=b[1]+b[3], H0=hitA;
     if(x>r.width-38&&y<38){ desc.add(evA.k); t0=0; return; }
@@ -1698,8 +1706,8 @@ const Mini=(function(){
   }
   /* ---- modo alerta: si hay un corte, retención fuerte o aviso por delante en la ruta, el minimapa se agranda y muestra el tramo desde el coche hasta el problema, con su distancia; al tocarlo se abren las alternativas. Solo se dibuja cuando hay algo ---- */
   function evento(E){ let best=null; const cand=[];
-    if(typeof Inc!=='undefined'&&Inc.ruta===E.ruta&&Inc.lista) for(const q of Inc.lista){ if(q.s1<sCoche-5||q.s0-sCoche>25000) continue; cand.push({s0:q.s0,s1:Math.max(q.s1,q.s0+30),ico:q.ico||'⚠️',txt:q.nom||'Aviso',col:q.cat===2?'#8aa4b8':'#ff9f0a',k:'i'+Math.round(q.s0/100)}); }
-    for(const t of (E.trafico||[])){ const cie=t.cat==='ROAD_CLOSURE'; if(!(cie||t.mag>=3||(t.mag>=2&&t.delay>=120))) continue; if(t.s1<sCoche-5||t.s0-sCoche>40000) continue; if(!cie&&nieblaEn(t.s0,t.s1)) continue; cand.push({s0:t.s0,s1:t.s1,ico:cie?'⛔':'🚗',txt:cie?'Carretera cortada':'Retención'+(t.delay>=60?' · +'+Math.round(t.delay/60)+' min':''),col:cie?'#b3001b':'#ff3b30',k:'t'+Math.round(t.s0/100)}); }
+    if(typeof Inc!=='undefined'&&Inc.ruta===E.ruta&&Inc.lista) for(const q of Inc.lista){ if(q.s1<sCoche-5||q.s0-sCoche>25000) continue; cand.push({s0:q.s0,s1:Math.max(q.s1,q.s0+30),ico:q.ico||'⚠️',txt:q.nom||'Aviso',col:q.cat===2?'#8aa4b8':'#ff9f0a',k:'i'+Math.round(q.s0/100),inf:q}); }
+    for(const t of (E.trafico||[])){ const cie=t.cat==='ROAD_CLOSURE'; if(!(cie||t.mag>=3||(t.mag>=2&&t.delay>=120))) continue; if(t.s1<sCoche-5||t.s0-sCoche>40000) continue; if(!cie&&nieblaEn(t.s0,t.s1)) continue; cand.push({s0:t.s0,s1:t.s1,ico:cie?'⛔':'🚗',txt:cie?'Carretera cortada':'Retención'+(t.delay>=60?' · +'+Math.round(t.delay/60)+' min':''),col:cie?'#b3001b':'#ff3b30',k:'t'+Math.round(t.s0/100),inf:{jam:true,cerr:cie,delay:t.delay||0,len:t.s1-t.s0}}); }
     for(const c of cand) if(!best||c.s0<best.s0) best=c; return best; }
   function tam(w,h){ cv.style.width=w+'px'; cv.style.height=h+'px'; cv.width=Math.round(w*dpr); cv.height=Math.round(h*dpr); }
   function entraA(){ AW=Math.round(Math.max(200,Math.min(360,innerWidth*(document.documentElement.classList.contains('dash')?0.30:0.36))));   /* en el dashboard el panel es más estrecho para no tapar la barra de llegada */ AH=150;   /* tarjeta compacta (sin mapa): el detalle está en la pantalla de desvíos */ modoA=true; tam(AW,AH); cv.style.pointerEvents='auto'; cv.style.cursor='pointer'; }
@@ -2667,7 +2675,7 @@ const Inc=(function(){
         if(vl>15){ sentido=(vx*a.hx+vy*a.hy)/vl>-0.2; } if(b&&b.d<=35&&b.s>a.s) s1=b.s; }
       if(!sentido) continue;
       const ev=(pr.events&&pr.events[0])||{}, via=(pr.roadNumbers&&pr.roadNumbers[0])||'';
-      out.push({s0:a.s,s1:s1,cat,ico:tp[0],nom:tp[1],desc:ev.description||'',via,mag:pr.magnitudeOfDelay||0}); }
+      out.push({s0:a.s,s1:s1,cat,ico:tp[0],nom:tp[1],desc:ev.description||'',via,mag:pr.magnitudeOfDelay||0,from:pr.from||'',to:pr.to||'',len:pr.length||0,delay:pr.delay||0}); }
     out.sort((p,q)=>p.s0-q.s0); return out; };
   /* oficiales: cruza los avisos de OfInc con la ruta (≤35 m, tramos densificados cada 25 m). No hay forma fiable de saber el sentido, así que avisa en ambos */
   E.procesaOf=function(L,sA,sB){ const out=[], [i0,i1]=indices(sA-100,sB+100), P=esc.ruta.pts, ahora=Date.now()/1000; let a0=1e9,b0=1e9,c0=-1e9,d0=-1e9;
