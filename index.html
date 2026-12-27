@@ -7983,7 +7983,9 @@ window.__tramos=(function(){
 </script>
 <script>
 /* PWA: registra el service worker (solo en https o localhost). Si falla, la app funciona igual. */
-const AB_VERSION='v86 · 2026-12-27 · Forzar actualización en Ajustes';
+/* versión automática: fecha y hora en que GitHub Pages publicó esta página (cabecera Last-Modified) */
+const AB_VERSION='actualizada '+(()=>{ try{ const d=new Date(document.lastModified); if(isNaN(d)) throw 0; const z=n=>String(n).padStart(2,'0'); return z(d.getDate())+'/'+z(d.getMonth()+1)+' '+z(d.getHours())+':'+z(d.getMinutes()); }catch(e){ return '?'; } })();
+try{ document.title='[AUTOPISTA PRUEBAS] autoboard-next · '+AB_VERSION; }catch(e){}
 try{ document.getElementById('btnVerRoot').textContent='🔄 Forzar actualización · '+AB_VERSION; { const v2=document.getElementById('verRoot2'); if(v2) v2.textContent=AB_VERSION; } document.getElementById('btnVerRoot').onclick=async function(){ this.textContent='🔄 Actualizando…'; try{ const ks=await caches.keys(); await Promise.all(ks.map(k=>caches.delete(k))); const rs=await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r=>r.unregister())); }catch(e){} location.reload(); }; }catch(e){}
 if('serviceWorker' in navigator && (location.protocol==='https:'||location.hostname==='localhost')){
   window.addEventListener('load',()=>{ try{ navigator.serviceWorker.register('sw.js').catch(()=>{}); }catch(e){} });

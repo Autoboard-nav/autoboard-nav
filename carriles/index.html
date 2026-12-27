@@ -347,7 +347,8 @@ addEventListener('resize',resize); resize();
 
 /* ---------- utilidades geométricas ---------- */
 const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-const VERSION='2026-12-27 · 21:10 · Guía por voz en Carriles + desvíos de Carriles recalculan Next';
+/* versión automática: fecha y hora en que GitHub Pages publicó esta página (cabecera Last-Modified) */
+const VERSION=(()=>{ try{ const d=new Date(document.lastModified); if(isNaN(d)) throw 0; const z=n=>String(n).padStart(2,'0'); return z(d.getDate())+'/'+z(d.getMonth()+1)+' '+z(d.getHours())+':'+z(d.getMinutes()); }catch(e){ return '?'; } })()+' · Carriles';
 /* sin zoom de página: con los dedos se ampliaba la pantalla y el coche quedaba fuera de vista */
 (function(){
   const vp=document.getElementById('vp'), base='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
