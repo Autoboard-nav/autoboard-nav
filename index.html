@@ -243,7 +243,6 @@ body.modo-solomapa #luzCoche{display:none !important}
 #radarInfo{position:fixed;left:50%;transform:translateX(-50%);bottom:100px;z-index:19;display:none;flex-direction:row;align-items:center;gap:14px;text-align:center}
 #radarInfo.on{display:flex}
 /* radar: aviso en barra abajo en el centro, como en Carriles (la voz sigue igual; sin halo rojo) */
-#radarAlerta,#radarAlerta.on{display:none!important}
 body #radarInfo{bottom:max(14px,env(safe-area-inset-bottom));gap:10px;padding:5px 16px 5px 6px;min-height:46px;border-radius:23px;background:rgba(20,26,34,.94);box-shadow:0 4px 16px rgba(0,0,0,.45);align-items:center}
 body #radarInfo .senalRadar{width:36px;height:36px;border-width:4px;font-size:15px;box-shadow:none;border-color:#ff9f0a}
 body #radarInfo .dist{font:700 16px system-ui,sans-serif;color:#ff9f0a;background:transparent;border:0;padding:0}
@@ -1705,7 +1704,7 @@ function comprobarRadaresCercanos(lat,lon,velocidadActualKmh){
   const limRadar=limRadarValido(masCercano.max);
   g9.textContent=Math.round(distMin)+' m · '+(limRadar?limRadar+' km/h':'sin límite');
   if(distMin<RADAR_DIST_AVISO){
-    const porEncima = limRadar>0 && velocidadActualKmh > limRadar;
+    const porEncima = limRadar>0 && velocidadActualKmh > limRadar+3;   /* halo rojo: <500 m y 3 km/h por encima */
     const mismo=__radUlt&&__radUlt.rd===masCercano&&Date.now()-__radUlt.t<RADAR_REPITE_MS;
     activarAlertaRadar(distMin, limRadar, porEncima, mismo);
     __radUlt={rd:masCercano,t:Date.now()};

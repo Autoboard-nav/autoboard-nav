@@ -53,6 +53,7 @@
   #attr{position:absolute;left:6px;bottom:4px;z-index:5;font:9px system-ui;color:rgba(255,255,255,.55);text-shadow:0 0 3px #000;pointer-events:none}
   #msg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;color:#9fb0c3;font:600 13px system-ui;text-shadow:0 0 4px #000;pointer-events:none}
   body.m-carr #attr,body.m-carr #msg{display:none}
+#haloD{position:fixed;inset:0;pointer-events:none;z-index:9999;opacity:0;box-shadow:inset 0 0 30px 5px rgba(255,35,25,.7),inset 0 0 70px 8px rgba(255,35,25,.25)}#haloD.on{animation:haloRadD 3.2s ease-in-out infinite}@keyframes haloRadD{0%,100%{opacity:.06}50%{opacity:1}}
 </style></head>
 <body class="m-dos">
 <div id="mapa">
@@ -67,6 +68,7 @@
 <div id="calle"></div>
 <div id="av"><b id="avT"></b><button id="avVer">Ver</button><button id="avX" aria-label="Descartar aviso">✕</button></div>
 <button id="ajd" aria-label="Ajustes del dashboard">⚙</button>
+<div id="haloD"></div>
 <button id="tmD" aria-label="Tema del mapa: automático, día o noche" title="Tema: Auto / Día / Noche">🌓<small>Auto</small></button>
 <button id="parD" aria-label="Añadir parada a la ruta" title="Añadir parada">📍<i></i></button>
 <div id="hoja">
@@ -222,6 +224,8 @@ $('zr').onclick=()=>{ if(!mapa) return; entraExpl(); ultToque=performance.now();
 $('b3d').onclick=()=>{ en3d=!en3d; wr('dash.3d',en3d?'1':'0'); $('b3d').textContent=en3d?'3D':'2D'; dim(); };
 $('bsat').onclick=()=>{ sat=!sat; wr('dash.sat',sat?'1':'0'); poneCapa(); };
 inicia(); aplica(); claveMT().then(()=>poneCapa());   /* las teselas se piden solo cuando ya se sabe si hay clave de MapTiler */ addEventListener('resize',dim); setInterval(tic,250);
+/* halo rojo de radar (a <500 m y por encima de su velocidad + tolerancia): el de Carriles, extendido a toda la pantalla del Dashboard */
+setInterval(()=>{ try{ const w=$('carr').contentWindow, h=w&&w.document.getElementById('halo'); $('haloD').classList.toggle('on',!!(h&&h.classList.contains('on'))); }catch(e){} },300);
 window.actualizaDash=async function(){ try{ $('hUpd').textContent='…'; }catch(e){} try{ const rs=await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r=>r.unregister())); const ks=await caches.keys(); await Promise.all(ks.map(k=>caches.delete(k))); }catch(e){}
   const u=new URL(location.href); u.searchParams.set('_',Date.now()); location.replace(u.toString()); };   /* borra service workers y cachés del sitio (dashboard, carriles y 3D-Driver comparten origen) y recarga con una URL nueva */
 $('hUpd').onclick=()=>window.actualizaDash();
