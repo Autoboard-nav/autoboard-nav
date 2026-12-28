@@ -267,7 +267,7 @@ body.modo-solomapa #luzCoche{display:none !important}
 #radarInfo{position:fixed;left:50%;transform:translateX(-50%);bottom:100px;z-index:19;display:none;flex-direction:row;align-items:center;gap:14px;text-align:center}
 #radarInfo.on{display:flex}
 /* radar: aviso en barra abajo en el centro, como en Carriles (la voz sigue igual; sin halo rojo) */
-body #radarInfo{left:14px;transform:none;bottom:124px;gap:10px;padding:5px 16px 5px 6px;min-height:46px;border-radius:23px;background:rgba(20,26,34,.94);box-shadow:0 4px 16px rgba(0,0,0,.45);align-items:center}
+body #radarInfo{left:50%;transform:translateX(-50%);bottom:96px;gap:10px;padding:5px 16px 5px 6px;min-height:46px;border-radius:23px;background:rgba(20,26,34,.94);box-shadow:0 4px 16px rgba(0,0,0,.45);align-items:center}
 body #radarInfo .senalRadar{width:36px;height:36px;border-width:4px;font-size:15px;box-shadow:none;border-color:#ff9f0a}
 body #radarInfo .dist{font:700 16px system-ui,sans-serif;color:#ff9f0a;background:transparent;border:0;padding:0}
 body #radarInfo.sobre .dist{color:#ff453a}body #radarInfo.sobre .senalRadar{border-color:#ff453a}
@@ -365,7 +365,6 @@ body:not(.noche) #radarInfo{background:rgba(255,255,255,.96)}body:not(.noche) #r
 #listaCargadores .cargadorItem.tesla .kw{background:#ff1744 !important;color:#fff;text-shadow:0 0 6px rgba(255,255,255,.4)}
 #listaCargadores .cargadorItem.tesla .operador{color:#ff1744}
 body.modo-navegacion #diag,body.modo-navegacion #diag2{display:none}
-@media(max-height:600px){body #radarInfo{bottom:78px}}
 body.modo-solomapa #diag,body.modo-solomapa #diag2,body.modo-solomapa #navbanner,body.modo-solomapa #minihud,body.modo-solomapa #controlesAbajo,body.modo-solomapa #grupoArribaDer,body.modo-solomapa #grupoAbajoDer,body.modo-solomapa #listaCargadores,body.modo-solomapa #cocheFijo{display:none}
 #celebracion{position:fixed;inset:0;z-index:50;pointer-events:none;display:none;overflow:hidden}
 #celebracion.on{display:block}
