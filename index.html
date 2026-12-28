@@ -65,7 +65,8 @@ html.noche0 #map,body.noche #map{background:#1b2128}
 #navprincipal #navsub{font-size:16px;font-weight:500;color:#4a5560;margin-top:2px}
 #navFila2{opacity:.8;padding-top:2px}
 #navsep{background:#eef1f4}
-#salCart{position:fixed;left:50%;transform:translateX(-50%);top:max(10px,env(safe-area-inset-top));z-index:20;display:none;pointer-events:none;filter:drop-shadow(0 3px 8px rgba(0,0,0,.35))}
+body.cv-cartel #navFila2,body.cv-cartel #navsep{display:none!important}
+#salCart{position:relative;align-self:flex-start;display:none;pointer-events:none;filter:drop-shadow(0 3px 8px rgba(0,0,0,.35))}
 body.noche #salCart{filter:drop-shadow(0 3px 8px rgba(0,0,0,.6))}
 #navFila2{gap:12px}
 .nbTxt{min-width:0;flex:1 1 auto}
@@ -734,6 +735,7 @@ body.noche #radEd .chip{background:#2d353d;border-color:#3a434c;color:#e8edf2} b
   <div id="navsep" style="display:none"></div>
   <div id="navFila2" style="display:none"><div id="navarrow2"></div><div class="nbTxt"><div id="navd2">-</div><div id="navsub2"></div></div></div>
 </div>
+<canvas id="salCart"></canvas>
 <div id="cartelAlt">
   <button class="alX" id="alCerrar" title="Descartar"><svg class="xsvg" viewBox="0 0 12 12" width="1em" height="1em" aria-hidden="true"><path d="M2 2L10 10M10 2L2 10" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg></button>
   <div class="alFila"><span class="alTit" id="alTit">Alternativa</span><span class="alSep" id="alSep"></span></div>
@@ -745,7 +747,6 @@ body.noche #radEd .chip{background:#2d353d;border-color:#3a434c;color:#e8edf2} b
 <div id="panelObras"><div class="obBanda"></div><button id="obrasX" title="Descartar">✕</button><div class="obCuerpo"><div class="obT"><span id="obTit">Obras</span><span id="obDist"></span></div><div id="obSub"></div></div></div>
 </div>
 
-<canvas id="salCart"></canvas>
 <div id="minihud"><span class="vel" id="hudVel">0</span><span class="limite oculto" id="hudLimite">50</span></div>
 
 <button class="botonMapa" id="btnLimpio" title="Modo limpio y fluido">🍃</button>
@@ -4749,10 +4750,10 @@ let __cartelK='';
 function cvCartelSalida(s,d){
   const el=document.getElementById('salCart'); if(!el) return;
   const hw=!!(s&&s.hw), ok=ESTILO_CARRILES()&&s&&s.salida&&(s.sNum||s.sDest||s.sVia)&&d<=(hw?1000:400);
-  if(!ok){ if(el.style.display!=='none') el.style.display='none'; __cartelK=''; return; }
+  if(!ok){ if(el.style.display!=='none'){ el.style.display='none'; document.body.classList.remove('cv-cartel'); } __cartelK=''; return; }
   const dd=d>300?Math.round(d/50)*50:Math.round(d/10)*10, k=stepIdx+'|'+dd+'|'+hw+'|'+(document.body.classList.contains('noche')?1:0); if(k===__cartelK) return; __cartelK=k;
   const u=Math.max(22,Math.min(34,innerHeight*0.065)), dpr=Math.min(2,window.devicePixelRatio||1), w=Math.ceil(4.6*u+6), h=Math.ceil(3.3*u+6);
-  el.width=Math.round(w*dpr); el.height=Math.round(h*dpr); el.style.width=w+'px'; el.style.height=h+'px'; el.style.display='block';
+  el.width=Math.round(w*dpr); el.height=Math.round(h*dpr); el.style.width=w+'px'; el.style.height=h+'px'; el.style.display='block'; document.body.classList.add('cv-cartel');
   const c=el.getContext('2d'); c.setTransform(dpr,0,0,dpr,0,0); c.clearRect(0,0,w,h);
   cvDibujaCartel(c,{num:s.sNum||'',dest:s.sDest||'',via:s.sVia||'',lado:s.sLado||1,auto:hw,d:dd,txt:s.calle||''},u,w/2,h/2);
 }
