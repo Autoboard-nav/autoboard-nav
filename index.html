@@ -291,6 +291,10 @@ body:not(.noche) #radarInfo{background:rgba(255,255,255,.96)}body:not(.noche) #r
 #barraRuta .d{display:flex;flex-direction:column;gap:2px;align-items:flex-start}
 #barraRuta .d small{font:600 10px/1 system-ui,sans-serif;color:#8b949e;letter-spacing:.3px}
 #barraRuta .sep{width:1px;height:26px;background:#d5dae0}
+/* estilo Carriles: cifras más grandes y claras */
+#barraRuta{gap:16px;padding:9px 10px 9px 18px;border-radius:18px;font-size:22px;color:#111}
+#barraRuta .d small{font-size:11px;letter-spacing:.5px}
+#barraRuta .sep{height:34px}
 #btnAlt{width:52px;height:40px;border-radius:12px;border:1px solid #d5dae0;background:#f4f6f8;color:#9aa3ad;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;transition:color .25s,background .25s,border-color .25s}
 #btnAlt svg{width:34px;height:26px}
 #btnEnviar{width:40px;height:40px;border-radius:12px;border:1px solid #d5dae0;background:#f4f6f8;color:#7b8590;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;margin-left:-6px}
@@ -507,6 +511,7 @@ body.noche #radEd .chip{background:#2d353d;border-color:#3a434c;color:#e8edf2} b
   <div class="lim" id="radarLim">-</div>
 </div>
 <div id="barraRuta">
+  <div class="d"><span id="brHora">--:--</span><small>HORA</small></div><div class="sep"></div>
   <div class="d"><span id="brLlegada">--:--</span><small>LLEGADA</small></div><div class="sep"></div>
   <div class="d"><span id="brTiempo">-- min</span><small>RESTANTE</small></div><div class="sep"></div>
   <div class="d"><span id="brDist">-- km</span><small>DISTANCIA</small></div>
@@ -4227,6 +4232,7 @@ function pintarBarraRuta(){
   const r=restanteRutaActual();
   if(!r){ b.classList.remove('on'); return; }
   b.classList.add('on');
+  $id('brHora').textContent=fmtHora(Date.now());
   $id('brLlegada').textContent=fmtHora(Date.now()+r.s*1000);
   $id('brTiempo').textContent=fmtMin(r.s);
   $id('brDist').textContent=fmtKm(r.m);
