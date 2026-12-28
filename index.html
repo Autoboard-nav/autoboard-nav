@@ -2505,6 +2505,7 @@ function cuadroNav(inner,hw,tam){
 }
 function cuadrosDeStep(s,hw,tam,conCarriles){
   const m=s.maneuver||{}, c=colorCartel(hw);
+  if(ESTILO_CARRILES()){ const col=document.body.classList.contains('noche')?'#e8edf2':'#111111', px=Math.round(tam*1.35); return '<img class="cvIc" alt="" style="width:'+px+'px;height:'+px+'px;flex:none" src="'+cvIconoURL(m,col,px)+'">'; }
   if(m.type==='arrive') return cuadroNav('<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="14" fill="'+c.flecha+'"/><circle cx="24" cy="24" r="5.5" fill="'+c.fondo+'"/></svg>',hw,tam);
   if(m.type==='roundabout'||m.type==='rotary') return cuadroNav(roundaboutSVG(m.exit,c,m.modifier),hw,tam);
   if(conCarriles && s.lanes && s.lanes.length>=2){
@@ -2557,6 +2558,11 @@ function fotoCarrilPara(s){
 }
 function actualizarFotoCarril(s){
   const img=document.getElementById('fotoCarril'); if(!img) return;
+  if(ESTILO_CARRILES()){
+    if(cvHayTira(s)){ const w=Math.max(240,Math.min(320,Math.round((document.getElementById('navbanner').clientWidth||300)-32))); img.setAttribute('src',cvTiraURL(s.lanes,w,84)); img.style.display='block'; img.style.height='auto'; img.style.maxHeight='none'; img.style.objectFit='contain'; }
+    else { img.style.display='none'; if(img.getAttribute('src')) img.removeAttribute('src'); }
+    return;
+  }
   let src=null; try{ src=FOTOS_CARRIL_ON()?fotoCarrilPara(s):null; }catch(e){}
   if(!src){ img.style.display='none'; if(img.getAttribute('src')) img.removeAttribute('src'); return; }
   if(img.getAttribute('src')!==src) img.setAttribute('src',src);
@@ -4650,6 +4656,65 @@ function dibujarFlechaA(mod, colores, grosor, tamPunta){
     + '<path d="'+tri+'" fill="'+colores.flecha+'"/>';
 }
 function flechaGiroSVG(mod, colores){return dibujarFlechaA(mod||'straight', colores, 6.5, 10);}
+/* ===== Estilo CARRILES (portado de carriles/index.html): iconos de maniobra, rotonda y tira de carriles. Ajuste localStorage 'estilo_man' = 'next' devuelve el estilo antiguo ===== */
+const ESTILO_CARRILES=()=>{ try{ return localStorage.getItem('estilo_man')!=='next'; }catch(e){ return true; } };
+function cvCabeza(ctx,x,y,ang,sz){ ctx.beginPath(); ctx.moveTo(x+Math.cos(ang)*sz*1.15,y+Math.sin(ang)*sz*1.15); ctx.lineTo(x+Math.cos(ang+2.45)*sz,y+Math.sin(ang+2.45)*sz); ctx.lineTo(x+Math.cos(ang-2.45)*sz,y+Math.sin(ang-2.45)*sz); ctx.closePath(); ctx.fill(); }
+function cvIconoRotonda(ctx,n,color){
+  const D=Math.PI/180, R=33, cy=0; ctx.scale(0.76,0.76); ctx.strokeStyle=color; ctx.fillStyle=color; ctx.lineCap='round'; ctx.lineJoin='round';
+  ctx.globalAlpha=.28; ctx.lineWidth=8; ctx.beginPath(); ctx.arc(0,cy,R,0,7); ctx.stroke(); ctx.globalAlpha=1;
+  ctx.lineWidth=9; ctx.beginPath(); ctx.moveTo(0,46); ctx.lineTo(0,cy+R); ctx.stroke();
+  const ex=n<=3?(90-90*n)*D:140*D, tot=n<=3?(((90*D-ex)%(2*Math.PI))+2*Math.PI)%(2*Math.PI):2*Math.PI;
+  ctx.beginPath(); ctx.arc(0,cy,R,90*D,90*D-tot,true); ctx.stroke();
+  const px=R*Math.cos(ex), py=cy+R*Math.sin(ex), ox=(R+14)*Math.cos(ex), oy=cy+(R+14)*Math.sin(ex);
+  ctx.beginPath(); ctx.moveTo(px,py); ctx.lineTo(ox,oy); ctx.stroke(); cvCabeza(ctx,ox,oy,ex,11);
+  ctx.font='800 '+(n>9?26:34)+'px system-ui'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(String(n),0,cy+2);
+}
+function cvIconoManiobra(ctx,w,tipo,color,rotEx){
+  ctx.clearRect(0,0,w,w); ctx.save(); ctx.translate(w/2,w/2); const k=w/96; ctx.scale(k,k); ctx.strokeStyle=color; ctx.fillStyle=color; ctx.lineWidth=9; ctx.lineCap='round'; ctx.lineJoin='round';
+  if(rotEx>0){ cvIconoRotonda(ctx,rotEx,color); ctx.restore(); return; }
+  if(tipo==='arrive'){ ctx.beginPath(); ctx.arc(0,0,26,0,7); ctx.stroke(); ctx.beginPath(); ctx.arc(0,0,9,0,7); ctx.fill(); ctx.restore(); return; }
+  const dir={right:1,left:-1,exit:1,slight_right:0.5,slight_left:-0.5,straight:0}[tipo]||0;
+  if(Math.abs(dir)===0.5){
+    const sg=Math.sign(dir), bx=-5*sg, by=2, tx=19*sg, ty=-24, th=Math.atan2(ty-by,tx-bx);
+    ctx.beginPath(); ctx.moveTo(bx,34); ctx.lineTo(bx,by); ctx.lineTo(tx,ty); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(tx+16*Math.cos(th+2.35),ty+16*Math.sin(th+2.35)); ctx.lineTo(tx,ty); ctx.lineTo(tx+16*Math.cos(th-2.35),ty+16*Math.sin(th-2.35)); ctx.stroke(); ctx.restore(); return; }
+  ctx.beginPath(); ctx.moveTo(-6*dir,34); ctx.lineTo(-6*dir,4); if(dir===0){ ctx.lineTo(0,-24); } else { ctx.lineTo(-6*dir,-8); ctx.lineTo(26*dir,-8); } ctx.stroke();
+  ctx.beginPath(); if(dir===0){ ctx.moveTo(-14,-14); ctx.lineTo(0,-32); ctx.lineTo(14,-14); } else { ctx.moveTo(18*dir,-24); ctx.lineTo(36*dir,-8); ctx.lineTo(18*dir,8); } ctx.stroke(); ctx.restore();
+}
+function cvFlechaCarril(ctx,cx,cy,dirs,color,k,glow){
+  ctx.save(); ctx.translate(cx,cy); ctx.scale(k,k); ctx.strokeStyle=color; ctx.fillStyle=color; ctx.lineWidth=11; ctx.lineCap='round'; ctx.lineJoin='round';
+  if(glow){ ctx.shadowColor=glow; ctx.shadowBlur=16; }
+  const rec=dirs.includes('straight'); ctx.beginPath(); ctx.moveTo(0,32); ctx.lineTo(0,rec?-20:4); ctx.stroke();
+  for(const d of dirs){
+    if(d==='straight'){ cvCabeza(ctx,0,-24,-Math.PI/2,15); continue; }
+    const sg=(d==='left'||d==='slight_left')?-1:1, sl=d.startsWith('slight'), ex=sg*(sl?18:25), ey=sl?-26:-16;
+    ctx.beginPath(); ctx.moveTo(0,rec?8:4); ctx.quadraticCurveTo(0,-8,ex*0.88,ey+(sl?6:8)); ctx.stroke();
+    cvCabeza(ctx,ex,ey,Math.atan2(ey-(sl?-8:-4),ex-0),15); }
+  ctx.restore();
+}
+function cvTok(d){ d=String(d||'straight').toLowerCase().replace(/[\s-]+/g,'_'); if(/u_?turn/.test(d)) return 'straight'; if(/sharp_left|^left$/.test(d)) return 'left'; if(/sharp_right|^right$/.test(d)) return 'right'; if(/slight_left|bear_left|keep_left/.test(d)) return 'slight_left'; if(/slight_right|bear_right|keep_right/.test(d)) return 'slight_right'; return 'straight'; }
+const __cvCache={};
+function cvLienzo(w,h){ const dpr=Math.min(2,window.devicePixelRatio||1), c=document.createElement('canvas'); c.width=Math.round(w*dpr); c.height=Math.round(h*dpr); const x=c.getContext('2d'); x.scale(dpr,dpr); return {c,x}; }
+function cvIconoURL(m,color,px){
+  m=m||{}; const rot=(m.type==='roundabout'||m.type==='rotary'); const ex=rot?((m.modifier==='uturn')?4:Math.max(1,Math.min(9,parseInt(m.exit,10)||1))):0;
+  const tipo=m.type==='arrive'?'arrive':cvTok(m.modifier), k=[tipo,ex,color,px].join('|'); if(__cvCache[k]) return __cvCache[k];
+  const dpr=Math.min(2,window.devicePixelRatio||1), c=document.createElement('canvas'); c.width=c.height=Math.round(px*dpr); const x=c.getContext('2d');
+  cvIconoManiobra(x,c.width,tipo,color,ex); return (__cvCache[k]=c.toDataURL('image/png'));
+}
+/* tira de carriles de Carriles: panel oscuro, carriles recomendados en azul con brillo */
+function cvTiraURL(lanes,w,h){
+  const n=lanes.length, k=n+'|'+lanes.map(l=>((l.lane&&l.lane.directions)||[]).join('+')+((l.lane&&l.lane.active)?'*':'')).join('/')+'|'+w+'x'+h; if(__cvCache[k]) return __cvCache[k];
+  const {c,x}=cvLienzo(w,h); x.fillStyle='#202329'; x.fillRect(0,0,w,h);
+  const paso=Math.min(124,(w-30)/n), x0=w/2-n*paso/2, kf=Math.min(1.05,paso/70*1.05)*(h/96);
+  lanes.forEach((l,i)=>{ const px=x0+i*paso, ln=l.lane||{}, f=!!ln.active, dirs=(ln.directions&&ln.directions.length?ln.directions:['straight']).map(cvTok);
+    if(f){ const gr=x.createLinearGradient(0,0,0,h); gr.addColorStop(0,'rgba(47,123,255,.04)'); gr.addColorStop(1,'rgba(47,123,255,.6)'); x.fillStyle=gr; x.fillRect(px+3,6,paso-6,h-12); x.fillStyle='#5aa2ff'; x.fillRect(px+3,h-10,paso-6,4); }
+    if(i>0){ x.strokeStyle='rgba(255,255,255,.35)'; x.lineWidth=2; x.setLineDash([9,9]); x.beginPath(); x.moveTo(px,10); x.lineTo(px,h-10); x.stroke(); x.setLineDash([]); }
+    cvFlechaCarril(x,px+paso/2,h*0.52,dirs,f?'#ffffff':'#6d7682',kf,f?'#5aa2ff':null); });
+  x.strokeStyle='rgba(255,255,255,.75)'; x.lineWidth=3; x.beginPath(); x.moveTo(x0,8); x.lineTo(x0,h-8); x.moveTo(x0+n*paso,8); x.lineTo(x0+n*paso,h-8); x.stroke();
+  return (__cvCache[k]=c.toDataURL('image/png'));
+}
+function cvHayTira(s){ if(!s||!Array.isArray(s.lanes)||s.lanes.length<2||s.lanes.length>7) return false; if(s.maneuver&&(s.maneuver.type==='arrive'||s.maneuver.type==='roundabout'||s.maneuver.type==='rotary')) return false; return s.lanes.some(l=>l&&l.lane&&l.lane.active); }
+
 /* v184: UNA flecha por carril, grande y clara (punta grande, giro marcado). Si el carril admite varias direcciones se dibuja la de la maniobra de la ruta (si el carril está activo) o la principal.
    Se dibuja en el espacio del cuadro (viewBox "4 6 28 28"); x,y colocan el centro igual que antes (18,4). */
 function dirCarril(dirs, activo, mod){
