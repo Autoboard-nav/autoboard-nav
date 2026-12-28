@@ -57,7 +57,7 @@ html.noche0 #map,body.noche #map{background:#1b2128}
 #colIzq{position:fixed;left:14px;top:max(8px,env(safe-area-inset-top));z-index:20;width:var(--anchoPanel);display:flex;flex-direction:column;gap:10px;pointer-events:none}
 #colIzq>*{pointer-events:auto}
 /* alternativa, retención y obras: columna derecha, bajo el aviso azul y el buscador */
-#colDer{position:fixed;right:max(14px,env(safe-area-inset-right));top:max(110px,calc(env(safe-area-inset-top) + 102px));z-index:20;width:var(--anchoPanel);display:flex;flex-direction:column;gap:10px;pointer-events:none}
+#colDer{position:fixed;left:calc(50% + 96px);top:max(8px,env(safe-area-inset-top));z-index:20;width:var(--anchoPanel);display:flex;flex-direction:column;gap:10px;pointer-events:none}
 #colDer>*{pointer-events:auto}
 #navbanner{position:relative;display:none;flex-direction:column;gap:10px;width:100%;box-sizing:border-box;background:#ffffff;border-radius:16px;padding:12px 14px;box-shadow:0 6px 20px rgba(60,70,80,.25);color:#111111}
 #navprincipal,#navFila2{display:flex;align-items:center;gap:14px;min-width:0}
@@ -267,14 +267,14 @@ body.modo-solomapa #luzCoche{display:none !important}
 #radarInfo{position:fixed;left:50%;transform:translateX(-50%);bottom:100px;z-index:19;display:none;flex-direction:row;align-items:center;gap:14px;text-align:center}
 #radarInfo.on{display:flex}
 /* radar: aviso en barra abajo en el centro, como en Carriles (la voz sigue igual; sin halo rojo) */
-body #radarInfo{left:50%;transform:translateX(-50%);bottom:96px;gap:10px;padding:5px 16px 5px 6px;min-height:46px;border-radius:23px;background:rgba(20,26,34,.94);box-shadow:0 4px 16px rgba(0,0,0,.45);align-items:center}
-body #radarInfo .senalRadar{width:36px;height:36px;border-width:4px;font-size:15px;box-shadow:none;border-color:#ff9f0a}
-body #radarInfo .dist{font:700 16px system-ui,sans-serif;color:#ff9f0a;background:transparent;border:0;padding:0}
-body #radarInfo.sobre .dist{color:#ff453a}body #radarInfo.sobre .senalRadar{border-color:#ff453a}
-body:not(.noche) #radarInfo{background:rgba(255,255,255,.96)}body:not(.noche) #radarInfo .dist{color:#b45f00}body:not(.noche) #radarInfo.sobre .dist{color:#c62828}
 #radarInfo .senalRadar{width:64px;height:64px;border-radius:50%;background:#ffffff;border:6px solid #9aa3ad;display:flex;align-items:center;justify-content:center;font:800 28px/1 system-ui,sans-serif;color:#4a525b;box-shadow:0 4px 14px rgba(90,98,108,.35)}
 #radarInfo .dist{font:800 18px/1.2 system-ui,sans-serif;color:#4a525b;background:rgba(236,239,242,.94);border-radius:8px;padding:8px 14px;border:2px solid #b4bcc5}
 #radarInfo .lim{display:none}
+/* aviso de radar como en Carriles: píldora larga y estrecha, entera naranja; roja si vas por encima del límite del radar */
+body #radarInfo{left:50%;transform:translateX(-50%);bottom:90px;gap:8px;align-items:center;height:26px;padding:0 18px;border-radius:13px;background:#ff9f1c;color:#1d1300;font:800 16px/1 system-ui,sans-serif;white-space:nowrap;font-variant-numeric:tabular-nums;box-shadow:0 3px 12px rgba(0,0,0,.45)}
+body #radarInfo.sobre{background:#e23a3a;color:#fff}
+body #radarInfo .senalRadar,body #radarInfo .lim{display:none}
+body #radarInfo .dist{font:inherit;color:inherit;background:transparent;border:0;padding:0;border-radius:0}
 #popupCampo{position:fixed;left:50%;transform:translateX(-50%);bottom:90px;z-index:23;display:none;min-width:260px;max-width:90vw;background:rgba(255,255,255,.97);border:1px solid #d5dae0;border-radius:16px;padding:14px 16px;box-shadow:0 6px 24px rgba(90,98,108,.3);color:#4a525b;font:600 14px/1.35 system-ui,sans-serif}
 #popupDestino{position:fixed;left:50%;transform:translateX(-50%);bottom:90px;z-index:23;display:none;min-width:260px;max-width:90vw;background:rgba(255,255,255,.97);border:1px solid #d5dae0;border-radius:16px;padding:14px 16px;box-shadow:0 6px 24px rgba(90,98,108,.3);color:#4a525b;font:600 14px/1.35 system-ui,sans-serif}
 #popupCampo.on{display:block}
@@ -443,8 +443,6 @@ body.noche #panelAlt .alt.sel{background:#1f3550}
 body.noche #panelAlt .acc button,body.noche #popupCampo .acc button{background:#2d353d;border-color:#3a434c;color:#d5dce3}
 body.noche #panelAlt .acc button.ir,body.noche #popupCampo .acc button.ir{background:#1e88e5;border-color:#1e88e5;color:#fff}
 body.noche #avisoInicial{background:rgba(35,42,49,.9);border-color:#3a434c;color:#9aa5b1;box-shadow:0 3px 12px rgba(0,0,0,.4)}
-body.noche #radarInfo .dist{background:rgba(35,42,49,.94);color:#d5dce3;border-color:#4a5560}
-body.noche #radarInfo .senalRadar{box-shadow:0 4px 14px rgba(0,0,0,.5)}
 body.noche #panelAjustes{background:rgba(28,34,40,.97);border-left-color:#3a434c;color:#d5dce3;box-shadow:-6px 0 24px rgba(0,0,0,.5)}
 body.noche #panelAjustes h2{color:#e8edf2}
 body.noche #panelAjustes button.ajuste{background:#2a3138;border-color:#3a434c;color:#9aa5b1}
@@ -1750,7 +1748,7 @@ function activarAlertaRadar(distancia, limite, porEncima, yaAvisado){
   if(window.__voz){ try{ __voz.radar(distancia,limite,porEncima,alertaRadarActiva||!!yaAvisado); }catch(e){} }
   document.getElementById('radarInfo').classList.add('on');
   document.getElementById('senalRadar').textContent=limite>0?limite:'?';
-  document.getElementById('radarDist').textContent='📸 Radar · '+Math.round(distancia)+' m';
+  document.getElementById('radarDist').textContent='📡 Radar'+(limite>0?' '+limite:'')+' · '+(distancia>=1000?(distancia/1000).toFixed(1).replace('.',',')+' km':(distancia<100?Math.round(distancia/10)*10:Math.round(distancia/50)*50)+' m');
   document.getElementById('radarInfo').classList.toggle('sobre',!!porEncima);
   const halo=document.getElementById('radarAlerta');
   if(porEncima){ halo.classList.add('on'); } else { halo.classList.remove('on'); }
