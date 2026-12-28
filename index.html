@@ -56,6 +56,9 @@ html.noche0 #map,body.noche #map{background:#1b2128}
 :root{--anchoPanel:clamp(300px,27vw,380px)}
 #colIzq{position:fixed;left:14px;top:max(8px,env(safe-area-inset-top));z-index:20;width:var(--anchoPanel);display:flex;flex-direction:column;gap:10px;pointer-events:none}
 #colIzq>*{pointer-events:auto}
+/* alternativa, retención y obras: columna derecha, bajo el aviso azul y el buscador */
+#colDer{position:fixed;right:max(14px,env(safe-area-inset-right));top:max(110px,calc(env(safe-area-inset-top) + 102px));z-index:20;width:var(--anchoPanel);display:flex;flex-direction:column;gap:10px;pointer-events:none}
+#colDer>*{pointer-events:auto}
 #navbanner{position:relative;display:none;flex-direction:column;gap:10px;width:100%;box-sizing:border-box;background:#ffffff;border-radius:16px;padding:12px 14px;box-shadow:0 6px 20px rgba(60,70,80,.25);color:#111111}
 #navprincipal,#navFila2{display:flex;align-items:center;gap:14px;min-width:0}
 #navprincipal.conCarriles{flex-direction:row;align-items:center;gap:12px}
@@ -226,7 +229,7 @@ body.modo-solomapa #sugDestino{display:none}
 #panelAjustes .seccion{margin-top:16px;margin-bottom:6px;color:#8d99a5;font-size:12px;text-transform:uppercase;letter-spacing:1px}
 #minihud{position:fixed;left:14px;bottom:32px;z-index:15;display:none;background:rgba(10,13,16,.85);border:1px solid #232c33;border-radius:14px;padding:14px 18px;color:#fff;font:800 52px/1 system-ui,sans-serif;align-items:center;gap:16px;min-width:100px;justify-content:center}
 #minihud.on{display:flex}
-@media(max-height:600px){#minihud{bottom:12px;padding:8px 14px;font-size:38px;gap:10px;min-width:72px;z-index:21}#minihud .limite{width:32px;height:32px;right:-16px;font-size:14px;border-width:3px}body:has(#cartelAlt.on,#panelObras.on) #minihud{left:calc(var(--anchoPanel) + 34px)}}
+@media(max-height:600px){#minihud{bottom:12px;padding:8px 14px;font-size:38px;gap:10px;min-width:72px;z-index:21}#minihud .limite{width:32px;height:32px;right:-16px;font-size:14px;border-width:3px}}
 body.modo-navegacion #minihud{display:flex}
 #minihud .vel{color:#fff;font-weight:900;letter-spacing:-1px}
 #minihud .limite{position:absolute;right:-19px;top:50%;transform:translateY(-50%);width:38px;height:38px;box-sizing:border-box;border-radius:50%;background:#ffffff;border:4px solid #d32f2f;display:flex;align-items:center;justify-content:center;font:800 16px/1 system-ui,sans-serif;color:#000;box-shadow:0 2px 6px rgba(0,0,0,.4)}
@@ -264,7 +267,7 @@ body.modo-solomapa #luzCoche{display:none !important}
 #radarInfo{position:fixed;left:50%;transform:translateX(-50%);bottom:100px;z-index:19;display:none;flex-direction:row;align-items:center;gap:14px;text-align:center}
 #radarInfo.on{display:flex}
 /* radar: aviso en barra abajo en el centro, como en Carriles (la voz sigue igual; sin halo rojo) */
-body #radarInfo{bottom:max(14px,env(safe-area-inset-bottom));gap:10px;padding:5px 16px 5px 6px;min-height:46px;border-radius:23px;background:rgba(20,26,34,.94);box-shadow:0 4px 16px rgba(0,0,0,.45);align-items:center}
+body #radarInfo{left:14px;transform:none;bottom:124px;gap:10px;padding:5px 16px 5px 6px;min-height:46px;border-radius:23px;background:rgba(20,26,34,.94);box-shadow:0 4px 16px rgba(0,0,0,.45);align-items:center}
 body #radarInfo .senalRadar{width:36px;height:36px;border-width:4px;font-size:15px;box-shadow:none;border-color:#ff9f0a}
 body #radarInfo .dist{font:700 16px system-ui,sans-serif;color:#ff9f0a;background:transparent;border:0;padding:0}
 body #radarInfo.sobre .dist{color:#ff453a}body #radarInfo.sobre .senalRadar{border-color:#ff453a}
@@ -362,6 +365,7 @@ body:not(.noche) #radarInfo{background:rgba(255,255,255,.96)}body:not(.noche) #r
 #listaCargadores .cargadorItem.tesla .kw{background:#ff1744 !important;color:#fff;text-shadow:0 0 6px rgba(255,255,255,.4)}
 #listaCargadores .cargadorItem.tesla .operador{color:#ff1744}
 body.modo-navegacion #diag,body.modo-navegacion #diag2{display:none}
+@media(max-height:600px){body #radarInfo{bottom:78px}}
 body.modo-solomapa #diag,body.modo-solomapa #diag2,body.modo-solomapa #navbanner,body.modo-solomapa #minihud,body.modo-solomapa #controlesAbajo,body.modo-solomapa #grupoArribaDer,body.modo-solomapa #grupoAbajoDer,body.modo-solomapa #listaCargadores,body.modo-solomapa #cocheFijo{display:none}
 #celebracion{position:fixed;inset:0;z-index:50;pointer-events:none;display:none;overflow:hidden}
 #celebracion.on{display:block}
@@ -732,6 +736,8 @@ body.noche #radEd .chip{background:#2d353d;border-color:#3a434c;color:#e8edf2} b
   <div id="navsep" style="display:none"></div>
   <div id="navFila2" style="display:none"><div id="navarrow2"></div><div class="nbTxt"><div id="navd2">-</div><div id="navsub2"></div></div></div>
 </div>
+</div>
+<div id="colDer">
 <div id="cartelAlt">
   <button class="alX" id="alCerrar" title="Descartar"><svg class="xsvg" viewBox="0 0 12 12" width="1em" height="1em" aria-hidden="true"><path d="M2 2L10 10M10 2L2 10" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg></button>
   <div class="alFila"><span class="alTit" id="alTit">Alternativa</span><span class="alSep" id="alSep"></span></div>
@@ -741,6 +747,7 @@ body.noche #radEd .chip{background:#2d353d;border-color:#3a434c;color:#e8edf2} b
 </div>
 <div id="cartelRet"><div class="rtBanda"></div><button id="rtX" title="Descartar">✕</button><div class="rtCuerpo"><div class="rtT"><span>🚦 Retención en tu ruta</span><span id="rtDist"></span></div><div id="rtSub"></div></div></div>
 <div id="panelObras"><div class="obBanda"></div><button id="obrasX" title="Descartar">✕</button><div class="obCuerpo"><div class="obT"><span id="obTit">Obras</span><span id="obDist"></span></div><div id="obSub"></div></div></div>
+
 </div>
 
 <div id="minihud"><span class="vel" id="hudVel">0</span><span class="limite oculto" id="hudLimite">50</span></div>
