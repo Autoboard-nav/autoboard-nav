@@ -1036,8 +1036,8 @@ const OPERADORES_COLORES={23:{nombre:'Tesla',color:'#ff1744'},1:{nombre:'ChargeP
 function colorPotencia(kw){if(kw>72) return '#d32f2f';if(kw>=50) return '#ff6f00';return '#f9a825';}
 
 /* ========== CONSTANTES v77 ========== */
-const ZOOM_CIUDAD = 19.2;
-const ZOOM_CARRETERA = 18.0;
+const ZOOM_CIUDAD = 19.5;
+const ZOOM_CARRETERA = 18.3;
 const ZOOM_MANIOBRA = (function(){ const v=parseFloat(new URLSearchParams(location.search).get('mz')); return Number.isFinite(v)?v:19.6; })();   /* v278: zoom máximo en un giro (antes 20.8: el cruce se salía de la pantalla). Se puede probar con ?mz=19.6 */
 const ZOOM_VEL_BAJA = 25;
 const ZOOM_VEL_ALTA = 90;
@@ -5803,6 +5803,7 @@ try{ window.__map=map; }catch(e){ registrarError('mapa',e.message); }
   let on = !/[?&]carriles=0\b/.test(location.search);
   try{ if(localStorage.getItem('carriles_on')==='0') on=false; }catch(e){}
   const MINZ=14.8;
+  const RAYAS=(()=>{ try{ return /[?&]rayas=1\b/.test(location.search)||localStorage.getItem('carr_rayas')==='1'; }catch(e){ return false; } })();
   /* píxeles por carril según el zoom (misma curva para el asfalto y para el desplazamiento de las rayas) */
   const PXC_BASE=[[14,2.6],[15,3.2],[16,4.6],[17,6],[18,8],[19,11],[20,15],[22,15]];
   const PXC=PXC_BASE.map(a=>a.slice());
@@ -5859,7 +5860,7 @@ try{ window.__map=map; }catch(e){ registrarError('mapa',e.message); }
       if(!map.getLayer('carriles-asfalto')) map.addLayer({id:'carriles-asfalto',type:'line',source:'carriles',minzoom:MINZ,filter:['==',['get','t'],'via'],
         layout:{'line-cap':'butt','line-join':'round',...vis},paint:{'line-color':'#ffffff','line-width':ancho(0),'line-opacity':['interpolate',['linear'],['zoom'],MINZ,0,MINZ+0.5,1]}},bajoRuta);
       if(!map.getLayer('carriles-raya')) map.addLayer({id:'carriles-raya',type:'line',source:'carriles',minzoom:MINZ+0.2,filter:['==',['get','t'],'raya'],
-        layout:{'line-cap':'butt','line-join':'round',...vis},
+        layout:{'line-cap':'butt','line-join':'round',...vis,...(RAYAS?{}:{visibility:'none'})},   /* sin rayas de carril: una sola vía (con ?rayas=1 o localStorage carr_rayas=1 vuelven) */
         paint:{'line-color':'#ffffff','line-dasharray':[3,4],
           'line-width':['interpolate',['linear'],['zoom'],15,1.2,16,1.5,17,1.8,18.5,2.2,20,3,22,3],
           'line-offset':porCarril('k')}},sim);
@@ -5868,15 +5869,15 @@ try{ window.__map=map; }catch(e){ registrarError('mapa',e.message); }
   }
 
   /* ---- v191: la ruta se estrecha al ancho de un carril cuando vas por una autopista dibujada ---- */
-  const RUTA_IDS=['ruta-halo','ruta-base','ruta-1','ruta-2','ruta-3'], ORIGW={}; let rutaEstrecha=false, enVia=false;
-  const bandaPx=(extra)=>{ const e=['interpolate',['linear'],['zoom']]; for(const [z,w] of PXC) e.push(z,Math.max(3,w*0.9)+extra); return e; };
+  const RUTA_IDS=['ruta-halo','ruta-base','ruta-1','ruta-2','ruta-3'], ORIGW={}; let rutaEstrecha=false, enVia=false, nVia=1, nAplic=0;
+  const bandaPx=(extra)=>{ const e=['interpolate',['linear'],['zoom']]; for(const [z,w] of PXC) e.push(z,Math.max(3,w*0.86*Math.max(1,nVia))+extra); return e; };   /* ocupa toda la vía (n carriles) */
   function ajustarRuta(){
     try{
       const quiere = on && enVia && map.getZoom()>=MINZ;
-      if(quiere===rutaEstrecha) return;
+      if(quiere===rutaEstrecha&&(!quiere||nAplic===nVia)) return;
       for(const id of RUTA_IDS){ if(!map.getLayer(id)) continue; if(!(id in ORIGW)) ORIGW[id]=map.getPaintProperty(id,'line-width'); }
       for(const id of RUTA_IDS){ if(!map.getLayer(id)||ORIGW[id]===undefined) continue; map.setPaintProperty(id,'line-width',quiere?bandaPx(id==='ruta-halo'?3.5:0):ORIGW[id]); }
-      rutaEstrecha=quiere; window.__rutaEstrecha=quiere;
+      rutaEstrecha=quiere; window.__rutaEstrecha=quiere; nAplic=nVia;
     }catch(e){}
   }
   function detectarVia(){
@@ -5890,7 +5891,7 @@ try{ window.__map=map; }catch(e){ registrarError('mapa',e.message); }
           const ax=(g[i][0]-lo)*kx, ay=(g[i][1]-la)*KY, bx=(g[i+1][0]-lo)*kx, by=(g[i+1][1]-la)*KY, dx=bx-ax, dy=by-ay, l2=dx*dx+dy*dy;
           let t=l2>0?-(ax*dx+ay*dy)/l2:0; t=Math.max(0,Math.min(1,t)); if(Math.hypot(ax+t*dx,ay+t*dy)<=lim) ok=true;
         }
-        if(ok) break;
+        if(ok){ nVia=f.properties.n; break; }
       }
       enVia=ok; ajustarRuta();
     }catch(e){}
@@ -5914,7 +5915,7 @@ try{ window.__map=map; }catch(e){ registrarError('mapa',e.message); }
   }
   function doc(){
     const b=document.getElementById('btnCarriles'); if(b){ b.textContent='🛣️ Carriles autopista: '+(on?'ON':'OFF')+estadoTxt(); b.classList.toggle('on',on); }
-    try{ if(hallarMapa() && map.getLayer){ for(const id of ['carriles-borde','carriles-asfalto','carriles-raya']) if(map.getLayer(id)) map.setLayoutProperty(id,'visibility',on?'visible':'none'); } }catch(e){}
+    try{ if(hallarMapa() && map.getLayer){ for(const id of ['carriles-borde','carriles-asfalto','carriles-raya']) if(map.getLayer(id)) map.setLayoutProperty(id,'visibility',(on&&(id!=='carriles-raya'||RAYAS))?'visible':'none'); } }catch(e){}
   }
   function tick(){
     try{
