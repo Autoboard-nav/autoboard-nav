@@ -20,9 +20,9 @@ body.dia #aviso,body.dia #osmTag{background:rgba(255,255,255,.85)}
 html,body{touch-action:pan-x pan-y;margin:0;height:100%;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;touch-action:manipulation}
 #coche3d{position:fixed;left:0;top:0;width:100vw;height:100vh;height:100dvh;pointer-events:none;display:none;z-index:1}
 #escena{position:fixed;left:0;top:0;width:100vw;height:100vh;height:100dvh;display:block}   /* tamaño CSS explícito: sin él, en pantallas con densidad >1 (móviles) el lienzo se mostraba a su tamaño en píxeles reales */
-#panel{position:fixed;left:max(10px,env(safe-area-inset-left));top:max(10px,env(safe-area-inset-top));width:clamp(250px,31vw,360px);display:flex;flex-direction:column;gap:8px;z-index:5}
+#panel{position:fixed;left:max(10px,env(safe-area-inset-left));top:max(10px,env(safe-area-inset-top));width:clamp(220px,26vw,310px);display:flex;flex-direction:column;gap:8px;z-index:5}
 .tarj{background:rgba(29,33,39,.94);border-radius:14px;box-shadow:0 4px 18px rgba(0,0,0,.45)}
-#cruceBox{overflow:hidden;height:clamp(170px,34vh,300px);display:none;position:relative}
+#cruceBox{overflow:hidden;height:clamp(150px,30vh,260px);display:none;position:relative}
 #cruce{width:100%;height:100%;display:block}
 #man{display:flex;align-items:center;gap:12px;padding:10px 14px}
 #manIco{width:48px;height:48px;flex:none}
@@ -911,9 +911,9 @@ function flechaCarril(ctx,cx,cy,dirs,color,k,glow){
     ctx.beginPath(); ctx.moveTo(0,rec?8:4); ctx.quadraticCurveTo(0,-8,ex*0.88,ey+(sl?6:8)); ctx.stroke();
     cabeza(ctx,ex,ey,Math.atan2(ey-(sl?-8:-4),ex-0),15); }
   ctx.restore(); }
-const camCruce={pitch:58,h:30,back:20,fov:1.3};
+const camCruce={pitch:58,h:36,back:24,fov:1.3};
 const ROT_MIRA=58;
-const camCruceRot={pitch:64,h:64,back:38,fov:1.3};   /* rotonda: más alto y más atrás, el anillo se ve pequeño y cabe la salida */
+const camCruceRot={pitch:64,h:76,back:46,fov:1.3};   /* rotonda: más alto y más atrás, el anillo se ve pequeño y cabe la salida */
 function dibujaCruce(m,lanes,dist){
   const c=$('cruce'), w=c.clientWidth, h=c.clientHeight; if(!w||!h) return;
   if(c.width!==Math.round(w*DPR)||c.height!==Math.round(h*DPR)){ c.width=Math.round(w*DPR); c.height=Math.round(h*DPR); }
