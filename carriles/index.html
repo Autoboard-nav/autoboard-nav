@@ -953,6 +953,14 @@ function cartelArriba(){ const el=$('salCart'); if(!el) return; const E=esc; let
 function calleActual(){ const E=esc; if(!E) return '';
   if(E.callesLibre&&E.callesLibre.length){ let r=E.callesLibre[0].n; for(const c of E.callesLibre){ if(c.s<=sCoche) r=c.n; else break; } return r||''; }
   let r=E.calleIni||''; for(const m of (E.maniobras||[])){ if(m.arribo) continue; if(m.s<=sCoche+2&&m.via) r=m.via; } return r; }
+/* devuelve la maniobra de rotonda `pm` si el coche sigue dentro de su anillo (o a ≤7 m de él), si no null */
+function enRotonda(pm){
+  if(!pm||!pm.rot||!esc.rots||sCoche<pm.s-4) return null;
+  const e=esc.ruta.at(pm.s), c=esc.ruta.at(sCoche); let r=null,bd=1e9;
+  for(const q of esc.rots){ const dd=Math.hypot(e.x-q.x,e.y-q.y)-q.R; if(dd<bd){ bd=dd; r=q; } }
+  if(!r||bd>12) return null;
+  return Math.hypot(c.x-r.x,c.y-r.y)<r.R+7 ? pm : null;
+}
 function hud(){
   const ahora=performance.now(); if(ahora-ultHud<100) return; ultHud=ahora;
   const ms=esc.maniobras, i=ms.findIndex(m=>m.s>sCoche-4), m=ms[i]||ms[ms.length-1], sg=ms[i+1];
@@ -962,9 +970,11 @@ function hud(){
   try{ cartelArriba(); }catch(e){}
   { const cn=Via.on?Via.txt:calleActual(), el=$('calleAct'); if(el.textContent!==cn) el.textContent=cn; if(el.classList.contains('via')!==!!Via.on) el.classList.toggle('via',!!Via.on); const v=cn?'block':'none'; if(el.style.display!==v) el.style.display=v; }
   iconoManiobra($('manIco').getContext('2d'),96,m.tipo,COL.icono,m.rot?m.ex:0);
-  const hayC=m.lanes&&m.lanes.length>=2&&d<verCruceDist;
-  $('cruceBox').style.display=hayC?'block':'none'; $('carrilesBox').style.display=hayC?'block':'none';
-  if(hayC){ dibujaCruce(m,m.lanes,d); dibujaTira(m.lanes); }
+  /* rotonda: el panel 2 dibuja la rotonda al acercarse (aunque no haya carriles) y MIENTRAS estás dentro del anillo; ahí no deben salir los carriles de la maniobra siguiente */
+  const mRot=(m.rot&&d<verCruceDist)?m:enRotonda(ms[i-1]);
+  const mC=mRot||m, hayL=!mRot&&m.lanes&&m.lanes.length>=2&&d<verCruceDist, hayC=hayL||!!mRot;
+  $('cruceBox').style.display=hayC?'block':'none'; $('carrilesBox').style.display=hayL?'block':'none';
+  if(hayC){ dibujaCruce(mC,mC.lanes||[],d); if(hayL) dibujaTira(m.lanes); }
   $('sig').style.display=sg?'flex':'none'; if(sg){ $('sigCalle').textContent=sg.calle; $('sigDist').textContent=fmtDist(sg.s-sCoche); iconoManiobra($('sigIco').getContext('2d'),60,sg.tipo==='exit'?'straight':sg.tipo,COL.icono,sg.rot?sg.ex:0); }
   $('vel').firstChild.nodeValue=Math.round(vel*3.6); { const lm=esc.limiteAt?esc.limiteAt(sCoche):esc.limite, cx=Sent.contra, sn=$('senal'); if(sn.classList.contains('contra')!==cx) sn.classList.toggle('contra',cx); sn.textContent=cx?'':lm; const nl=parseInt(lm); $('limite').classList.toggle('sobre',!cx&&!!CFG.avisoLim&&isFinite(nl)&&vel*3.6>nl+(CFG.tol||0)); }   /* aviso: por encima del límite + tolerancia (ajustable, también negativa) → número rojo y señal que pulsa */
   { let al=false; if(CFG.avisoLim&&esc.radares) for(const r of esc.radares){ const d=r.s-sCoche; if(d<-15||d>500) continue; const ef=radEf(r); if(ef.del||ef.v==null) continue; if(vel*3.6>ef.v+(CFG.tol||0)){ al=true; break; } } $('halo').classList.toggle('on',al); }   /* a <500 m de un radar y por encima de su velocidad: halo rojo que respira */
