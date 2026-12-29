@@ -9477,7 +9477,9 @@ function integrar(){
     const w=S.fr&&S.fr.contentWindow, d=w&&w.document, vis=ON&&!S.vis&&d&&ESTILO_CARRILES();
     const box=vis&&d.getElementById('cruceBox');
     if(!box||box.style.display!=='block'){ if(esp.style.display!=='none') ocultaEsp(); return; }
-    const ok1=copia(d.getElementById('cruce'),document.getElementById('cvCruce')), ok2=copia(d.getElementById('carrilesStrip'),document.getElementById('cvTira'));
+    const hayT=(d.getElementById('carrilesBox')||{style:{}}).style.display==='block';   /* en una rotonda Carriles oculta la tira: no se copia la del cartel anterior */
+    const ok1=copia(d.getElementById('cruce'),document.getElementById('cvCruce')), ok2=hayT&&copia(d.getElementById('carrilesStrip'),document.getElementById('cvTira'));
+    { const tc=document.getElementById('cvTira'), pc=tc&&tc.parentNode; if(pc) pc.style.display=hayT?'':'none'; }
     if(!ok1&&!ok2){ ocultaEsp(); return; }
     const mc=(d.getElementById('manCalle')||{}).textContent||'', cm=document.getElementById('cvMan'), sig=/^Sigues de frente/i.test(mc);
     cm.style.display=sig?'flex':'none';
