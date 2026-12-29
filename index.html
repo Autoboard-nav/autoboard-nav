@@ -9440,7 +9440,8 @@ function integrar(){
     const o={n:(typeof destinoNombre!=='undefined'&&destinoNombre)||'Destino',la:+(+d[0]).toFixed(6),lo:+(+d[1]).toFixed(6),v:vs.slice(0,20).map(v=>({n:String(v[2]||'Parada').slice(0,40),la:+(+v[0]).toFixed(6),lo:+(+v[1]).toFixed(6)}))};
     return 'carriles/?real=1&r='+b64(JSON.stringify(o)); }
   function nivel(){ const e=(typeof steps!=='undefined'&&typeof stepIdx!=='undefined'&&steps[stepIdx])||null, v=(typeof speedKmh!=='undefined'&&speedKmh)||0, hw=!!(e&&e.hw), lim=(e&&e.limiteKmh)||0;
-    return {rap:v>=60||(hw&&v>=30)||(lim>=70&&v>=40), lento:v<45&&!hw&&lim<70}; }
+    /* Next aguanta más: autopista (tramo hw) salta a 70 km/h y vuelve por debajo de 55; el resto salta a 90 y vuelve por debajo de 75 (histéresis para no parpadear). El límite de la vía ya no adelanta el cambio. */
+    return {rap:hw?v>=70:v>=90, lento:hw?v<55:v<75}; }
   function crea(url){ const f=document.createElement('iframe'); f.id='frCarr'; f.className='bg'; f.setAttribute('allow','geolocation; fullscreen'); f.src=url; document.body.appendChild(f); S.fr=f; S.url=url; S.t0=performance.now(); }
   function quita(){ if(S.fr){ try{ S.fr.remove(); }catch(e){} } S.fr=null; S.url=''; S.vis=false; S.pend=false; S.modo=''; document.body.classList.remove('carr-dock'); try{ ocultaEsp(); }catch(e){} bV.style.display=bC.style.display='none'; }
   function listo(){ try{ return !!S.fr.contentWindow.eval('!!(typeof esc!=="undefined"&&esc&&esc.real)'); }catch(e){ return false; } }
@@ -9495,7 +9496,7 @@ function integrar(){
     if(window.__voz) __voz.radar(a.d,a.v,a.mal,!nuevo);
   }catch(e){} },500);
   const b=document.getElementById('btnCarrInt'); if(b){ const pinta=()=>{ b.textContent='🛣️ Carriles en carretera y autopista: '+(ON?'ON':'OFF'); b.classList.toggle('on',ON); }; pinta(); b.onclick=()=>{ ON=!ON; document.body.classList.toggle('carr-on',ON); try{ localStorage.setItem('carr_int',ON?'1':'0'); }catch(e){} pinta(); if(!ON) quita(); }; }
-  window.__carrInt={estado:()=>({on:ON,vis:S.vis,pend:S.pend,forz:S.forz,url:S.url,fr:!!S.fr}),tick,espejo,frame:()=>S.fr};
+  window.__carrInt={estado:()=>({on:ON,vis:S.vis,pend:S.pend,forz:S.forz,url:S.url,fr:!!S.fr}),tick,nivel,espejo,frame:()=>S.fr};
 })();
 </script>
 </body>
