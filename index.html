@@ -5810,8 +5810,11 @@ try{ window.__map=map; }catch(e){ registrarError('mapa',e.message); }
   const AFS=[['real',1,'Real'],['ancha',1.3,'Ancha'],['muy',1.6,'Muy ancha']];
   let afId='ancha'; try{ const v=localStorage.getItem('carr_ancho'); if(AFS.some(a=>a[0]===v)) afId=v; }catch(e){}
   const AF=()=>AFS.find(a=>a[0]===afId)[1];
-  function fijarPXC(){ const f=AF(); for(let i=0;i<PXC.length;i++) PXC[i][1]=PXC_BASE[i][1]*f; }
+  /* el coche se amplía a baja velocidad (×2): la vía dibujada y la franja azul crecen con él (window.__carrK lo publica ajustarTamano) */
+  let kAplic=1; const KC=()=>{ const k=window.__carrK; return (typeof k==='number'&&k>=0.5&&k<=4)?k:1; };
+  function fijarPXC(){ const f=AF()*(kAplic=KC()); for(let i=0;i<PXC.length;i++) PXC[i][1]=PXC_BASE[i][1]*f; }
   fijarPXC();
+  setInterval(()=>{ try{ if(on&&hallarMapa()&&Math.abs(KC()-kAplic)>0.05) refrescarAncho(); }catch(e){} },400);
   const anchoExpr=(extra)=>{ const e=['interpolate',['linear'],['zoom']]; for(const [z,w] of PXC) e.push(z,['+',['*',['get','n'],w],extra]); return e; };
   const porCarril=(prop)=>{ const e=['interpolate',['linear'],['zoom']]; for(const [z,w] of PXC) e.push(z,['*',['get',prop],w]); return e; };
   const TILES=new Map(), IDS=new Set(); let estatico=null, tilesPend=0, sucio=false, creado=false, ult=null, datos={type:'FeatureCollection',features:[]}, colorAct='', errUlt='';
@@ -6048,7 +6051,7 @@ function ajustarInclinacion(){
 setInterval(ajustarInclinacion,100);
 function ajustarTamano(){
   if(typeof map==='undefined'||!map.getZoom) return;
-  const kk=kCocheAhora(); aplicarAnchoRuta(kk);
+  const kk=kCocheAhora(); window.__carrK=kk; aplicarAnchoRuta(kk);
   if(!api.activo) return;
   const z=map.getZoom(), px=anchoRutaPx(z)*(4.8/1.9)*encogeManiobra(z), esc=Math.max(0.2,px/LARGO_PX)*kk;
   if(Math.abs(esc-escalaAplicada)<0.01) return;
