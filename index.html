@@ -7616,12 +7616,13 @@ window.__park=(function(){
 window.__flechas=(function(){
   const rd=(k,d)=>{ try{ const v=localStorage.getItem(k); return v===null?d:v; }catch(e){ return d; } };
   let on=rd('flechas_on','1')!=='0', ok=false, ultimo='';
-  const PASO=45, ADEL=450;
+  const PASO=100, ADEL=700;   /* antes: cada 45 m; ahora una flecha pequeña cada 100 m */
   function imagen(){
     const W=48,H=48,c=document.createElement('canvas'); c.width=W; c.height=H; const x=c.getContext('2d');
     x.lineCap='round'; x.lineJoin='round';
-    x.beginPath(); x.moveTo(11,34); x.lineTo(24,13); x.lineTo(37,34); x.lineWidth=11; x.strokeStyle='rgba(10,60,140,.55)'; x.stroke();
-    x.beginPath(); x.moveTo(11,34); x.lineTo(24,13); x.lineTo(37,34); x.lineWidth=7; x.strokeStyle='#ffffff'; x.stroke();
+    /* flecha con palo: contorno azul oscuro + trazo blanco (palo y punta) */
+    const traza=(w,col)=>{ x.lineWidth=w; x.strokeStyle=col; x.beginPath(); x.moveTo(24,41); x.lineTo(24,9); x.stroke(); x.beginPath(); x.moveTo(13,21); x.lineTo(24,8); x.lineTo(35,21); x.stroke(); };
+    traza(10,'rgba(10,60,140,.55)'); traza(6,'#ffffff');
     return x.getImageData(0,0,W,H);
   }
   function capa(){
@@ -7630,7 +7631,7 @@ window.__flechas=(function(){
       if(!map.getSource('ruta-flechas')) map.addSource('ruta-flechas',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
       if(!map.getLayer('ruta-flechas')){
         const ls=map.getStyle().layers.map(l=>l.id), i=ls.indexOf('ruta-3'); const antes=(i>=0&&i+1<ls.length)?ls[i+1]:undefined;
-        map.addLayer({id:'ruta-flechas',type:'symbol',source:'ruta-flechas',minzoom:14.5,layout:{'icon-image':'ruta-chev','icon-rotate':['get','b'],'icon-rotation-alignment':'map','icon-pitch-alignment':'map','icon-allow-overlap':true,'icon-ignore-placement':true,'icon-size':['interpolate',['linear'],['zoom'],14.5,0.7,17,1.25,19,1.9],'visibility':on?'visible':'none'},paint:{'icon-opacity':0.92}},antes);
+        map.addLayer({id:'ruta-flechas',type:'symbol',source:'ruta-flechas',minzoom:14.5,layout:{'icon-image':'ruta-chev','icon-rotate':['get','b'],'icon-rotation-alignment':'map','icon-pitch-alignment':'map','icon-allow-overlap':true,'icon-ignore-placement':true,'icon-size':['interpolate',['linear'],['zoom'],14.5,0.46,17,0.8,19,1.25],'visibility':on?'visible':'none'},paint:{'icon-opacity':0.92}},antes);
       }
       ok=true;
     }catch(e){ ok=false; }
