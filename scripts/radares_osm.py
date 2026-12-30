@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Radares y límites de velocidad de Bizkaia a partir de OpenStreetMap (Overpass).
+"""Radares y límites de velocidad de Bizkaia y Cantabria a partir de OpenStreetMap (Overpass).
 
 Genera DOS ficheros en la carpeta de salida:
   radares_osm.json  {gen, n, r:[[lat, lon, max, dir, tipo]], t:[[max, [[lat,lon],[lat,lon],...]]]}
@@ -20,7 +20,7 @@ ESPEJOS = ['https://overpass-api.de/api/interpreter',
            'https://overpass.kumi.systems/api/interpreter',
            'https://overpass.private.coffee/api/interpreter']
 UA = 'Autoboard-nav radares (+https://github.com/Autoboard-nav/autoboard-nav)'
-AREA = 'area["ISO3166-2"="ES-BI"]->.a;'
+AREA = '(area["ISO3166-2"="ES-BI"];area["ISO3166-2"="ES-CB"];)->.a;'   # Bizkaia + Cantabria
 Q_RADARES = '[out:json][timeout:180];' + AREA + '''
 (
   node["highway"="speed_camera"](area.a);

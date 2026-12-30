@@ -1,4 +1,4 @@
-name: Radares y límites de Bizkaia (OpenStreetMap)
+name: Radares y límites de Bizkaia y Cantabria (OpenStreetMap)
 # Cada domingo (y a mano con «Run workflow») consulta Overpass, saca las cámaras con su límite y dirección, los tramos de velocidad media
 # y las vías con límite de velocidad de Bizkaia, y los publica en la rama «datos-radares».
 # Rama propia (como datos-campos): «datos» la reescribe el workflow de incidencias cada 10 min y borraría estos ficheros.
