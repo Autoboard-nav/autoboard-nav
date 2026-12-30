@@ -134,6 +134,9 @@ body.noche #navbanner #btnFavRuta.fav{color:#ffd166}
 #barraBusqueda.suelta,#btnLupa.suelta{transition:transform .18s ease}
 #hintCasa{position:fixed;right:12px;left:auto;top:60px;width:var(--anchoPanel);box-sizing:border-box;z-index:24;display:none;background:#1e88e5;color:#fff;border-radius:12px;padding:11px 14px;font:700 15px system-ui,sans-serif;box-shadow:0 6px 20px rgba(30,136,229,.35)}
 #hintCasa.on{display:block}
+#avisoPark{position:fixed;left:14px;bottom:76px;z-index:22;display:none;width:min(300px,38vw);box-sizing:border-box;background:#1565c0;color:#fff;border-radius:14px;padding:9px 13px;font:700 15px system-ui,sans-serif;box-shadow:0 6px 20px rgba(21,101,192,.4);cursor:pointer}
+#avisoPark.on{display:block}
+#avisoPark small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font:600 12px system-ui,sans-serif;opacity:.88;margin-top:2px}
 #hintCasa.listo{background:#2e9b5f;box-shadow:0 6px 20px rgba(46,155,95,.4)}
 #btnCerrarBusqueda{background:transparent;border:0;color:#8b949e;font-size:17px;cursor:pointer;padding:0 8px}
 #sugerencias{position:fixed;top:max(56px,calc(env(safe-area-inset-top) + 48px));right:12px;left:auto;z-index:26;background:#ffffff;border:0;border-radius:14px;box-shadow:0 6px 20px rgba(60,70,80,.28);width:var(--anchoPanel);min-width:0;max-width:calc(100vw - 24px);max-height:60vh;overflow-y:auto;display:none}
@@ -583,6 +586,7 @@ body.noche #radEd .chip{background:#2d353d;border-color:#3a434c;color:#e8edf2} b
   <button class="ajuste" id="btnParkOn">🅿️ Parkings en el mapa: OFF</button>
   <button class="ajuste on" id="btnParkGra">🟢 P verde: gratuitos: ON</button>
   <button class="ajuste on" id="btnParkSub">🔵 P azul: subterráneos (de pago): ON</button>
+  <button class="ajuste on" id="btnParkAviso">🅿️ Aviso de parkings cerca del destino: ON</button>
   <button class="ajuste" id="btnListaParking">🅿️ Ver los 10 parkings más cercanos</button>
   <div id="parkDiag" style="font-size:11px;opacity:.7;padding:2px 14px"></div>
   <div class="seccion">Fútbol</div>
@@ -725,6 +729,7 @@ body.noche #radEd .chip{background:#2d353d;border-color:#3a434c;color:#e8edf2} b
 </div>
 <div id="sugerencias"></div>
 <div id="hintCasa"></div>
+<div id="avisoPark"></div>
 
 <div id="colIzq">
 <div id="navbanner">
@@ -7182,7 +7187,7 @@ window.__carg=(function(){
 window.__park=(function(){
   const rd=(k,d)=>{ try{ const v=localStorage.getItem(k); return v===null?d:v; }catch(e){ return d; } };
   const wr=(k,v)=>{ try{ localStorage.setItem(k,v); }catch(e){} };
-  let cfg={on:false,gratis:true,sub:true}; try{ Object.assign(cfg,JSON.parse(rd('park_cfg','{}'))||{}); }catch(e){}
+  let cfg={on:false,gratis:true,sub:true,aviso:true}; try{ Object.assign(cfg,JSON.parse(rd('park_cfg','{}'))||{}); }catch(e){}
   const CELDA=0.02, CK='park_cache_v3', DIAS=30*86400000, MAXC=6;   /* v212: v2 guarda además las características (tarifa, acceso, horario…) para la ficha */
   const EP=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
   try{ localStorage.removeItem('park_cache_v2'); }catch(e){}
@@ -7191,7 +7196,12 @@ window.__park=(function(){
   let fallos={}, enVuelo=false, tmr=null, ok=false, nVis=0, LUT=[];
   const key=(la,lo)=>Math.floor(la/CELDA)+'_'+Math.floor(lo/CELDA);
   function guardar(){ try{ const ks=Object.keys(cache); if(ks.length>40){ ks.sort((a,b)=>cache[a].t-cache[b].t); for(const k of ks.slice(0,ks.length-40)) delete cache[k]; } wr(CK,JSON.stringify(cache)); }catch(e){} }
+  /* ¿es privado / de alguien? (criterio de Horizon Nav, reescrito y ampliado a español). Se aplica a lo ya guardado (p = [la,lo,tipo,nombre,plazas,X]) y a lo nuevo */
+  const PRIV_NOM=/staff|permit|resident|private|employee|tenant|compound|privé|privat|personeel|mitarbeiter|anwohner|bewoner|privad[oa]|residentes|empleados|vecinos|reservad[oa]|uso exclusivo|exclusivo/i;
+  const privado=(nombre,acc,tipo)=>PRIV_NOM.test(nombre||'')||/^(private|permit|residents|no|delivery|employees|staff|military)$/.test(acc||'')||/^(garage_boxes?|carports?|sheds)$/.test(tipo||'');
+  const privP=p=>privado(p[3],(p[5]||{}).a,(p[5]||{}).s);
   function clasificar(t){
+    if(privado(t.name,t.access,t.parking)) return '';
     /* v283: privados (private/permit/residents/no/delivery) fuera de todo; 'customers' = amarillo "Solo clientes" */
     const acc=t.access||'';
     if(/^(private|permit|residents|no|delivery)$/.test(acc)) return '';
@@ -7246,7 +7256,7 @@ window.__park=(function(){
     if(!ok&&!capa()) return; const src=map.getSource('parking-next'); if(!src) return; colocar();
     if(!cfg.on){ src.setData({type:'FeatureCollection',features:[]}); nVis=0; texto(); return; }
     const b=map.getBounds(), F=[]; LUT=[]; const s=Math.floor(b.getSouth()/CELDA), n=Math.floor(b.getNorth()/CELDA), w=Math.floor(b.getWest()/CELDA), e=Math.floor(b.getEast()/CELDA);
-    for(let i=s;i<=n;i++) for(let j=w;j<=e;j++){ const c=cache[i+'_'+j]; if(!c) continue; for(const p of c.p){ if(p[2]==='g'&&!cfg.gratis) continue; if(p[2]==='b'&&!cfg.sub) continue; F.push({type:'Feature',geometry:{type:'Point',coordinates:[p[1],p[0]]},properties:{t:p[2],n:p[3],c:p[4],i:(LUT.push(p),LUT.length-1)}}); if(F.length>1500) break; } }
+    for(let i=s;i<=n;i++) for(let j=w;j<=e;j++){ const c=cache[i+'_'+j]; if(!c) continue; for(const p of c.p){ if(p[2]==='g'&&!cfg.gratis) continue; if(p[2]==='b'&&!cfg.sub) continue; if(privP(p)) continue; if(privP(p)) continue; F.push({type:'Feature',geometry:{type:'Point',coordinates:[p[1],p[0]]},properties:{t:p[2],n:p[3],c:p[4],i:(LUT.push(p),LUT.length-1)}}); if(F.length>1500) break; } }
     nVis=F.length; src.setData({type:'FeatureCollection',features:F}); texto();
   }
   async function refrescar(){
@@ -7259,7 +7269,7 @@ window.__park=(function(){
     enVuelo=false; dibujar();
   }
   function programar(){ clearTimeout(tmr); tmr=setTimeout(refrescar,700); }
-  const BTN={btnParkOn:['on','🅿️ Parkings en el mapa'],btnParkGra:['gratis','🟢 P verde: gratuitos'],btnParkSub:['sub','🔵 P azul: subterráneos (de pago)']};
+  const BTN={btnParkOn:['on','🅿️ Parkings en el mapa'],btnParkGra:['gratis','🟢 P verde: gratuitos'],btnParkSub:['sub','🔵 P azul: subterráneos (de pago)'],btnParkAviso:['aviso','🅿️ Aviso de parkings cerca del destino']};
   function texto(){ for(const id in BTN){ const b=document.getElementById(id); if(!b) continue; const v=!!cfg[BTN[id][0]]; b.textContent=BTN[id][1]+': '+(v?'ON':'OFF'); b.classList.toggle('on',v); }
     const d=document.getElementById('parkDiag'); if(d) d.textContent=cfg.on?(map.getZoom()<14.5?'Acércate (zoom ≥ 14,5) para ver los parkings':(enVuelo?'Buscando parkings en la zona…':nVis+' parkings a la vista')):''; }
   /* ---- ficha del parking (v212): características de OpenStreetMap + botón de ruta ---- */
@@ -7296,13 +7306,13 @@ window.__park=(function(){
     dibujar();
   }
   function cercanos(pos,n){
-    const out=[], vis=new Set(); for(const k in cache){ const c=cache[k]; if(!c||!c.p) continue; for(const p of c.p){ if(p[2]==='g'&&!cfg.gratis) continue; if(p[2]==='b'&&!cfg.sub) continue; const kk=p[0]+','+p[1]; if(vis.has(kk)) continue; vis.add(kk); const d=dist(pos,[p[0],p[1]]); if(d<=6000) out.push({p,d}); } }
+    const out=[], vis=new Set(); for(const k in cache){ const c=cache[k]; if(!c||!c.p) continue; for(const p of c.p){ if(p[2]==='g'&&!cfg.gratis) continue; if(p[2]==='b'&&!cfg.sub) continue; if(privP(p)) continue; const kk=p[0]+','+p[1]; if(vis.has(kk)) continue; vis.add(kk); const d=dist(pos,[p[0],p[1]]); if(d<=6000) out.push({p,d}); } }
     out.sort((a,b)=>a.d-b.d); return out.slice(0,n);
   }
-  async function lista(){
-    if(!lastFix){ alert('Activa el GPS o la simulación primero.'); return; }
-    const pos=[lastFix.lat,lastFix.lon], panel=document.getElementById('listaCargadores'), cont=document.getElementById('listaCargadoresItems'); if(!panel||!cont) return;
-    try{ panel.querySelector('h2').textContent='🅿️ Parkings'; }catch(e){}
+  async function lista(posArg,titulo){
+    if(!posArg&&!lastFix){ alert('Activa el GPS o la simulación primero.'); return; }
+    const pos=Array.isArray(posArg)?posArg:[lastFix.lat,lastFix.lon], panel=document.getElementById('listaCargadores'), cont=document.getElementById('listaCargadoresItems'); if(!panel||!cont) return;
+    try{ panel.querySelector('h2').textContent=titulo||'🅿️ Parkings'; }catch(e){}
     panel.classList.add('on'); document.getElementById('panelAjustes').classList.remove('on');
     const falta=celdasDe(pos).filter(c=>{ const k=cache[c[0]+'_'+c[1]]; return !(k&&Date.now()-k.t<DIAS); }).slice(0,4);
     let pend=falta.length, lst=[]; const t0=Date.now();
@@ -7324,7 +7334,7 @@ window.__park=(function(){
     for(const c of falta){ pedir((c[0]+.5)*CELDA,(c[1]+.5)*CELDA,true).catch(()=>{}).then(()=>{ pend--; try{ dibujar(); }catch(e){} if(panel.classList.contains('on')&&document.getElementById('listaCargadoresItems')===cont&&/Parkings/.test((panel.querySelector('h2')||{}).textContent||'')) pintar(); }); }
   }
   function iniciar(){
-    const bl=document.getElementById('btnListaParking'); if(bl) bl.onclick=lista;
+    const bl=document.getElementById('btnListaParking'); if(bl) bl.onclick=()=>lista();
     try{ map.on('click','parking-next',e=>{ const f=e.features&&e.features[0]; if(!f) return; const p=LUT[f.properties.i]; if(p) ficha(p); }); map.on('mouseenter','parking-next',()=>{ try{ map.getCanvas().style.cursor='pointer'; }catch(_){} }); map.on('mouseleave','parking-next',()=>{ try{ map.getCanvas().style.cursor=''; }catch(_){} }); }catch(e){}
     for(const id in BTN){ const b=document.getElementById(id); if(b) b.onclick=()=>{ const k=BTN[id][0]; cfg[k]=!cfg[k]; wr('park_cfg',JSON.stringify(cfg)); texto(); dibujar(); if(cfg.on) refrescar(); }; }
     texto();
@@ -7367,7 +7377,28 @@ window.__park=(function(){
         out.push({p,d:Math.max(0,bs-s0),off}); } }
     out.sort((a,b)=>a.d-b.d); out.pend=pendR+(falta.length>lanz?falta.length-lanz:0); return out;
   }
-  return {cfg:()=>cfg,cache:()=>cache,col:colP,refrescar,dibujar,clasificar,cercanos,pedir,ficha,corto,enRuta,faltan:(pos)=>celdasDe(pos).filter(c=>{ const k=cache[c[0]+'_'+c[1]]; return !(k&&Date.now()-k.t<DIAS); }).slice(0,4)};
+  /* ---- aviso de parkings cerca del DESTINO (idea de Horizon Nav: «un poco antes de llegar»). A <6 km se piden en segundo plano las celdas del destino;
+     a <1,6 km (y >120 m) aparece UNA vez por ruta con los 3 más cercanos al destino; tocarlo abre la lista centrada en el destino. Ajustes → Aparcamientos lo apaga. ---- */
+  const DA={clave:null,pedido:false,avisado:false,tm:0};
+  function vigilarDestino(){
+    try{
+      if(!ultimaRutaDestino||!rutaResumen||!lastFix||!cfg.aviso){ if(!ultimaRutaDestino){ DA.clave=null; } return; }
+      const clave=ultimaRutaDestino[0].toFixed(5)+','+ultimaRutaDestino[1].toFixed(5);
+      if(DA.clave!==clave){ DA.clave=clave; DA.pedido=false; DA.avisado=false; }
+      const r=restanteRutaActual(); if(!r) return;
+      if(!DA.pedido&&r.m<6000){ DA.pedido=true; asegurar(ultimaRutaDestino).catch(()=>{}); }
+      if(!DA.avisado&&r.m<1600&&r.m>120){
+        const L=cercanos(ultimaRutaDestino,3).filter(o=>o.d<=900); if(!L.length) return;
+        DA.avisado=true; const el=document.getElementById('avisoPark'); if(!el) return;
+        const dt=d=>d<1000?Math.round(d)+' m':(d/1000).toFixed(1).replace('.',',')+' km';
+        el.innerHTML='🅿️ Parkings cerca del destino: '+L.length+' a ≤ '+dt(L[L.length-1].d)+' <small>'+esc(L.map(o=>(o.p[3]||'P')+' · '+corto(o.p)).join('  |  '))+' — toca para ver</small>';
+        el.classList.add('on'); clearTimeout(DA.tm); DA.tm=setTimeout(()=>el.classList.remove('on'),14000);
+        el.onclick=()=>{ el.classList.remove('on'); lista(ultimaRutaDestino,'🅿️ Parkings cerca del destino'); };
+      }
+    }catch(e){}
+  }
+  setInterval(vigilarDestino,5000);
+  return {cfg:()=>cfg,cache:()=>cache,col:colP,refrescar,dibujar,clasificar,cercanos,privP,vigilarDestino,DA,pedir,ficha,corto,enRuta,faltan:(pos)=>celdasDe(pos).filter(c=>{ const k=cache[c[0]+'_'+c[1]]; return !(k&&Date.now()-k.t<DIAS); }).slice(0,4)};
 })();
 </script>
 <script>
