@@ -8027,12 +8027,12 @@ window.__estetica=(function(){
 </script>
 <script>
 /* ============ MODO LIMPIO Y FLUIDO (v193) ============
-   Botón 🍃 sobre el de Ajustes. Al activarlo apaga de golpe los adornos (edificios con color, árboles, zonas verdes, agua suave, puentes, aceras,
-   bordes, luces de noche, pasos de peatones, celebración, tiempo animado y parkings) y pinta los edificios opacos en un solo gris.
-   Se MANTIENEN: señales, semáforos, radares, obras, tráfico en ruta, flechas, carriles de autopista y cargadores. (Los edificios singulares también se apagan: costaban ~14 fps.)
+   Botón 🍃 sobre el de Ajustes. Al activarlo apaga de golpe los adornos (edificios con color, árboles, zonas verdes, agua suave, puentes,
+   luces de noche, edificios singulares, celebración, tiempo animado y parkings) y pinta los edificios opacos en un solo gris.
+   Se MANTIENEN: aceras, borde de edificios, pasos de peatones, señales, semáforos, radares, obras, tráfico en ruta, flechas, carriles de autopista y cargadores. (Los edificios singulares también se apagan: costaban ~14 fps.)
    Antes de apagar guarda cómo estaba cada ajuste; al volver a pulsar lo restaura tal cual (no a valores de fábrica). */
 (function(){
-  const IDS=['btnAspBarrio','btnAspArboles','btnAspVerde','btnRelVerde','btnRelAgua','btnRelPuente','btnAspAceras','btnAspBorde','btnLuces','btnPasos','btnHitos','btnCelebracion','btnTiempo','btnParkOn'];   /* btnHitos (edificios singulares): +14 fps según el banco de pruebas */
+  const IDS=['btnAspBarrio','btnAspArboles','btnAspVerde','btnRelVerde','btnRelAgua','btnRelPuente','btnLuces','btnHitos','btnCelebracion','btnTiempo','btnParkOn'];   /* btnHitos (edificios singulares): +14 fps según el banco de pruebas. Aceras, borde de edificios y pasos de peatones se QUEDAN encendidos en modo limpio (casi no cuestan fps y dan contraste a los edificios blancos). */
   const rd=(k,d)=>{ try{ const v=localStorage.getItem(k); return v===null?d:v; }catch(e){ return d; } };
   const wr=(k,v)=>{ try{ localStorage.setItem(k,v); }catch(e){} };
   const $=id=>document.getElementById(id);
