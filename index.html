@@ -7290,7 +7290,11 @@ window.__carg=(function(){
   +'#panelAjustes button.ajuste.fila .sw.on{background:#1fb455}#panelAjustes button.ajuste.fila .sw.on::after{left:31px}'
   +'#panelAjustes button.ajuste.accion::after{content:"›";font-size:22px;line-height:1;opacity:.6;margin-left:10px}'
   +'#panelAjustes button.ajuste.accion{display:flex;align-items:center;justify-content:space-between}'
-  +'#panelAjustes .infoVer{font-size:11px;opacity:.65;padding:6px 4px}';
+  +'#panelAjustes .infoVer{font-size:11px;opacity:.65;padding:6px 4px}'
+  +'#panelAjustes .sub{margin:0 0 6px}#panelAjustes .subH{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 14px;border-radius:10px;background:rgba(127,127,127,.12);border:2px solid rgba(127,127,127,.28);font-size:15px;font-weight:800;cursor:pointer;user-select:none;-webkit-user-select:none}'
+  +'#panelAjustes .subH .n{font-size:12px;font-weight:700;opacity:.6;margin-left:6px}#panelAjustes .subH .chev{width:8px;height:8px;border-right:3px solid currentColor;border-bottom:3px solid currentColor;transform:rotate(-45deg);transition:transform .15s;opacity:.7}'
+  +'#panelAjustes .sub.abierta>.subH{background:rgba(37,99,235,.16);border-color:#2563eb}#panelAjustes .sub.abierta>.subH .chev{transform:rotate(45deg)}'
+  +'#panelAjustes .subB{display:none;padding:8px 0 2px 8px;margin:2px 0 0 4px;border-left:3px solid rgba(37,99,235,.5)}#panelAjustes .sub.abierta>.subB{display:block}';
   document.head.appendChild(st);
 
   const CATS=[['mapa','🗺️ Mapa y vista'],['aspecto','🎨 Aspecto del mapa'],['cielo','🌦️ Cielo y tiempo'],['sonido','🔊 Sonido y avisos'],['carg','⚡ Cargadores'],['park','🅿️ Aparcamientos'],['gps','📍 GPS'],['coche','🚗 Coche'],['futbol','⚽ Fútbol'],['fiesta','🎉 Celebración'],['enlace','🔗 Enlace entre dispositivos'],['inc','⚠️ Incidencias'],['sis','⚙️ Rendimiento y versión']];
@@ -7309,6 +7313,28 @@ window.__carg=(function(){
   for(const e of hijos){
     if(e.classList.contains('seccion')){ const tx=e.textContent.trim(); e.remove(); if(/^Versi/i.test(tx)){ const v=document.createElement('div'); v.className='infoVer'; v.textContent=tx; cuerpos.sis.appendChild(v); cur='sis'; } continue; }
     const id=e.id||''; const k=POR[id]||cur; cur=k; cuerpos[k].appendChild(e);
+  }
+  /* Subcarpetas dentro de las categorías largas (solo reagrupa: los botones y su lógica son los de siempre). Lo que no esté en la lista va al grupo anterior. */
+  const SUBS={
+    mapa:[['🗺️ Capas del mapa','btnEdificios btnHitos btnSenales btnPasos btnLuces btnModoMapa btnEstSol btnEstLuz btnEstVias btnEstRelieve'],
+          ['🎥 Cámara y pantalla','btnPitch btnCamDenso btnZoomUI btnPantCompleta edBotones'],
+          ['🧭 Ruta y tráfico','btnTrafico btnRetAviso btnTraficoCalles btnFlechas btnFlechaMan btnPeajes btnSugerido btnBusqAmbito'],
+          ['🛣️ Autopista y carriles','btnCarriles btnAutoAncho btnAutoVista btnFotosCarriles carrilDiag'],
+          ['📸 Radares y avisos de ruta','btnVerRadares radEdInfo btnRadReset btnTramos btnExceso btnSenalAviso']],
+    aspecto:[['💧 Agua, verde y puentes','btnRelAgua btnRelVerde btnRelPuente btnAspVerde btnAspArboles'],
+             ['🏘️ Edificios y calles','btnAspBarrio btnAspBorde btnAspAceras btnBordes'],
+             ['🍂 Estación y medición','btnAspEstacion btnAspMedir aspDiag']],
+    inc:[['📋 Registro de errores','incList btnIncLimpiar'],
+         ['🧪 Pruebas y diagnóstico','btnTraficoGV traficoGVres btnGuardarRuta guardarRutaDiag btnBanco bancoDiag btnFluidez fluDiag'],
+         ['🛣️ Carriles y autopista','btnCarrInt btnAutopista btnApZoom btnPrecarga btnSuave autopistaDiag'],
+         ['🗂️ Buscador','btnEdBusq']]
+  };
+  for(const k in SUBS){
+    const body=cuerpos[k]; if(!body) continue; const kids=Array.from(body.children), por={};
+    SUBS[k].forEach((g,gi)=>g[1].split(' ').forEach(id=>por[id]=gi));
+    const grp=SUBS[k].map(g=>{ const d=document.createElement('div'); d.className='sub'; const h=document.createElement('div'); h.className='subH'; h.setAttribute('role','button'); h.tabIndex=0; h.innerHTML='<span>'+g[0]+'<span class="n"></span></span><span class="chev"></span>'; const b=document.createElement('div'); b.className='subB'; d.appendChild(h); d.appendChild(b); h.onclick=()=>{ d.classList.toggle('abierta'); }; h.onkeydown=e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); h.onclick(); } }; return {d,b,h}; });
+    let ult=0; for(const e of kids){ const gi=(e.id&&por[e.id]!==undefined)?por[e.id]:ult; ult=gi; grp[gi].b.appendChild(e); }
+    for(const g of grp){ const n=g.b.querySelectorAll('button.ajuste').length; g.h.querySelector('.n').textContent=n?'('+n+')':''; if(g.b.children.length) body.appendChild(g.d); }
   }
   { const bv=cuerpos.sis.querySelector('#btnVerRoot'); if(bv) cuerpos.sis.insertBefore(bv,cuerpos.sis.firstChild); }   /* «Forzar actualización · versión» arriba del todo de Rendimiento y versión */
   const ultimo=hijos.length?null:null; for(const [k] of CATS) panel.appendChild(cats[k]);
