@@ -5870,6 +5870,31 @@ window.__suave = (function(){
   return {capas,noche,visible,IDS,COL,arboles,capaArboles,ponerArboles,estacion,estacionAuto};
 })();
 
+/* Predicado (lo,la)→true si el punto cae a ≤D m de la ruta rc ([lat,lon]…), usando solo los tramos cercanos al centro (rejilla de 40 m). null si no hay ruta cerca. */
+function crearCercaRuta(rc,cLng,cLat,R,kx,KY,D){
+  try{
+    if(!rc||rc.length<2) return null;
+    const cel=40, g=new Map(), cx0=cLng*kx, cy0=cLat*KY, rr=R+D+60;
+    const P=rc.map(q=>[q[1]*kx,q[0]*KY]);
+    for(let i=0;i<P.length-1;i++){
+      const A=P[i], B=P[i+1];
+      if(Math.max(A[0],B[0])<cx0-rr||Math.min(A[0],B[0])>cx0+rr||Math.max(A[1],B[1])<cy0-rr||Math.min(A[1],B[1])>cy0+rr) continue;
+      const x0=Math.floor((Math.min(A[0],B[0])-D)/cel), x1=Math.floor((Math.max(A[0],B[0])+D)/cel), y0=Math.floor((Math.min(A[1],B[1])-D)/cel), y1=Math.floor((Math.max(A[1],B[1])+D)/cel);
+      if((x1-x0+1)*(y1-y0+1)>400) continue;
+      for(let X=x0;X<=x1;X++) for(let Y=y0;Y<=y1;Y++){ const k=X+','+Y; (g.get(k)||g.set(k,[]).get(k)).push(A[0],A[1],B[0],B[1]); }
+    }
+    if(!g.size) return null;
+    return (lo,la)=>{
+      const px=lo*kx, py=la*KY, a=g.get(Math.floor(px/cel)+','+Math.floor(py/cel)); if(!a) return false;
+      for(let i=0;i<a.length;i+=4){
+        const dx=a[i+2]-a[i], dy=a[i+3]-a[i+1], L=dx*dx+dy*dy; let t=L>0?((px-a[i])*dx+(py-a[i+1])*dy)/L:0; t=t<0?0:t>1?1:t;
+        const ex=a[i]+t*dx-px, ey=a[i+1]+t*dy-py; if(ex*ex+ey*ey<=D*D) return true;
+      }
+      return false;
+    };
+  }catch(e){ return null; }
+}
+const ARB_RUTA_M=10;   /* distancia mínima de un árbol a la ruta azul (m) */
 /* ---- Integración: "Aspecto del mapa" (edificios con color, zonas verdes, árboles, aceras, borde de edificios) ----
    · Cada pieza se activa en Ajustes → Aspecto del mapa. ?aspecto=0 en la URL las apaga todas.
    · Los edificios con color se dibujan en una capa propia para los ≤450–850 m alrededor del centro del mapa; en esa zona se oculta
@@ -5986,7 +6011,10 @@ window.__suave = (function(){
           for(let i=-1;i<=1;i++) for(let j=-1;j<=1;j++){ const a=grid.get((gx+i)+','+(gy+j)); if(!a) continue; for(const b of a) if(lo>=b.x0&&lo<=b.x1&&la>=b.y0&&la<=b.y1) return true; }
           return false;
         };
-        const ta=performance.now(); const fa=S.arboles(zonasVerdes(),[c.lng,c.lat],Math.min(R,400),nocheCur,bloqueo,900,estActual()); tArbG=performance.now()-ta; nArb=fa.length;
+        /* Sin árboles pegados a la ruta azul (a petición: algunos se metían en la carretera): se descartan los que caen a ≤ARB_RUTA_M de la ruta activa */
+        const cercaRuta=crearCercaRuta((typeof routeCoordsLL!=='undefined')?routeCoordsLL:null,c.lng,c.lat,Math.min(R,400),kx,KY,ARB_RUTA_M);
+        const bloqueoArb=cercaRuta?((lo,la)=>bloqueo(lo,la)||cercaRuta(lo,la)):bloqueo;
+        const ta=performance.now(); const fa=S.arboles(zonasVerdes(),[c.lng,c.lat],Math.min(R,400),nocheCur,bloqueoArb,900,estActual()); tArbG=performance.now()-ta; nArb=fa.length;
         const ts=performance.now(); S.ponerArboles(map,fa); tArbS=performance.now()-ts;
       }else S.ponerArboles(map,[]);
       hayDatos=true; incompleto=!teselasOk; marca('pasada1'); if(items.length>0) marca('edificios'); if(nArb>0) marca('arboles');
