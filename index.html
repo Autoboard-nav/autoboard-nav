@@ -1078,6 +1078,7 @@ const CAM = {
   TAU_BEARING_LIBRE:0.85, /* rumbo siguiendo solo el GPS (sin ruta) */
   BEARING_MAX_DEG_S:105,  /* velocidad angular máxima de la cámara */
   TAU_ZOOM_IN:0.45, TAU_ZOOM_OUT:0.90,  /* acercar rápido, alejar con calma */
+  ZOOM_PASO_IN_S:0.9, ZOOM_PASO_OUT_S:0.6,  /* tope de cambio de zoom en niveles/s (idea de Horizon Nav, que usa 0,6): evita que un salto del objetivo mueva el mapa a golpes. localStorage zoom_paso=0 lo desactiva */
   TAU_PITCH:0.40,
   TAU_VEL:0.90,           /* velocidad suavizada (anticipación del rumbo, distancia de aproximación) */
   TAU_VEL_ZOOM:2.5,       /* velocidad MUY suavizada para el zoom de crucero: el ruido de velocidad no "respira" el zoom */
@@ -3306,6 +3307,7 @@ function aplicarCamara(lon,lat,b,z,p,cy){
 /* ---- bucle: se inicia UNA vez (iniciarBucleSeguimiento es idempotente) ---- */
 let __trimT=0, __trimS=-1e9, __trimFixT=0;
 let __bucleId=null, __bucleInstancias=0, __ultimoTs=0;
+const ZOOM_PASO_ON=(()=>{ try{ return localStorage.getItem('zoom_paso')!=='0'&&!/[?&]zpaso=0\b/.test(location.search); }catch(e){ return true; } })();
 /* ---- regulador automático de cadencia de la cámara (idea de Horizon Nav, reescrita) ----
    Mientras sigue al coche en marcha, cada 2 s mira cuántos frames han ido a saltos (intervalo > 1,5× lo esperado). Si pasa en 2 ventanas
    seguidas baja la cadencia 60 → 30 → 20; una cadencia más baja pero constante se ve más fluida que una alta con huecos. Sube de nuevo
@@ -3420,7 +3422,9 @@ function bucleSeguimiento(ts){
   const pCiudad=Math.min(PITCH_NAV_BASE+CAM.PITCH_MAN_DELTA*mn.peso, PITCH_NAV_BASE+(CAM_DENSO.PITCH-PITCH_NAV_BASE)*fDn);
   const pObj=pitchOn ? pCiudad+(CAM.PITCH_AUTOPISTA-pCiudad)*fAut : 0;   /* respeta el botón 📐 Pitch de Ajustes */
   camDiag.fAut=fAut;
-  camActual.zoom  += (zObj-camActual.zoom)*camK(zObj<camActual.zoom ? CAM.TAU_ZOOM_OUT : CAM.TAU_ZOOM_IN, dt);
+  { const err=zObj-camActual.zoom; let dz=err*camK(err<0 ? CAM.TAU_ZOOM_OUT : CAM.TAU_ZOOM_IN, dt);
+    if(ZOOM_PASO_ON && Math.abs(err)<3){ const lim=(err<0?CAM.ZOOM_PASO_OUT_S:CAM.ZOOM_PASO_IN_S)*dt; if(dz>lim) dz=lim; else if(dz<-lim) dz=-lim; }   /* |err|≥3: reinicio/salto de ruta, se deja converger como antes */
+    camActual.zoom+=dz; }
   camActual.pitch += (pObj-camActual.pitch)*camK(CAM.TAU_PITCH, dt);
   /* coche más abajo mientras entra el zoom de maniobra (peso = zoom extra / 1,5, tope 1): deja más calle por delante tras el giro */
   const yObj=COCHE_SCREEN_Y+(CAM.COCHE_Y_MAN-COCHE_SCREEN_Y)*camClamp(mn.extra/1.5,0,1);
