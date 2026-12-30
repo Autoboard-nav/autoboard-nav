@@ -1862,6 +1862,65 @@ window.__radOsm=(function(){
   setTimeout(cargar,2500);
   return {anotar,esMio,ver:()=>ver,cargar,_poner:poner};
 })();
+/* ===== Límite de velocidad de la vía desde OpenStreetMap (idea de Horizon, reescrita) =====
+   Cuando la ruta / TomTom no traen límite (o no hay ruta), se busca la vía más cercana en limites_osm.json (workflow «radares-osm», rama datos-radares;
+   Bizkaia y Cantabria) y se usa su maxspeed. Solo vale si hay UNA vía clara a ≤18 m; si hay dos de sentidos distintos se elige la que sigue tu rumbo (≤35°).
+   El fichero (~2 MB) se baja una vez por semana a la caché del navegador y solo cuando se conduce; no pasa nada si falla: el límite queda como estaba. */
+window.__limOsm=(function(){
+  const URL='https://raw.githubusercontent.com/Autoboard-nav/autoboard-nav/datos-radares/limites_osm.json', CACHE='limites-osm-v1', DIAS=7*864e5, CEL=60;
+  let estado='no', grid=new Map(), nVias=0;
+  const mx=111320*Math.cos(43.25*Math.PI/180), my=110540;
+  function indexar(d){
+    grid=new Map(); const W=d.w||[]; nVias=W.length; let i=0;
+    const trozo=()=>{
+      const fin=Math.min(W.length,i+400);
+      for(;i<fin;i++){ const v=W[i][0], g=W[i][1];
+        for(let j=0;j+3<g.length;j+=2){
+          const ax=g[j+1]*mx, ay=g[j]*my, bx=g[j+3]*mx, by=g[j+2]*my;
+          const x0=Math.floor((Math.min(ax,bx)-20)/CEL), x1=Math.floor((Math.max(ax,bx)+20)/CEL), y0=Math.floor((Math.min(ay,by)-20)/CEL), y1=Math.floor((Math.max(ay,by)+20)/CEL);
+          if((x1-x0+1)*(y1-y0+1)>16) continue;
+          const seg=[ax,ay,bx,by,v];
+          for(let X=x0;X<=x1;X++) for(let Y=y0;Y<=y1;Y++){ const k=X+','+Y; (grid.get(k)||grid.set(k,[]).get(k)).push(seg); }
+        } }
+      if(i<W.length) setTimeout(trozo,0); else estado='listo';
+    };
+    estado='indexando'; trozo();
+  }
+  async function cargar(){
+    if(estado!=='no') return; estado='cargando';
+    try{
+      let resp=null, c=null;
+      try{ c=await caches.open(CACHE); resp=await c.match(URL); }catch(e){}
+      if(resp){ const t=parseInt(resp.headers.get('x-guardado')||'0',10); if(Date.now()-t>DIAS){ resp=null; } }
+      if(!resp){
+        const r=await fetch(URL); if(!r.ok) throw new Error('http '+r.status);
+        const cuerpo=await r.text();
+        if(c){ try{ await c.put(URL,new Response(cuerpo,{headers:{'x-guardado':String(Date.now()),'content-type':'application/json'}})); }catch(e){} }
+        indexar(JSON.parse(cuerpo)); return;
+      }
+      indexar(JSON.parse(await resp.text()));
+    }catch(e){ estado='fallo'; setTimeout(()=>{ if(estado==='fallo') estado='no'; },10*60000); }
+  }
+  /* límite (km/h) de la vía en (lat,lon) con rumbo «hdg»; 0 si no hay dato claro */
+  function en(lat,lon,hdg){
+    if(estado==='no'){ cargar(); return 0; }
+    if(estado!=='listo') return 0;
+    const px=lon*mx, py=lat*my, a=grid.get(Math.floor(px/CEL)+','+Math.floor(py/CEL)); if(!a) return 0;
+    const c=[]; let dmin=1e9;
+    for(const g of a){
+      const dx=g[2]-g[0], dy=g[3]-g[1], L=dx*dx+dy*dy; let t=L>0?((px-g[0])*dx+(py-g[1])*dy)/L:0; t=t<0?0:t>1?1:t;
+      const ex=g[0]+t*dx-px, ey=g[1]+t*dy-py, d=Math.hypot(ex,ey); if(d>18) continue;
+      c.push({d,v:g[4],b:(Math.atan2(dx,dy)*180/Math.PI+360)%360}); if(d<dmin) dmin=d;
+    }
+    if(!c.length) return 0;
+    const cerca=c.filter(o=>o.d<=dmin+6), vs=new Set(cerca.map(o=>o.v));
+    if(vs.size===1) return cerca[0].v;
+    if(typeof hdg!=='number'||!isFinite(hdg)) return 0;
+    const alin=cerca.filter(o=>{ const off=Math.abs(((o.b-hdg)%180+270)%180-90); return off<=35 || (180-off)<=35; });
+    const vs2=new Set(alin.map(o=>o.v)); return vs2.size===1?alin[0].v:0;
+  }
+  return {en,cargar,estado:()=>({estado,nVias,celdas:grid.size})};
+})();
 function indiceRadaresRuta(){
   if(__radIdx.ref===routeCoordsLL && __radIdx.arr===radaresCargados && __radIdx.v===__radOsm.ver()) return __radIdx.lista;
   __radAvisados=new Set(); __radCerca=new Set();
@@ -3241,10 +3300,10 @@ function onFix(pos){
     const limRuta=limiteEnRuta(recorrido);
     if(limRuta>0) limiteVelocidadVia=limRuta;
     else if(s&&typeof s.limiteKmh==='number'&&s.limiteKmh>0) limiteVelocidadVia=s.limiteKmh;
-    else limiteVelocidadVia=0;
+    else limiteVelocidadVia=(speedKmh>=6?__limOsm.en(now.lat,now.lon,heading):0)||0;   /* sin dato de ruta: límite de la vía según OSM */
   }else{
     renderStep();
-    limiteVelocidadVia=0;
+    limiteVelocidadVia=(speedKmh>=6?__limOsm.en(now.lat,now.lon,heading):0)||0;
   }
 
   /* Alimentar el estimador de posición (NO se mueve la cámara aquí: lo hace bucleSeguimiento cada frame) */
