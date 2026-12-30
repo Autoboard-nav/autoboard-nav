@@ -134,8 +134,10 @@ body.noche #navbanner #btnFavRuta.fav{color:#ffd166}
 #barraBusqueda.suelta,#btnLupa.suelta{transition:transform .18s ease}
 #hintCasa{position:fixed;right:12px;left:auto;top:60px;width:var(--anchoPanel);box-sizing:border-box;z-index:24;display:none;background:#1e88e5;color:#fff;border-radius:12px;padding:11px 14px;font:700 15px system-ui,sans-serif;box-shadow:0 6px 20px rgba(30,136,229,.35)}
 #hintCasa.on{display:block}
-#pillSenal{position:fixed;left:50%;transform:translateX(-50%);bottom:90px;z-index:22;display:none;align-items:center;gap:8px;height:26px;padding:0 18px;border-radius:13px;box-sizing:border-box;background:#1b2229;color:#fff;font:800 16px/1 system-ui,sans-serif;white-space:nowrap;font-variant-numeric:tabular-nums;box-shadow:0 0 0 3px #d32f2f,0 3px 12px rgba(0,0,0,.45)}   /* mismo sitio y tamaño que la barra del radar; si coinciden, manda el radar */
-#pillSenal.on{display:flex} #pillSenal.stop{border:3px solid #d32f2f} #pillSenal.ceda{border:3px solid #f5f5f5}
+#pillSenal{position:fixed;left:50%;transform:translateX(-50%);bottom:82px;z-index:22;display:none;align-items:center;gap:8px;font:800 18px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}   /* mismo sitio que la barra del radar; si coinciden, manda el radar */
+#pillSenal svg{width:46px;height:46px;filter:drop-shadow(0 2px 5px rgba(0,0,0,.5))}
+#pillSenal .d{background:#1b2229;color:#fff;border-radius:13px;padding:6px 13px;box-shadow:0 3px 12px rgba(0,0,0,.45)}
+#pillSenal.on{display:flex}
 #radarInfo.on ~ #pillSenal{display:none !important}
 #avisoPark{position:fixed;left:14px;bottom:76px;z-index:22;display:none;width:min(300px,38vw);box-sizing:border-box;background:#1565c0;color:#fff;border-radius:14px;padding:9px 13px;font:700 15px system-ui,sans-serif;box-shadow:0 6px 20px rgba(21,101,192,.4);cursor:pointer}
 #avisoPark.on{display:block}
@@ -1678,7 +1680,12 @@ function tickSenales(){
     const d=i.s-at;
     __senLeft=(i===__senCur&&d>__senLeft&&d<__senLeft+15)?__senLeft:d; __senCur=i;
     const stop=i.ic==='senal-stop', m=Math.max(10,Math.round(__senLeft/10)*10);
-    pill.textContent=(stop?'🛑 STOP · ':'🔻 CEDA · ')+m+' m';
+    /* la señal con su forma real: STOP = octógono rojo con borde blanco; CEDA = triángulo con el vértice abajo, borde rojo */
+    const SVG_STOP='<svg viewBox="0 0 46 46" aria-hidden="true"><polygon points="14,2 32,2 44,14 44,32 32,44 14,44 2,32 2,14" fill="#d32f2f" stroke="#fff" stroke-width="3" stroke-linejoin="round"/><text x="23" y="28" text-anchor="middle" font-family="system-ui,Arial,sans-serif" font-weight="900" font-size="12" fill="#fff">STOP</text></svg>';
+    const SVG_CEDA='<svg viewBox="0 0 46 46" aria-hidden="true"><polygon points="4,6 42,6 23,41" fill="#fff" stroke="#d32f2f" stroke-width="6" stroke-linejoin="round"/></svg>';
+    const clave=(stop?'s':'c')+m;
+    if(pill.__clave!==clave){ pill.__clave=clave; pill.innerHTML=(stop?SVG_STOP:SVG_CEDA)+'<span class="d">'+m+' m</span>'; }
+    pill.dataset.tipo=stop?'stop':'ceda'; pill.setAttribute('aria-label',(stop?'STOP · ':'CEDA · ')+m+' m');
     pill.classList.add('on'); pill.classList.toggle('stop',stop); pill.classList.toggle('ceda',!stop);
     if(stop && d<=Math.max(80,v*6) && !__senPit.has(i.idx)){ __senPit.add(i.idx); if(window.__voz){ try{ __voz.senal(); }catch(e){} } }
   }catch(e){}
