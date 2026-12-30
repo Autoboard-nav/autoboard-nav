@@ -7616,7 +7616,7 @@ window.__park=(function(){
 window.__flechas=(function(){
   const rd=(k,d)=>{ try{ const v=localStorage.getItem(k); return v===null?d:v; }catch(e){ return d; } };
   let on=rd('flechas_on','1')!=='0', ok=false, ultimo='';
-  const PASO=100, ADEL=700;   /* antes: cada 45 m; ahora una flecha pequeña cada 100 m */
+  const PASO=300, ADEL=1200;   /* antes: cada 45 m; ahora una flecha pequeña cada 300 m */
   function imagen(){
     const W=48,H=48,c=document.createElement('canvas'); c.width=W; c.height=H; const x=c.getContext('2d');
     x.lineCap='round'; x.lineJoin='round';
