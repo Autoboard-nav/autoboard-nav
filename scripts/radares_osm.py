@@ -26,7 +26,7 @@ Q_RADARES = '[out:json][timeout:180];' + AREA + '''
   node["highway"="speed_camera"](area.a);
   node["enforcement"~"^(maxspeed|traffic_signals|average_speed)$"](area.a);
 );
-out tags;
+out body;
 rel["type"="enforcement"]["enforcement"="average_speed"](area.a);
 out geom tags;
 '''
@@ -75,6 +75,7 @@ def radares(d):
     for e in d['elements']:
         t = e.get('tags', {})
         if e['type'] == 'node':
+            if 'lat' not in e or 'lon' not in e: continue      # sin coordenadas no sirve (Overpass con «out tags» no las da)
             enf = t.get('enforcement', '')
             if enf == 'average_speed': continue            # el aparato de un tramo ya va dentro de su relación
             tipo = 's' if enf == 'traffic_signals' else 'f'
