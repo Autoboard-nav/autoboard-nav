@@ -2829,6 +2829,8 @@ function filtrarHeading(h){
 
 let distanciaFueraRuta=0,fueraDesde=0,recalculando=false,ultimoRecalculo=0;
 const DESVIO_M=24,CONFIRMACION_MS=800,COOLDOWN_MS=5000;   /* v176: 32 m / 1,2 s → 24 m / 0,8 s */
+let __contraN=0, __contraDesde=0, __contraUlt=-1e9;   /* sentido contrario SOBRE la propia calle de la ruta: el rumbo va >120° contra la ruta y la distancia es pequeña, así que __divCount (que exige >8 m) nunca lo ve */
+function contraSentido(){ const t=performance.now(); return __contraN>=3 && __contraDesde>0 && t-__contraDesde>=2000 && t-__contraUlt>12000; }
 let __divCount=0, __accUlt=10;   /* fixes seguidos con el rumbo claramente distinto al de la ruta (te has salido) */
 function umbralDesvio(){ return Math.max(DESVIO_M, Math.min(45,(Number.isFinite(__accUlt)?__accUlt:10)*1.5)); }   /* antes 45 m / 2,5 s / 10 s: el coche seguía pegado a la ruta vieja y tardaba en recalcular */
 function distanciaRutaActual(ll){
@@ -2898,7 +2900,7 @@ async function calcularRuta(origen,destino,modo='normal',rutaPre=null){
       const man=ttMan(it); let lanes=Array.isArray(it.lanes)?it.lanes:[]; if(!lanes.length){ try{ lanes=__lanesFn(pi,man); }catch(e){ lanes=[]; } }
       return {metro:metroFinal,calle:it.street||'',msg:it.message||'',ins:String(it.maneuver||it.instructionType||''),crudo:__crudoCarriles(ruta,pi),maneuver:man,hw:/autopista|autov[ií]a|\b(a|ap)-?\d/i.test(it.street||''),limiteKmh:limiteKmh,lanes:lanes,...cvInfoSalida(it)};
     });
-    stepIdx=0;routeProgIdx=0;ultimoStepPintado='';__divCount=0;
+    stepIdx=0;routeProgIdx=0;ultimoStepPintado='';__divCount=0;__contraN=0;__contraDesde=0;
     if(modo==='recalculo'){ const t=performance.now(); recalcSeguidos=(t-rutaNuevaT<25000)?recalcSeguidos+1:1; rutaNuevaT=t; }
     resetCamRuta();
     if(window.__voz){ try{ __voz.nuevaRuta(modo); }catch(e){} }
@@ -2923,11 +2925,13 @@ async function comprobarDesvio(ll){
   const base=umbralDesvio();
   const umbral=reciente?base*2:(recalcSeguidos>=2&&tN-rutaNuevaT<25000?base*1.4:base);
   const espera=recalcSeguidos>=2&&tN-rutaNuevaT<25000?COOLDOWN_MS*2:COOLDOWN_MS;
-  const divergente=__divCount>=2 && d>10 && !reciente;   /* rumbo distinto al de la ruta en 2 fixes seguidos y ya a >10 m: te has salido, sin esperar a los 24 m */
+  const contra=contraSentido();
+  const divergente=(__divCount>=2 && d>10 && !reciente) || contra;   /* rumbo distinto al de la ruta en 2 fixes seguidos y ya a >10 m: te has salido, sin esperar a los 24 m */
   if(d>umbral || divergente){
     if(!fueraDesde) fueraDesde=performance.now();
     if(performance.now()-fueraDesde>CONFIRMACION_MS&&performance.now()-ultimoRecalculo>espera){
       ultimoRecalculo=performance.now();fueraDesde=0;
+      if(contra){ __contraUlt=performance.now(); __contraN=0; __contraDesde=0; }
       await calcularRuta([ll[0],ll[1]],ultimaRutaDestino,'recalculo');
     }
   }else fueraDesde=0;
@@ -2999,6 +3003,11 @@ function onFix(pos){
     if(proj && speedKmh>7 && proj.dist>8 && __accUlt<=25 && Number.isFinite(proj.brg) && (performance.now()-rutaNuevaT)>6000){
       const dh=Math.abs(((heading-proj.brg+540)%360)-180); __divCount = dh>55 ? __divCount+1 : 0;
     }else __divCount=0;
+    /* sentido contrario por la misma calle: >14 km/h, GPS decente, pegado a la ruta, rumbo >120° contra ella durante ≥3 fixes y ≥2 s */
+    if(proj && speedKmh>14.4 && __accUlt<=25 && Number.isFinite(proj.brg) && proj.dist<=umbralDesvio() && (performance.now()-rutaNuevaT)>6000 && !recalculando){
+      const dc=Math.abs(((heading-proj.brg+540)%360)-180);
+      if(dc>120){ if(!__contraDesde) __contraDesde=performance.now(); __contraN++; } else { __contraN=0; __contraDesde=0; }
+    }else{ __contraN=0; __contraDesde=0; }
     if(proj && !fueraDesde && !recalculando && __divCount<2 && proj.dist < (est.onRoute ? umbralDesvio() : ((performance.now()-rutaNuevaT)<6000 ? 2*SNAP_MAX_DIST_M : SNAP_MAX_DIST_M))){   /* histéresis: una vez sobre la ruta, no se suelta por 30 m de ruido GPS */
       posCoche = [proj.lon, proj.lat];
       snapRuta = true;
