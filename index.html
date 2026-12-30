@@ -134,6 +134,9 @@ body.noche #navbanner #btnFavRuta.fav{color:#ffd166}
 #barraBusqueda.suelta,#btnLupa.suelta{transition:transform .18s ease}
 #hintCasa{position:fixed;right:12px;left:auto;top:60px;width:var(--anchoPanel);box-sizing:border-box;z-index:24;display:none;background:#1e88e5;color:#fff;border-radius:12px;padding:11px 14px;font:700 15px system-ui,sans-serif;box-shadow:0 6px 20px rgba(30,136,229,.35)}
 #hintCasa.on{display:block}
+#pillSenal{position:fixed;left:14px;bottom:76px;z-index:22;display:none;align-items:center;gap:8px;background:rgba(20,26,32,.92);color:#fff;border-radius:14px;padding:7px 13px;font:800 18px system-ui,sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.4)}
+#pillSenal.on{display:flex} #pillSenal.stop{border:3px solid #d32f2f} #pillSenal.ceda{border:3px solid #f5f5f5}
+#avisoPark.on ~ #pillSenal{bottom:176px}
 #avisoPark{position:fixed;left:14px;bottom:76px;z-index:22;display:none;width:min(300px,38vw);box-sizing:border-box;background:#1565c0;color:#fff;border-radius:14px;padding:9px 13px;font:700 15px system-ui,sans-serif;box-shadow:0 6px 20px rgba(21,101,192,.4);cursor:pointer}
 #avisoPark.on{display:block}
 #avisoPark small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font:600 12px system-ui,sans-serif;opacity:.88;margin-top:2px}
@@ -621,6 +624,7 @@ body.noche #radEd .chip{background:#2d353d;border-color:#3a434c;color:#e8edf2} b
   <div id="radEdInfo" style="font-size:11px;opacity:.8;padding:2px 14px"></div>
   <button class="ajuste" id="btnRadReset">↩️ Restablecer radares editados</button>
   <div style="font-size:11px;color:#8d99a5;padding:2px 6px 8px;line-height:1.4">Radares: DGT, Servei Català de Trànsit, Gobierno Vasco, Navarra, Madrid, Salamanca, Donostia y © OpenStreetMap contributors (ODbL 1.0), vía <a href="https://github.com/GeiserX/radares-anunciados-ha" target="_blank" rel="noopener" style="color:#6db3f2">Radares Anunciados</a>.</div>
+  <button class="ajuste on" id="btnSenalAviso">🛑 Aviso de STOP y Ceda (cifra y pitido): ON</button>
   <button class="ajuste on" id="btnTramos">📏 Radares de tramo (media): ON</button>
   <button class="ajuste on" id="btnSugerido">🕘 Destino sugerido: ON</button>
   <button class="ajuste on" id="btnFotosCarriles">🖼️ Fotos de carriles bajo los carteles: ON</button>
@@ -730,6 +734,7 @@ body.noche #radEd .chip{background:#2d353d;border-color:#3a434c;color:#e8edf2} b
 <div id="sugerencias"></div>
 <div id="hintCasa"></div>
 <div id="avisoPark"></div>
+<div id="pillSenal"></div>
 
 <div id="colIzq">
 <div id="navbanner">
@@ -1604,26 +1609,79 @@ async function cargarRadares(){
 let __senalesFiltro={la:NaN,lo:NaN,r:0}, __senalesPts=[], __senalesRutaRef=null, __senalesRutaIds=null;
 const SENALES_RUTA_M=18;   /* con ruta, STOP y CEDA solo si están a ≤18 m de ella (no los de calles sueltas) */
 /* Índices de STOP/CEDA a ≤SENALES_RUTA_M de la ruta actual (rejilla de 40 m: coste despreciable) */
+/* v-señales: cada STOP/CEDA a ≤SENALES_RUTA_M de la ruta, con su METRO DE RUTA (__senInfo, ordenado). Los duplicados del mismo tipo a <6 m se
+   quedan en uno. Después solo se dibujan las que están en rango por delante (rangoSenales) y se avisa de la próxima (tickSenales). */
+let __senInfo=[], __senSig='#';
 function calcularSenalesDeRuta(){
-  __senalesRutaRef=routeCoordsLL;
-  if(!routeCoordsLL.length||!__senalesPts.length){ __senalesRutaIds=null; return; }
-  const cel=40, la0=43, mx0=111320*Math.cos(43.25*Math.PI/180), my0=110540;
+  __senalesRutaRef=routeCoordsLL; __senInfo=[]; __senSig='#';
+  if(!routeCoordsLL.length||!__senalesPts.length||routeCumDist.length!==routeCoordsLL.length){ __senalesRutaIds=null; return; }
+  const cel=40, mx0=111320*Math.cos(43.25*Math.PI/180), my0=110540;
   const key=(la,lo)=>Math.floor((lo*mx0)/cel)+','+Math.floor((la*my0)/cel);
   const grid=new Map();
   for(const q of __senalesPts){ if(q.ic!=='senal-stop'&&q.ic!=='senal-ceda') continue; const k=key(q.la,q.lo); let a=grid.get(k); if(!a){a=[];grid.set(k,a);} a.push(q); }
-  const ids=new Set();
+  const mejor=new Map();
   for(let i=0;i<routeCoordsLL.length-1;i++){
     const A=routeCoordsLL[i], B=routeCoordsLL[i+1];
     const x0=Math.floor((Math.min(A[1],B[1])*mx0-SENALES_RUTA_M)/cel), x1=Math.floor((Math.max(A[1],B[1])*mx0+SENALES_RUTA_M)/cel);
     const y0=Math.floor((Math.min(A[0],B[0])*my0-SENALES_RUTA_M)/cel), y1=Math.floor((Math.max(A[0],B[0])*my0+SENALES_RUTA_M)/cel);
+    const mx=111320*Math.cos(A[0]*Math.PI/180), ax=A[1]*mx, ay=A[0]*my0, dx=B[1]*mx-ax, dy=B[0]*my0-ay, L2=dx*dx+dy*dy;
     for(let cx=x0;cx<=x1;cx++) for(let cy=y0;cy<=y1;cy++){
       const a=grid.get(cx+','+cy); if(!a) continue;
-      for(const q of a){ if(!ids.has(q.idx) && segDistM2([q.la,q.lo],A,B)<=SENALES_RUTA_M) ids.add(q.idx); }
+      for(const q of a){
+        const px=q.lo*mx, py=q.la*my0, t=L2?Math.max(0,Math.min(1,((px-ax)*dx+(py-ay)*dy)/L2)):0, d=Math.hypot(px-(ax+t*dx),py-(ay+t*dy));
+        if(d>SENALES_RUTA_M) continue;
+        const o=mejor.get(q.idx); if(!o||d<o.d) mejor.set(q.idx,{idx:q.idx,ic:q.ic,la:q.la,lo:q.lo,d,s:routeCumDist[i]+t*Math.sqrt(L2)});
+      }
     }
   }
-  __senalesRutaIds=Array.from(ids);
+  const todas=Array.from(mejor.values()).sort((p,q)=>p.s-q.s), lista=[];
+  for(const o of todas){ const u=lista[lista.length-1]; if(u&&u.ic===o.ic&&o.s-u.s<6) continue; lista.push(o); }
+  __senInfo=lista;
+  __senalesRutaIds=rangoSenales().ids;
   __senalesFiltro.r=0;   /* fuerza refiltrar */
 }
+const SEN_ADELANTE_M=800, SEN_ATRAS_M=30, SEN_MAX_ICONOS=12;
+/* Señales de la ruta dentro de rango (de −30 m a +800 m del coche, como Horizon) y a lo sumo SEN_MAX_ICONOS. Sin posición, todas. */
+function rangoSenales(){
+  if(!__senInfo.length) return {ids:[],lista:[],s:null};
+  const fresco=(typeof lastFix!=='undefined')&&lastFix&&Number.isFinite(lastFix.lat);
+  if(!fresco) return {ids:__senInfo.map(o=>o.idx),lista:__senInfo,s:null};
+  const s=recorridoAhora([lastFix.lat,lastFix.lon]);
+  const lista=__senInfo.filter(o=>o.s-s>=-SEN_ATRAS_M && o.s-s<=SEN_ADELANTE_M).slice(0,SEN_MAX_ICONOS);
+  return {ids:lista.map(o=>o.idx),lista,s};
+}
+/* Cifra de la PRÓXIMA señal (STOP o CEDA) y pitido de STOP, con la lógica de Horizon reescrita: la cifra solo baja (no parpadea si el GPS bota),
+   desaparece a ≤8 m, una señal pasada no vuelve salvo que retrocedas >40 m, aparece a clamp(v·7,100,200) m y el pitido de STOP suena una vez a max(80, v·6) m. */
+let __senCur=null, __senLeft=0, __senGone=-Infinity, __senPit=new Set(), __senAvisoOn=true;
+try{ __senAvisoOn=localStorage.getItem('sen_aviso')!=='0'; }catch(e){}
+function tickSenales(){
+  try{
+    if(!map.getLayer('senales')) return;
+    if(routeCoordsLL!==__senalesRutaRef){ __senPit=new Set(); __senCur=null; __senGone=-Infinity; calcularSenalesDeRuta(); }
+    const r=rangoSenales(), sig=r.ids.join(',');
+    if(sig!==__senSig){ __senSig=sig; __senalesRutaIds=r.ids; actualizarFiltroSenales(true); }
+    const pill=document.getElementById('pillSenal'); if(!pill) return;
+    const oculta=()=>{ pill.classList.remove('on','stop','ceda'); };
+    if(!senalesOn||!__senAvisoOn||r.s===null||!routeCoordsLL.length){ oculta(); return; }
+    const v=(typeof speedKmh==='number'?speedKmh:0)/3.6, at=r.s;
+    if(at<__senGone-40) __senGone=-Infinity;
+    const lista=__senInfo, GONE=8;
+    const i=lista.find(o=>o.s>__senGone && o.s-at>GONE);
+    for(const o of lista){ if(o.s-at<=GONE){ if(o.s>__senGone && o.s>at-40) __senGone=o.s; } else break; }
+    const alcance=Math.max(100,Math.min(200,v*7));
+    if(!i||i.s-at>alcance){ __senCur=null; oculta(); return; }
+    const d=i.s-at;
+    __senLeft=(i===__senCur&&d>__senLeft&&d<__senLeft+15)?__senLeft:d; __senCur=i;
+    const stop=i.ic==='senal-stop', m=Math.max(10,Math.round(__senLeft/10)*10);
+    pill.textContent=(stop?'🛑 STOP · ':'🔻 CEDA · ')+m+' m';
+    pill.classList.add('on'); pill.classList.toggle('stop',stop); pill.classList.toggle('ceda',!stop);
+    if(stop && d<=Math.max(80,v*6) && !__senPit.has(i.idx)){ __senPit.add(i.idx); if(window.__voz){ try{ __voz.senal(); }catch(e){} } }
+  }catch(e){}
+}
+setInterval(tickSenales,500);
+(function(){ const b=document.getElementById('btnSenalAviso'); if(!b) return;
+  const t=()=>{ b.textContent='🛑 Aviso de STOP y Ceda (cifra y pitido): '+(__senAvisoOn?'ON':'OFF'); b.classList.toggle('on',__senAvisoOn); };
+  b.onclick=()=>{ __senAvisoOn=!__senAvisoOn; try{ localStorage.setItem('sen_aviso',__senAvisoOn?'1':'0'); }catch(e){} t(); tickSenales(); }; t(); })();
 function actualizarFiltroSenales(forzar){
   if(!map.getLayer('senales')) return;
   if(routeCoordsLL!==__senalesRutaRef) calcularSenalesDeRuta();
@@ -1682,7 +1740,7 @@ async function cargarSenales(){
         'icon-pitch-alignment':'viewport','icon-rotation-alignment':'viewport'}
     });
     if(!senalesOn) map.setLayoutProperty('senales','visibility','none');
-    actualizarFiltroSenales(true);
+    __senalesRutaRef=null; actualizarFiltroSenales(true);
     const nStop=datos.n?datos.n.stop:0;
     const nCeda=datos.n?datos.n.ceda:0;
     const nSem=(datos.n?datos.n.semaforo:0)+(datos.n?datos.n.semaforo_peatonal:0);
@@ -8387,7 +8445,9 @@ window.__CLIPS_VOZ.radar='SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLjE2LjEwMAAAAAAAAA
     if(v) v.textContent='🔉 Volumen avisos: '+Math.round(VOLS[vi]*100)+' %';
     const r=document.getElementById('btnVozRadar'); if(r) r.textContent='📡 Aviso de radar: '+RADAR_TXT[rmodo];
   }
-  window.__voz={ paso, radar, nuevaRuta, parar, decir, estado:()=>({on,modo,voz:voz&&voz.name,synth:!!synth}), _desbloquear:desbloquear };
+  /* Pitido suave de STOP próximo (dos notas descendentes, triangular): distinto del de radar y del de exceso */
+  function senal(){ if(!on) return; tono(880,0,0.12,0.8,'triangle'); tono(660,0.16,0.16,0.8,'triangle'); }
+  window.__voz={ paso, radar, senal, nuevaRuta, parar, decir, estado:()=>({on,modo,voz:voz&&voz.name,synth:!!synth}), _desbloquear:desbloquear };
   const b=document.getElementById('btnVoz'), v=document.getElementById('btnVozVol');
   if(b) b.onclick=()=>{ modo=(modo+1)%3; on=modo>0; try{ localStorage.setItem('voz_modo',String(modo)); }catch(e){} desbloquear(); elegirVoz(); ui(); if(on){ pitidoAviso(); if(modo===2) decir('Voz activada',true,['vozon']); } else parar(); };
   const br=document.getElementById('btnVozRadar');
