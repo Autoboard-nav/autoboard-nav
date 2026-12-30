@@ -3287,6 +3287,38 @@ function aplicarCamara(lon,lat,b,z,p,cy){
 /* ---- bucle: se inicia UNA vez (iniciarBucleSeguimiento es idempotente) ---- */
 let __trimT=0, __trimS=-1e9, __trimFixT=0;
 let __bucleId=null, __bucleInstancias=0, __ultimoTs=0;
+/* ---- regulador automático de cadencia de la cámara (idea de Horizon Nav, reescrita) ----
+   Mientras sigue al coche en marcha, cada 2 s mira cuántos frames han ido a saltos (intervalo > 1,5× lo esperado). Si pasa en 2 ventanas
+   seguidas baja la cadencia 60 → 30 → 20; una cadencia más baja pero constante se ve más fluida que una alta con huecos. Sube de nuevo
+   tras 10 ventanas buenas (20 s; el doble tras cada fallo) y no vuelve a probar 60 en 5 min tras fallar. La física/suavizado sigue integrándose cada frame:
+   solo se aplica el jumpTo cada 1/cadencia s. Forzar: ?fps=30 o localStorage fps_cam=30 ('auto' = regulador). */
+const PACE=(function(){
+  const NIV=[60,30,20]; let i=0, disp=16.7, w=[], t0=0, malos=0, buenos=0, no60=0, ult=0, lastCall=0, forzado=0, espera=10;
+  try{ const q=new URLSearchParams(location.search).get('fps')||localStorage.getItem('fps_cam'); if(q&&q!=='auto'&&+q>=15) forzado=Math.min(60,+q); }catch(e){}
+  const cap=()=>forzado||NIV[i];
+  function evalua(ts){
+    const n=w.length; if(n<20){ w=[]; t0=ts; return; }
+    const o=w.slice().sort((a,b)=>a-b), p20=o[Math.floor(n*0.2)];
+    if(p20<disp) disp=Math.max(7,p20);                      /* pantalla más rápida de 60 Hz */
+    const esp=Math.max(1000/cap(), disp), lim=1.5*esp+4; let j=0; for(const d of w) if(d>lim) j++;
+    const r=j/n; w=[]; t0=ts;
+    if(forzado) return;
+    if(r>0.15){ buenos=0; if(++malos>=2 && i<NIV.length-1){ if(i===0) no60=ts+300000; i++; malos=0; espera=Math.min(espera*2,90); } }   /* cada fallo duplica lo que hay que esperar antes de volver a probar (tope 3 min) */
+    else if(r<0.03){ malos=0; if(++buenos>=espera && i>0 && (i>1||ts>no60)){ i--; buenos=0; } }
+    else malos=0;
+  }
+  return {
+    cap, nivel:()=>(forzado?'fijo ':'auto ')+cap(),
+    frame(dtMs,ts,activo){
+      if(!activo||ts-lastCall>250){ w=[]; t0=ts; malos=0; buenos=0; }   /* parado, gesto del usuario o pestaña oculta: ventana nueva */
+      lastCall=ts; if(!activo) return;
+      w.push(dtMs); if(ts-t0>=2000) evalua(ts);
+    },
+    toca(ts,activo){ if(!activo) { ult=ts; return true; } const per=1000/cap(); if(ts-ult>=per-8){ ult=ts; return true; } return false; },
+    estado:()=>({cap:cap(),disp,forzado})
+  };
+})();
+window.__pace=PACE;
 function iniciarBucleSeguimiento(){
   if(__bucleId!==null) return false;
   __bucleInstancias++; __ultimoTs=0;
@@ -3298,6 +3330,7 @@ function bucleSeguimiento(ts){
   if(!__ultimoTs){ __ultimoTs=ts; return; }
   let dt=(ts-__ultimoTs)/1000; __ultimoTs=ts;
   if(!(dt>0)) return;
+  const dtRawMs=dt*1000;
   if(window.__flu&&window.__flu.on) window.__flu.frame(dt);
   if(CAM.DIAG) medirFrame(dt);
   if(dt>0.1) dt=0.1;   /* pestaña en segundo plano / frame atascado: no integrar saltos enormes */
@@ -3378,6 +3411,7 @@ function bucleSeguimiento(ts){
   camObjetivo.bearing=rumboObj; camObjetivo.zoom=zObj; camObjetivo.pitch=pObj;
 
   if(window.__flu&&window.__flu.on) window.__flu.cam(camActual.bearing,camActual.zoom,camActual.pitch);
+  { const act=vSuave>2; PACE.frame(dtRawMs,ts,act); if(!PACE.toca(ts,act)) return; }   /* a cadencia reducida el jumpTo se aplica cada 1/cadencia s (el estado ya está integrado) */
   aplicarCamara(cx,cy,camActual.bearing,camActual.zoom,camActual.pitch,camCocheY);
 }
 iniciarBucleSeguimiento();
@@ -3398,7 +3432,7 @@ function iniciarDiagCam(){
     const fps=camDiag.frames/s, avg=camDiag.frames?1000*camDiag.sumDt/camDiag.frames:0;
     camDiag.el.textContent='CAM '+fps.toFixed(0)+' fps · medio '+avg.toFixed(1)+' ms · max '+(camDiag.maxDt*1000).toFixed(0)+' ms\n'
       +'frames >25 ms: '+camDiag.lentos+' · >50 ms: '+camDiag.muyLentos+' · jumpTo/s: '+(camDiag.jumps/s).toFixed(0)+'\n'
-      +'perspectiva '+(camDiag.fAut||0).toFixed(2)+' · zoom '+camActual.zoom.toFixed(2)+' · pitch '+camActual.pitch.toFixed(1)+'° · rumbo '+camActual.bearing.toFixed(0)+'° · '+man.estado+'\n'
+      +'cadencia cámara '+PACE.nivel()+' fps · perspectiva '+(camDiag.fAut||0).toFixed(2)+' · zoom '+camActual.zoom.toFixed(2)+' · pitch '+camActual.pitch.toFixed(1)+'° · rumbo '+camActual.bearing.toFixed(0)+'° · '+man.estado+'\n'
       +'GPS edad '+((performance.now()-est.fixT)/1000).toFixed(1)+' s · v '+(vSuave*3.6).toFixed(0)+' km/h · GPS crudo '+(Number.isFinite(camDiag.vCrudo)?(camDiag.vCrudo*3.6).toFixed(0):'null')+'\n'
       +'ruta '+routeCoordsLL.length+' pts · onRoute '+est.onRoute+' · paso '+stepIdx+'/'+steps.length+' · libre '+camaraLibre+' · dest '+(ultimaRutaDestino?'sí':'no')+' · capa ruta '+(map.getLayer('ruta-base')?(map.getLayoutProperty('ruta-base','visibility')||'visible'):'NO');
     const rp=document.getElementById('rPitchNav'); if(rp) rp.textContent=Math.round(camActual.pitch)+'°';
