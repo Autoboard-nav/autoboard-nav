@@ -4773,6 +4773,17 @@ function roundaboutSVG(exit, colores, modif){
 /* v232: carriles. TomTom no los pone en cada instrucción: vienen en secciones aparte (sectionType=lanes) con startPointIndex/endPointIndex,
    lanes[{directions,follow}]. Se cruzan con la maniobra por pointIndex. Carril activo = el que TomTom recomienda (follow); si no hay, el que admite el giro
    (solo si unos carriles sí y otros no; si todos valen o ninguno, no se enseña nada). */
+/* Carriles a usar que no están juntos (p. ej. un carril que termina y "se incorpora a la derecha" cuenta como derecha en algunos datos
+   y se iluminaba a la izquierda para una salida a la derecha). Se deja solo el grupo contiguo del lado del giro; fam: 'l' | 'r' | otro. */
+function soloUnLadoCarriles(act,fam){
+  const idx=[]; act.forEach((a,i)=>{ if(a) idx.push(i); });
+  if(idx.length<2||idx[idx.length-1]-idx[0]===idx.length-1) return act;
+  let ini,fin;
+  if(fam==='l'){ ini=idx[0]; fin=ini; while(act[fin+1]) fin++; }
+  else if(fam==='r'){ fin=idx[idx.length-1]; ini=fin; while(act[ini-1]) ini--; }
+  else return act;
+  return act.map((a,i)=>a&&i>=ini&&i<=fin);
+}
 function carrilesPorManiobra(ruta){
   const secs=((ruta&&ruta.sections)||[]).filter(x=>String(x.sectionType||'').toUpperCase()==='LANES'&&Array.isArray(x.lanes)&&x.lanes.length>=2);
   if(!secs.length) return ()=>[];
@@ -4780,12 +4791,14 @@ function carrilesPorManiobra(ruta){
   const fam=d=>/right/.test(d)?'r':/left/.test(d)?'l':/uturn/.test(d)?'u':'s';
   return (pi,man)=>{
     if(!Number.isInteger(pi)||!man||man.type!=='turn') return [];
-    let best=null,bd=1e9;
-    for(const sc of secs){ const a=sc.startPointIndex||0,b=Number.isInteger(sc.endPointIndex)?sc.endPointIndex:a; const d=(pi>=a&&pi<=b)?Math.abs(b-pi):(pi<a?a-pi:pi-b); if(d<bd){ bd=d; best=sc; } }
-    if(!best||bd>6) return [];
+    /* entre las secciones a ≤6 puntos del cruce, la de MÁS carriles (la carretera suele ensancharse al llegar), y a igualdad la más cercana */
+    let best=null,bd=1e9,bn=0;
+    for(const sc of secs){ const a=sc.startPointIndex||0,b=Number.isInteger(sc.endPointIndex)?sc.endPointIndex:a; const d=(pi>=a&&pi<=b)?Math.abs(b-pi):(pi<a?a-pi:pi-b); if(d>6) continue; const nl=sc.lanes.length; if(nl>bn||(nl===bn&&d<bd)){ bn=nl; bd=d; best=sc; } }
+    if(!best) return [];
     const L=best.lanes.map(l=>({dirs:(l.directions||[]).map(dirN),follow:!!l.follow}));
     let act=L.map(l=>l.follow);
     if(!act.some(Boolean)){ const m=man.modifier||'straight'; act=L.map(l=>l.dirs.includes(m)||l.dirs.some(d=>fam(d)===fam(m))); }
+    act=soloUnLadoCarriles(act,fam(man.modifier||'straight'));
     const n=act.filter(Boolean).length; if(n===0||n===L.length) return [];
     return L.map((l,i)=>({lane:{directions:l.dirs.length?l.dirs:['straight'],active:act[i]}}));
   };

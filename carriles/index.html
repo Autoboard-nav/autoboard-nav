@@ -1003,6 +1003,16 @@ function remuestrea(pts,paso){ const p=mkPath(pts), o=[]; for(let s=0;s<p.len;s+
 function suaviza(pts,n){ for(let k=0;k<n;k++){ const o=[pts[0]]; for(let i=1;i<pts.length-1;i++) o.push([pts[i-1][0]*.25+pts[i][0]*.5+pts[i+1][0]*.25,pts[i-1][1]*.25+pts[i][1]*.5+pts[i+1][1]*.25]); o.push(pts[pts.length-1]); pts=o; } return pts; }
 function dirTok(d){ const u=String(d||'').toLowerCase(); if(/u_?turn/.test(u)) return 'left'; if(/right/.test(u)) return /slight|bear|keep|merge/.test(u)?'slight_right':'right'; if(/left/.test(u)) return /slight|bear|keep|merge/.test(u)?'slight_left':'left'; return 'straight'; }
 function famDir(t){ return /right/.test(t)?'r':/left/.test(t)?'l':'s'; }
+/* Carriles a usar que no están juntos: se deja el grupo contiguo del lado del giro (un carril que termina y se incorpora iluminaba el de la otra punta) */
+function soloUnLadoCarriles(act,fam){
+  const idx=[]; act.forEach((a,i)=>{ if(a) idx.push(i); });
+  if(idx.length<2||idx[idx.length-1]-idx[0]===idx.length-1) return act;
+  let ini,fin;
+  if(fam==='l'){ ini=idx[0]; fin=ini; while(act[fin+1]) fin++; }
+  else if(fam==='r'){ fin=idx[idx.length-1]; ini=fin; while(act[ini-1]) ini--; }
+  else return act;
+  return act.map((a,i)=>a&&i>=ini&&i<=fin);
+}
 /* lo que pone el cartel de una salida: número y destino(s). TomTom: exitNumber / signpostText; si no, se lee del mensaje («…salida 124 hacia Santurtzi/Portugalete en la A-8»). Nunca se inventa */
 function infoSalida(it){
   const msg=String(it.message||'').replace(/<[^>]*>/g,'');
@@ -1062,11 +1072,13 @@ function escenarioReal(j){
   const limites=secs.filter(x=>String(x.sectionType).toUpperCase()==='SPEED_LIMIT'&&x.maxSpeedLimitInKmh).map(x=>({s0:sDe(x.startPointIndex),s1:sDe(x.endPointIndex),v:x.maxSpeedLimitInKmh}));
   const autoR=secs.filter(x=>String(x.sectionType).toUpperCase()==='MOTORWAY').map(x=>({s0:sDe(x.startPointIndex),s1:sDe(x.endPointIndex)}));
   const lanesPara=(pi,tipo)=>{
-    let best=null,bd=1e9; for(const sc of secL){ const a=sc.startPointIndex||0,b=Number.isInteger(sc.endPointIndex)?sc.endPointIndex:a; const d=(pi>=a&&pi<=b)?0:(pi<a?a-pi:pi-b); if(d<bd){ bd=d; best=sc; } }
-    if(!best||bd>6) return [];
+    /* entre las secciones a ≤6 puntos, la de MÁS carriles (la carretera suele ensancharse al llegar) y, a igualdad, la más cercana */
+    let best=null,bd=1e9,bn=0; for(const sc of secL){ const a=sc.startPointIndex||0,b=Number.isInteger(sc.endPointIndex)?sc.endPointIndex:a; const d=(pi>=a&&pi<=b)?0:(pi<a?a-pi:pi-b); if(d>6) continue; const nl=sc.lanes.length; if(nl>bn||(nl===bn&&d<bd)){ bn=nl; bd=d; best=sc; } }
+    if(!best) return [];
     const L=best.lanes.map(l=>({dirs:(l.directions||[]).map(dirTok),follow:!!l.follow}));
     let act=L.map(l=>l.follow);
     if(!act.some(Boolean)){ act=L.map(l=>l.dirs.includes(tipo)||l.dirs.some(d=>famDir(d)===famDir(tipo))); }
+    act=soloUnLadoCarriles(act,famDir(tipo));
     const n=act.filter(Boolean).length; if(n===0||n===L.length) return [];
     return L.map((l,i)=>({dirs:l.dirs.length?l.dirs:['straight'],follow:act[i]?1:0}));
   };
