@@ -580,7 +580,7 @@ body.noche #radEd .chip{background:#2d353d;border-color:#3a434c;color:#e8edf2} b
   <button class="ajuste on" id="btnAvisosRadares">📸 Avisos radares: ON</button>
   <button class="ajuste on" id="btnObras">🚧 Avisos de obras y cortes: ON</button>
   <button class="ajuste on" id="btnIncOfVoz">🚨 Avisos de accidentes y retenciones (oficial): ON</button>
-  <button class="ajuste on" id="btnIncOfMapa">📍 Incidencias oficiales en el mapa: ON</button>
+  <button class="ajuste" id="btnIncOfMapa">📍 Incidencias oficiales en el mapa: OFF</button>
   <div class="seccion">Cargadores</div>
   <button class="ajuste" id="btnListaCargadores">⚡ Ver los 10 más cercanos (según filtros)</button>
   <button class="ajuste on" id="btnCargMapa">⚡ Cargadores en el mapa: ON</button>
@@ -2892,7 +2892,8 @@ async function incOfVozTick(){
   t(); setInterval(incOfVozTick,15000); }
 
 /* v271: marcadores de las incidencias oficiales en el mapa (rojo: accidente/retención/obstrucción/corte; naranja: condiciones de la vía; gris: obras) y filtro de duplicados con el módulo de obras y cortes de TomTom en ruta */
-const INCOF_MAP={on:(()=>{ try{ return localStorage.getItem('incof_mapa')!=='0'; }catch(e){ return true; } })(), marcas:[], maxKm:30, cadaMs:300000};
+/* Los iconos de incidencias ya NO salen en el mapa por defecto (la info ya está en el cartel/aviso). Clave nueva 'incof_mapa2': solo se activan si los enciendes en Ajustes. */
+const INCOF_MAP={on:(()=>{ try{ return localStorage.getItem('incof_mapa2')==='1'; }catch(e){ return false; } })(), marcas:[], maxKm:30, cadaMs:300000};
 function incOfDupTT(x){
   try{
     if(incOfTipoES(x.tipo)[1]<3 && x.tipo!=='RoadOrCarriagewayOrLaneManagement') return false;   /* accidentes y retenciones nunca los cubre TomTom en ruta */
@@ -2923,7 +2924,7 @@ async function incOfMapaTick(){
   }catch(e){}
 }
 { const b=document.getElementById('btnIncOfMapa'); const t=()=>{ if(b){ b.textContent='📍 Incidencias oficiales en el mapa: '+(INCOF_MAP.on?'ON':'OFF'); b.classList.toggle('on',INCOF_MAP.on); } };
-  if(b) b.onclick=()=>{ INCOF_MAP.on=!INCOF_MAP.on; try{ localStorage.setItem('incof_mapa',INCOF_MAP.on?'1':'0'); }catch(e){} t(); if(INCOF_MAP.on) incOfMapaTick(); else incOfPintarMarcas(); };
+  if(b) b.onclick=()=>{ INCOF_MAP.on=!INCOF_MAP.on; try{ localStorage.setItem('incof_mapa2',INCOF_MAP.on?'1':'0'); }catch(e){} t(); if(INCOF_MAP.on) incOfMapaTick(); else incOfPintarMarcas(); };
   t(); setTimeout(incOfMapaTick,5000); setInterval(incOfMapaTick,60000); }
 /* v267: tamaño de pantalla (mapa, iconos, velocímetro, letras y ajustes a la vez). 100 % = como siempre. */
 (function(){
