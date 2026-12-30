@@ -8170,11 +8170,19 @@ window.__tramos=(function(){
         const fin=dFin<80; act.fin=true; const m=Math.round(media); const resumen=fin?('Fin de tramo · media '+m+' km/h'+(lim?(m>lim?' ⚠️':' ✓'):'')):'Tramo abandonado';
         mostrar(lim,resumen,'',lim&&m>lim?2:0); finMostrado=ahora; const r={fin:true,media:m,ok:!lim||m<=lim}; act=null; return r;
       }
-      const resta=Math.max(0,act.t.len*1.08/1000-act.km);
-      let nivel=0; if(lim){ if(media>lim) nivel=2; else if(media>lim-4) nivel=1; }
-      mostrar(lim,'Media '+Math.round(media)+' km/h'+(lim?' / '+lim:''),'quedan ~'+resta.toFixed(1).replace('.',',')+' km',nivel);
-      if(nivel===2&&ahora-ultReduzca>25000){ ultReduzca=ahora; if(window.__voz){ try{ __voz.radar(0,lim,true,true); }catch(e){} } }
-      return {media:Math.round(media),km:act.km,nivel};
+      const Lkm=act.t.len*1.08/1000, resta=Math.max(0,Lkm-act.km);
+      /* Exceso con margen e histéresis (idea de Horizon, reescrita): hace falta llevar >15 s en el tramo y superar el límite en 1,6 km/h;
+         una vez encendido no se apaga hasta bajar 1,8 km/h POR DEBAJO del límite. Así la media no parpadea en el borde. */
+      let nivel=0;
+      if(lim){ const sobre = seg>15 && (act.sobre ? media>lim-1.8 : media>lim+1.6); act.sobre=sobre; nivel = sobre?2:(media>lim-4?1:0); if(!sobre) act.avisado=false; }
+      /* Velocidad segura: lo que puedes hacer en lo que queda de tramo y aun así terminar con media ≤ límite
+         (tiempo total permitido a la velocidad límite, menos el ya gastado, repartido entre los km que quedan) */
+      let segura=0; if(lim&&seg>4){ const perm=Lkm/lim-seg/3600; if(perm>1/3600) segura=resta/perm; }
+      const txtSeg = (lim&&seg>4) ? (segura>0 ? ' · segura ≤ '+Math.max(0,Math.floor(segura))+' km/h' : ' · ya no baja la media') : '';
+      mostrar(lim,'Media '+Math.round(media)+' km/h'+(lim?' / '+lim:''),'quedan ~'+resta.toFixed(1).replace('.',',')+' km'+txtSeg,nivel);
+      /* un solo aviso por episodio de exceso (se rearma al salir de él), no cada 25 s */
+      if(nivel===2&&!act.avisado){ act.avisado=true; ultReduzca=ahora; if(window.__voz){ try{ __voz.radar(0,lim,true,true); }catch(e){} } }
+      return {media:Math.round(media),km:act.km,nivel,segura:Math.floor(segura),avisado:!!act.avisado};
     }
     if(finMostrado&&ahora-finMostrado<9000) return null;
     if(finMostrado&&ahora-finMostrado>=9000){ finMostrado=0; ocultar(); }
