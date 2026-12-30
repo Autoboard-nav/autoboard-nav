@@ -1,0 +1,33 @@
+name: Radares y límites de Bizkaia (OpenStreetMap)
+# Cada domingo (y a mano con «Run workflow») consulta Overpass, saca las cámaras con su límite y dirección, los tramos de velocidad media
+# y las vías con límite de velocidad de Bizkaia, y los publica en la rama «datos-radares».
+# Rama propia (como datos-campos): «datos» la reescribe el workflow de incidencias cada 10 min y borraría estos ficheros.
+# Se leerán de https://raw.githubusercontent.com/Autoboard-nav/autoboard-nav/datos-radares/radares_osm.json y .../limites_osm.json
+on:
+  schedule:
+    - cron: '43 3 * * 0'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: radares-osm
+  cancel-in-progress: true
+jobs:
+  datos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Descargar y convertir
+        run: python3 scripts/radares_osm.py out
+        env:
+          PYTHONUNBUFFERED: '1'
+      - name: Publicar en la rama datos-radares
+        run: |
+          cd out
+          git init -q -b datos-radares
+          git config user.name "radares-bot"
+          git config user.email "noreply@github.com"
+          git add radares_osm.json limites_osm.json
+          git commit -q -m "Radares y límites $(date -u +%F)"
+          git push -q --force "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" datos-radares
