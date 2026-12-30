@@ -239,6 +239,9 @@ body.modo-navegacion #minihud{display:flex}
 #minihud .vel{color:#fff;font-weight:900;letter-spacing:-1px}
 #minihud .limite{position:absolute;right:-19px;top:50%;transform:translateY(-50%);width:38px;height:38px;box-sizing:border-box;border-radius:50%;background:#ffffff;border:4px solid #d32f2f;display:flex;align-items:center;justify-content:center;font:800 16px/1 system-ui,sans-serif;color:#000;box-shadow:0 2px 6px rgba(0,0,0,.4)}
 #minihud .limite.oculto{display:none}
+@keyframes excParp{0%,49%{background:#fff;color:#111}50%,100%{background:#d32f2f;color:#fff}}
+#minihud .limite.exceso{animation:excParp .7s linear infinite}
+#minihud.exceso .vel{color:#ff5252}
 
 /* ========== FLECHA COCHE FIJA EN PANTALLA (65% desde arriba) ========== */
 #cocheFijo{
@@ -621,6 +624,7 @@ body.noche #radEd .chip{background:#2d353d;border-color:#3a434c;color:#e8edf2} b
   <div id="radEdInfo" style="font-size:11px;opacity:.8;padding:2px 14px"></div>
   <button class="ajuste" id="btnRadReset">↩️ Restablecer radares editados</button>
   <div style="font-size:11px;color:#8d99a5;padding:2px 6px 8px;line-height:1.4">Radares: DGT, Servei Català de Trànsit, Gobierno Vasco, Navarra, Madrid, Salamanca, Donostia y © OpenStreetMap contributors (ODbL 1.0), vía <a href="https://github.com/GeiserX/radares-anunciados-ha" target="_blank" rel="noopener" style="color:#6db3f2">Radares Anunciados</a>.</div>
+  <button class="ajuste on" id="btnExceso">⚠️ Aviso de exceso de velocidad: 5 km/h</button>
   <button class="ajuste on" id="btnTramos">📏 Radares de tramo (media): ON</button>
   <button class="ajuste on" id="btnSugerido">🕘 Destino sugerido: ON</button>
   <button class="ajuste on" id="btnFotosCarriles">🖼️ Fotos de carriles bajo los carteles: ON</button>
@@ -8120,6 +8124,43 @@ window.__sol=(function(){
 })();
 </script>
 <script>
+/* ===== Aviso de exceso de velocidad sobre el límite de la vía (idea de Horizon Nav, reimplementada: nada copiado).
+   · Hay exceso si v > límite + tolerancia (ajuste: OFF / 3 / 5 / 10 km/h) y v > 14,4 km/h. Sin límite conocido no se avisa nunca.
+   · UN pitido al pasarte; se rearma al volver a v ≤ límite o al cambiar el límite; mínimo 9 s entre pitidos.
+   · La señal del límite parpadea con un margen propio (10 km/h en ciudad ≤60, 15 fuera) y con histéresis: se enciende en
+     lim+margen y no se apaga hasta lim+margen−1,8 km/h, para que no titile en el borde. ===== */
+window.__exceso=(function(){
+  const rd=(k,d)=>{ try{ const v=localStorage.getItem(k); return v===null?d:v; }catch(e){ return d; } }, wr=(k,v)=>{ try{ localStorage.setItem(k,v); }catch(e){} };
+  const OPC=[0,3,5,10]; let tol=parseInt(rd('exc_tol','5'),10); if(!OPC.includes(tol)) tol=5;
+  let armado=true, limPit=0, ultPit=0, parp=false;
+  function margen(lim){ return lim<=60 ? 10 : 15; }
+  /* Un paso: devuelve {sobre, pitar, parpadeo}. Puro salvo el estado de rearme: se prueba con un reloj falso. */
+  function paso(v,lim,ahora){
+    const valido = lim>0 && v>14.4;
+    if(!(lim>0) || v<=lim || lim!==limPit){ armado=true; limPit=lim>0?lim:0; }
+    const sobre = tol>0 && valido && v>lim+tol;
+    let pitar=false;
+    if(sobre && armado && ahora-ultPit>9000){ armado=false; ultPit=ahora; pitar=true; }
+    const m=margen(lim||0);
+    parp = tol>0 && valido && (parp ? v>lim+m-1.8 : v>lim+m);
+    return {sobre,pitar,parpadeo:parp};
+  }
+  function aplicar(r){
+    const l=document.getElementById('hudLimite'), h=document.getElementById('minihud');
+    if(l) l.classList.toggle('exceso',!!r.parpadeo);
+    if(h) h.classList.toggle('exceso',!!r.sobre);
+    if(r.pitar && window.__voz){ try{ __voz.exceso(); }catch(e){} }
+  }
+  setInterval(()=>{ try{
+    if(typeof speedKmh==='undefined'||typeof limiteVelocidadVia==='undefined') return;
+    if(!document.body.classList.contains('modo-navegacion')){ aplicar({sobre:false,pitar:false,parpadeo:false}); return; }
+    aplicar(paso(speedKmh,limiteVelocidadVia,Date.now()));
+  }catch(e){} },500);
+  const b=document.getElementById('btnExceso'); const t=()=>{ if(b){ b.textContent='⚠️ Aviso de exceso de velocidad: '+(tol?tol+' km/h':'OFF'); b.classList.toggle('on',tol>0); } };
+  if(b) b.onclick=()=>{ tol=OPC[(OPC.indexOf(tol)+1)%OPC.length]; wr('exc_tol',String(tol)); t(); if(!tol) aplicar({sobre:false,pitar:false,parpadeo:false}); }; t();
+  return {paso,tol:()=>tol,set:v=>{ tol=v; }};
+})();
+
 /* Radares de tramo (velocidad media) desde OpenStreetMap: relaciones type=enforcement + enforcement=average_speed (members from / to).
    Se descargan alrededor de tu posición (25 km), se guardan en el móvil y se miden con el GPS: entrada a <70 m del inicio mirando hacia el fin, media = km recorridos / tiempo, fin a <80 m del final. */
 window.__tramos=(function(){
@@ -8387,7 +8428,9 @@ window.__CLIPS_VOZ.radar='SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLjE2LjEwMAAAAAAAAA
     if(v) v.textContent='🔉 Volumen avisos: '+Math.round(VOLS[vi]*100)+' %';
     const r=document.getElementById('btnVozRadar'); if(r) r.textContent='📡 Aviso de radar: '+RADAR_TXT[rmodo];
   }
-  window.__voz={ paso, radar, nuevaRuta, parar, decir, estado:()=>({on,modo,voz:voz&&voz.name,synth:!!synth}), _desbloquear:desbloquear };
+  /* Exceso sobre el límite de la vía: doble zumbido grave, claramente distinto del pitido de radar (que es agudo) */
+  function exceso(){ if(!on) return; tono(330,0,0.2,1,'square'); tono(330,0.3,0.2,1,'square'); }
+  window.__voz={ paso, radar, nuevaRuta, parar, decir, exceso, estado:()=>({on,modo,voz:voz&&voz.name,synth:!!synth}), _desbloquear:desbloquear };
   const b=document.getElementById('btnVoz'), v=document.getElementById('btnVozVol');
   if(b) b.onclick=()=>{ modo=(modo+1)%3; on=modo>0; try{ localStorage.setItem('voz_modo',String(modo)); }catch(e){} desbloquear(); elegirVoz(); ui(); if(on){ pitidoAviso(); if(modo===2) decir('Voz activada',true,['vozon']); } else parar(); };
   const br=document.getElementById('btnVozRadar');
