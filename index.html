@@ -1634,7 +1634,7 @@ function calcularSenalesDeRuta(){
       for(const q of a){
         const px=q.lo*mx, py=q.la*my0, t=L2?Math.max(0,Math.min(1,((px-ax)*dx+(py-ay)*dy)/L2)):0, d=Math.hypot(px-(ax+t*dx),py-(ay+t*dy));
         if(d>SENALES_RUTA_M) continue;
-        const o=mejor.get(q.idx); if(!o||d<o.d) mejor.set(q.idx,{idx:q.idx,ic:q.ic,la:q.la,lo:q.lo,d,s:routeCumDist[i]+t*Math.sqrt(L2)});
+        const o=mejor.get(q.idx); if(!o||d<o.d) mejor.set(q.idx,{idx:q.idx,ic:q.ic,la:q.la,lo:q.lo,d,seg:i,s:routeCumDist[i]+t*Math.sqrt(L2)});
       }
     }
   }
@@ -1661,7 +1661,8 @@ try{ __senAvisoOn=localStorage.getItem('sen_aviso')!=='0'; }catch(e){}
 function tickSenales(){
   try{
     if(!map.getLayer('senales')) return;
-    if(routeCoordsLL!==__senalesRutaRef){ __senPit=new Set(); __senCur=null; __senGone=-Infinity; calcularSenalesDeRuta(); }
+    if(routeCoordsLL!==__senalesRutaRef){ __senPit=new Set(); __senCur=null; __senGone=-Infinity; calcularSenalesDeRuta(); __senDir.nueva(); }
+    { const rr=rangoSenales(); __senDir.tick(rr.s===null?0:rr.s); }
     const r=rangoSenales(), sig=r.ids.join(',');
     if(sig!==__senSig){ __senSig=sig; __senalesRutaIds=r.ids; actualizarFiltroSenales(true); }
     const pill=document.getElementById('pillSenal'); if(!pill) return;
@@ -1682,6 +1683,71 @@ function tickSenales(){
     if(stop && d<=Math.max(80,v*6) && !__senPit.has(i.idx)){ __senPit.add(i.idx); if(window.__voz){ try{ __voz.senal(); }catch(e){} } }
   }catch(e){}
 }
+/* ===== Dirección de las señales (idea de Horizon, reescrita): ¿esta señal es para MÍ o para quien viene por la calle lateral?
+   Se piden a Overpass, por tramos de 3 km por delante del coche, los nodos STOP/CEDA a ≤20 m de la ruta y las vías que los contienen.
+   Rumbo de la ruta en la señal frente al rumbo de la vía en ese nodo:
+     · a <40° (vas en el sentido de los nodos de la vía): vale, salvo direction=backward
+     · a >140° (vas contra él): vale, salvo direction=forward
+     · entre 40° y 140°: es de una calle que cruza → se descarta
+     · nodo de cruce (2+ vías) sin direction ni stop=all: no se sabe de cuál es → se descarta
+   Si Overpass no contesta, o la señal no aparece en OSM, o no hay geometría de la vía, la señal se CONSERVA (como hasta ahora). ===== */
+function decidirSenalDir(rumboRuta,tags,vias){
+  /* vias: [rumbo de cada vía en el nodo, en el orden de sus nodos]; true = conservar */
+  if(!vias.length) return true;
+  const dir=String((tags&&tags.direction)||'').toLowerCase(), todos=tags&&tags.stop==='all';
+  const dif=b=>Math.abs(((rumboRuta-b+540)%360)-180);
+  if(vias.length>=2&&!dir&&!todos) return false;
+  if(dir==='both'||todos) return vias.some(b=>{ const d=dif(b); return d<40||d>140; });
+  let mejor=null; for(const b of vias){ const d=dif(b), m=Math.min(d,180-d); if(!mejor||m<mejor.m) mejor={d,m}; }
+  if(mejor.d<40) return dir!=='backward';
+  if(mejor.d>140) return dir!=='forward';
+  return false;
+}
+const __senDir=(function(){
+  const VENT=3000, ADEL=1500; let pedidos=new Set(), fallos=new Map(), clave='', desc=new Set();
+  const rad=Math.PI/180, brg=(a,b)=>{ const dl=(b.lon-a.lon)*rad, y=Math.sin(dl)*Math.cos(b.lat*rad), x=Math.cos(a.lat*rad)*Math.sin(b.lat*rad)-Math.sin(a.lat*rad)*Math.cos(b.lat*rad)*Math.cos(dl); return (Math.atan2(y,x)/rad+360)%360; };
+  const dm=(la1,lo1,la2,lo2)=>Math.hypot((la2-la1)*110540,(lo2-lo1)*111320*Math.cos(la1*rad));
+  function nueva(){ pedidos=new Set(); fallos=new Map(); desc=new Set(); clave=routeCoordsLL.length+'|'+(routeCoordsLL[0]||[]).map(v=>v.toFixed(4)).join(',')+'|'+routeCumDist[routeCumDist.length-1]; }
+  function aplicar(j,k0,k1){
+    const nodos=[], vias=[];
+    for(const e of (j&&j.elements)||[]){ if(e.type==='node'&&e.tags) nodos.push(e); else if(e.type==='way'&&Array.isArray(e.nodes)&&Array.isArray(e.geometry)) vias.push(e); }
+    let quitar=0;
+    for(const o of __senInfo){
+      if(o.s<k0||o.s>=k1||desc.has(o.idx)) continue;
+      let nd=null,bd=4; for(const n of nodos){ const d=dm(o.la,o.lo,n.lat,n.lon); if(d<bd){ bd=d; nd=n; } }
+      if(!nd) continue;                                   /* no está en OSM: se conserva */
+      const A=routeCoordsLL[o.seg], B=routeCoordsLL[o.seg+1]; if(!A||!B) continue;
+      const rumbo=brg({lat:A[0],lon:A[1]},{lat:B[0],lon:B[1]});
+      const rb=[]; for(const w of vias){ const k=w.nodes.indexOf(nd.id); if(k<0) continue; const g=w.geometry, c=g[k]; if(!c) continue;
+        const sig=g[k+1], ant=g[k-1]; if(sig) rb.push(brg(c,sig)); else if(ant) rb.push(brg(ant,c)); }
+      if(!decidirSenalDir(rumbo,nd.tags,rb)){ desc.add(o.idx); quitar++; }
+    }
+    if(quitar){ __senInfo=__senInfo.filter(o=>!desc.has(o.idx)); __senSig='#'; }
+    return quitar;
+  }
+  async function pedir(c){
+    const k0=c*VENT, k1=k0+VENT;
+    const hay=__senInfo.some(o=>o.s>=k0&&o.s<k1); if(!hay){ pedidos.add(c); return; }
+    pedidos.add(c);
+    const pts=[]; let ult=-1e9;
+    for(let i=0;i<routeCoordsLL.length;i++){ const s=routeCumDist[i]; if(s<k0-30||s>k1+30) continue; if(s-ult>=60){ pts.push(routeCoordsLL[i][0].toFixed(5),routeCoordsLL[i][1].toFixed(5)); ult=s; } }
+    if(pts.length<4){ return; }
+    const q='[out:json][timeout:20];node(around:20,'+pts.join(',')+')[highway~"^(stop|give_way)$"]->.s;way(bn.s)[highway]->.w;.s out body;.w out body geom;';
+    const la=+pts[0], lo=+pts[1];
+    let j=null; try{ j=await window.__overpass.consultar(q,{k:'sdir|'+clave+'|'+c,la,lo,silencio:true}); }catch(e){ j=null; }
+    if(j&&j.elements){ aplicar(j,k0,k1); }
+    else{ const n=(fallos.get(c)||0)+1; fallos.set(c,n); if(n<=3){ pedidos.delete(c); fallos.set('t'+c,Date.now()+20000); } }
+  }
+  function tick(sCoche){
+    if(!window.__overpass||!__senInfo.length||!senalesOn||!__senAvisoOn) return;
+    const ahora=Date.now(), fin=Math.floor((sCoche+ADEL)/VENT);
+    for(let c=Math.max(0,Math.floor(sCoche/VENT)-0);c<=fin;c++){
+      if(pedidos.has(c)) continue; const t=fallos.get('t'+c); if(t&&ahora<t) continue;
+      pedir(c);
+    }
+  }
+  return {nueva,tick,aplicar,descartadas:()=>Array.from(desc),pedidos:()=>Array.from(pedidos)};
+})();
 setInterval(tickSenales,500);
 (function(){ const b=document.getElementById('btnSenalAviso'); if(!b) return;
   const t=()=>{ b.textContent='🛑 Aviso de STOP y Ceda (cifra y pitido): '+(__senAvisoOn?'ON':'OFF'); b.classList.toggle('on',__senAvisoOn); };
