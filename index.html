@@ -7319,7 +7319,8 @@ window.__carg=(function(){
   /* Opciones que quedan FIJAS en ON (ya no aparecen en Ajustes): el botón sigue existiendo, oculto, porque otros módulos (Modo limpio, Banco de pruebas) lo usan.
      Si por un valor guardado antiguo alguna arrancara en OFF, se enciende sola una vez al arrancar. */
   const FIJOS='btnRelAgua btnRelPuente btnAspAceras btnAspBorde btnEstSol btnEstLuz btnEstVias btnWake'.split(' ');
-  const fuerzaOn=()=>{ for(const id of FIJOS){ const b=document.getElementById(id); if(b&&/:\s*OFF\b/i.test(b.textContent)) try{ b.click(); }catch(e){} } };
+  /* con el Modo limpio activo no se fuerza nada: ese modo apaga algunas a propósito */
+  const fuerzaOn=()=>{ try{ if(localStorage.getItem('limpio_on')==='1') return; }catch(e){} for(const id of FIJOS){ const b=document.getElementById(id); if(b&&/:\s*OFF\b/i.test(b.textContent)) try{ b.click(); }catch(e){} } };
   setTimeout(fuerzaOn,3000); setTimeout(fuerzaOn,9000);
   for(const k in SUBS){
     const body=cuerpos[k]; if(!body) continue; const kids=Array.from(body.children), por={};
