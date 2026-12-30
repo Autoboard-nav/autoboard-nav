@@ -5254,7 +5254,7 @@ function __selfTest(){
 let modoMapa=(()=>{ try{ return localStorage.getItem('modo_mapa')||'auto'; }catch(e){ return 'auto'; } })();
 const NOCHE={ bg:'#151a20', agua:'#172a3d', aguaL:'#213041', suelo:'#1b2320', edif:'#212831', via:'#313943', txt:'#9aa5b1', halo:'#151a20', extr:'#434d59' };
 /* v211: paleta de DÍA con más contraste (nivel «medio» elegido): vías y bordes más oscuros que el suelo, edificios más marcados */
-const DIA={ bg:'#e2e6eb', suelo:'#dde2e7', edif:'#bcc4cd', via:'#d2d8df', viaB:'#b4bcc6', extr:'#98a3b1', extrO:0.7 };
+const DIA={ bg:'#e2e6eb', suelo:'#dde2e7', edif:'#bcc4cd', via:'#d2d8df', viaB:'#b4bcc6', extr:'#98a3b1', extrO:0.65 };
 const __origPaint={};
 function alturaSolar(lat,lon,d){
   const rad=Math.PI/180;
@@ -5284,7 +5284,7 @@ function pintarMapaNoche(n){
     if(l.type==='background'){ sp(id,'background-color',n?NOCHE.bg:DIA.bg); continue; }
     if(id==='ruta-halo'||id==='ruta-alt-halo'||id==='ruta-oferta-halo'){ sp(id,'line-color',n?'#0c1015':'#ffffff'); continue; }
     if(id==='ruta-hecha'){ sp(id,'line-color',n?'#48525d':'#aeb6bf'); continue; }
-    if(id==='3d-buildings'){ sp(id,'fill-extrusion-color',n?NOCHE.extr:DIA.extr); sp(id,'fill-extrusion-opacity',n?0.7:DIA.extrO); continue; }
+    if(id==='3d-buildings'){ sp(id,'fill-extrusion-color',n?NOCHE.extr:DIA.extr); sp(id,'fill-extrusion-opacity',n?0.65:DIA.extrO); continue; }
     if(id==='hitos-ext'){ sp(id,'fill-extrusion-color',colorHitos(n)); continue; }
     if(id==='fut-franjas'){ sp(id,'fill-opacity',n?0.6:0.95); continue; }
     if(l.type==='symbol' && l.layout && l.layout['text-field']){
@@ -8072,8 +8072,8 @@ window.__estetica=(function(){
       try{ map.setLight((window.__limpioOn&&!n)?LUZ_LIMPIO:(cfg.luz?(n?LUZ_NOCHE:luzDia()):LUZ_ORIG)); }catch(e){}
       if(map.getLayer('3d-buildings')){
         if(window.__limpioOn){ sp('3d-buildings','fill-extrusion-color',n?NOCHE.extr:'#ffffff'); sp('3d-buildings','fill-extrusion-opacity',OPAC_LIMPIO); sp('3d-buildings','fill-extrusion-vertical-gradient',false); }   /* modo limpio: edificios blancos (el lateral sale gris por la luz), un solo color */
-        else if(cfg.luz&&!n){ sp('3d-buildings','fill-extrusion-color',RAMPA_DIA); sp('3d-buildings','fill-extrusion-opacity',0.75); sp('3d-buildings','fill-extrusion-vertical-gradient',true); }
-        else { sp('3d-buildings','fill-extrusion-color',n?NOCHE.extr:DIA.extr); sp('3d-buildings','fill-extrusion-opacity',n?0.7:DIA.extrO); sp('3d-buildings','fill-extrusion-vertical-gradient',true); }
+        else if(cfg.luz&&!n){ sp('3d-buildings','fill-extrusion-color',RAMPA_DIA); sp('3d-buildings','fill-extrusion-opacity',0.65); sp('3d-buildings','fill-extrusion-vertical-gradient',true); }
+        else { sp('3d-buildings','fill-extrusion-color',n?NOCHE.extr:DIA.extr); sp('3d-buildings','fill-extrusion-opacity',n?0.65:DIA.extrO); sp('3d-buildings','fill-extrusion-vertical-gradient',true); }
       }
       if(cfg.vias){
         for(const l of capasVia()){
