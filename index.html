@@ -628,7 +628,7 @@ body.noche #radEd .chip{background:#2d353d;border-color:#3a434c;color:#e8edf2} b
   <button class="ajuste" id="btnRadReset">↩️ Restablecer radares editados</button>
   <div style="font-size:11px;color:#8d99a5;padding:2px 6px 8px;line-height:1.4">Radares: DGT, Servei Català de Trànsit, Gobierno Vasco, Navarra, Madrid, Salamanca, Donostia y © OpenStreetMap contributors (ODbL 1.0), vía <a href="https://github.com/GeiserX/radares-anunciados-ha" target="_blank" rel="noopener" style="color:#6db3f2">Radares Anunciados</a>.</div>
   <button class="ajuste on" id="btnExceso">⚠️ Aviso de exceso de velocidad: 5 km/h</button>
-  <button class="ajuste on" id="btnSenalAviso">🛑 Aviso de STOP y Ceda (cifra y pitido): ON</button>
+  <button class="ajuste on" id="btnSenalAviso">🛑 Aviso de STOP (cifra y pitido): ON</button>
   <button class="ajuste on" id="btnTramos">📏 Radares de tramo (media): ON</button>
   <button class="ajuste on" id="btnSugerido">🕘 Destino sugerido: ON</button>
   <button class="ajuste on" id="btnFotosCarriles">🖼️ Fotos de carriles bajo los carteles: ON</button>
@@ -1611,7 +1611,7 @@ async function cargarRadares(){
 /* Solo se dibujan las señales CERCANAS al centro de la cámara. Con la inclinación de navegación (74°) un mapa
    sin límite enseña todas las señales hasta el horizonte (cientos de STOP a la vez). Radio según el zoom. */
 let __senalesFiltro={la:NaN,lo:NaN,r:0}, __senalesPts=[], __senalesRutaRef=null, __senalesRutaIds=null;
-const SENALES_RUTA_M=18;   /* con ruta, STOP y CEDA solo si están a ≤18 m de ella (no los de calles sueltas) */
+const SENALES_RUTA_M=18;   /* con ruta, solo avisa el STOP (el Ceda se quitó a petición; su icono tampoco sale ya en la ruta); antes STOP y CEDA solo si están a ≤18 m de ella (no los de calles sueltas) */
 /* Índices de STOP/CEDA a ≤SENALES_RUTA_M de la ruta actual (rejilla de 40 m: coste despreciable) */
 /* v-señales: cada STOP/CEDA a ≤SENALES_RUTA_M de la ruta, con su METRO DE RUTA (__senInfo, ordenado). Los duplicados del mismo tipo a <6 m se
    quedan en uno. Después solo se dibujan las que están en rango por delante (rangoSenales) y se avisa de la próxima (tickSenales). */
@@ -1622,7 +1622,7 @@ function calcularSenalesDeRuta(){
   const cel=40, mx0=111320*Math.cos(43.25*Math.PI/180), my0=110540;
   const key=(la,lo)=>Math.floor((lo*mx0)/cel)+','+Math.floor((la*my0)/cel);
   const grid=new Map();
-  for(const q of __senalesPts){ if(q.ic!=='senal-stop'&&q.ic!=='senal-ceda') continue; const k=key(q.la,q.lo); let a=grid.get(k); if(!a){a=[];grid.set(k,a);} a.push(q); }
+  for(const q of __senalesPts){ if(q.ic!=='senal-stop') continue; const k=key(q.la,q.lo); let a=grid.get(k); if(!a){a=[];grid.set(k,a);} a.push(q); }
   const mejor=new Map();
   for(let i=0;i<routeCoordsLL.length-1;i++){
     const A=routeCoordsLL[i], B=routeCoordsLL[i+1];
@@ -1732,7 +1732,7 @@ const __senDir=(function(){
     const pts=[]; let ult=-1e9;
     for(let i=0;i<routeCoordsLL.length;i++){ const s=routeCumDist[i]; if(s<k0-30||s>k1+30) continue; if(s-ult>=60){ pts.push(routeCoordsLL[i][0].toFixed(5),routeCoordsLL[i][1].toFixed(5)); ult=s; } }
     if(pts.length<4){ return; }
-    const q='[out:json][timeout:20];node(around:20,'+pts.join(',')+')[highway~"^(stop|give_way)$"]->.s;way(bn.s)[highway]->.w;.s out body;.w out body geom;';
+    const q='[out:json][timeout:20];node(around:20,'+pts.join(',')+')[highway=stop]->.s;way(bn.s)[highway]->.w;.s out body;.w out body geom;';
     const la=+pts[0], lo=+pts[1];
     let j=null; try{ j=await window.__overpass.consultar(q,{k:'sdir|'+clave+'|'+c,la,lo,silencio:true}); }catch(e){ j=null; }
     if(j&&j.elements){ aplicar(j,k0,k1); }
@@ -1750,7 +1750,7 @@ const __senDir=(function(){
 })();
 setInterval(tickSenales,500);
 (function(){ const b=document.getElementById('btnSenalAviso'); if(!b) return;
-  const t=()=>{ b.textContent='🛑 Aviso de STOP y Ceda (cifra y pitido): '+(__senAvisoOn?'ON':'OFF'); b.classList.toggle('on',__senAvisoOn); };
+  const t=()=>{ b.textContent='🛑 Aviso de STOP (cifra y pitido): '+(__senAvisoOn?'ON':'OFF'); b.classList.toggle('on',__senAvisoOn); };
   b.onclick=()=>{ __senAvisoOn=!__senAvisoOn; try{ localStorage.setItem('sen_aviso',__senAvisoOn?'1':'0'); }catch(e){} t(); tickSenales(); }; t(); })();
 function actualizarFiltroSenales(forzar){
   if(!map.getLayer('senales')) return;
