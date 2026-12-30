@@ -1830,12 +1830,45 @@ function radarEnRuta(lat,lon,sCoche){
 /* Índice de radares SOBRE la ruta (una vez por ruta y por conjunto de radares): para cada radar a ≤RADAR_RUTA_LAT_M de la ruta, su metro de ruta.
    Después, en cada fix solo se mira el primero por delante (búsqueda binaria), en vez de recorrer todos los radares cercanos y la ruta. */
 let __radIdx={ref:null,arr:null,lista:[]}, __radAvisados=new Set(), __radCerca=new Set();
+/* ===== Dirección de los radares (idea de Horizon, reescrita): los radares que no son de tu sentido no avisan =====
+   OpenStreetMap trae el rumbo de unos 60 de cada 100 radares (workflow «radares-osm», rama datos-radares). Aquí se cruza con nuestra base por
+   proximidad (≤30 m) y, al montar los radares de la ruta, se descartan los que apuntan de lado (calle lateral) o al revés (otra calzada).
+   En España el rumbo se suele poner como «hacia dónde va el tráfico que controla», así que solo vale el que va en tu sentido (≤75°).
+   Los que no traen rumbo siguen avisando siempre. Sin datos (sin red) no cambia nada. */
+window.__radOsm=(function(){
+  const URL='https://raw.githubusercontent.com/Autoboard-nav/autoboard-nav/datos-radares/radares_osm.json', K='radosm_cache', DIAS=7*864e5;
+  let pts=[], ver=0;
+  function poner(d){ try{ pts=(d&&d.r||[]).filter(r=>r[3]>=0).map(r=>({la:r[0],lo:r[1],dir:r[3]})); ver++; }catch(e){} }
+  function cargar(){
+    try{ const c=JSON.parse(localStorage.getItem(K)||'null'); if(c&&c.d){ poner(c.d); if(Date.now()-c.t<DIAS) return; } }catch(e){}
+    fetch(URL,{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{ if(d&&d.r){ poner(d); try{ localStorage.setItem(K,JSON.stringify({t:Date.now(),d:{r:d.r.filter(r=>r[3]>=0)}})); }catch(e){} } }).catch(()=>{});
+  }
+  /* a cada radar de nuestra base le pone .dir (grados) si hay uno de OSM con rumbo a ≤30 m */
+  function anotar(arr){
+    if(!pts.length) return;
+    const mx=111320*Math.cos(43.25*Math.PI/180), my=110540;
+    for(const rd of arr){
+      if(rd.__dv===ver) continue; rd.__dv=ver; rd.dir=undefined;
+      let mejor=900;
+      for(const p of pts){ const dx=(p.lo-rd.lon)*mx; if(dx>30||dx<-30) continue; const dy=(p.la-rd.lat)*my; if(dy>30||dy<-30) continue; const d=dx*dx+dy*dy; if(d<mejor){ mejor=d; rd.dir=p.dir; } }
+    }
+  }
+  /* ¿este radar (con rumbo) controla a quien circula con rumbo «heading»? true si no hay rumbo */
+  function esMio(rd,heading){
+    if(rd.dir===undefined||rd.dir===null||!(rd.dir>=0)) return true;
+    const off=Math.abs(((rd.dir-heading)%360+540)%360-180);
+    return off<=75;
+  }
+  setTimeout(cargar,2500);
+  return {anotar,esMio,ver:()=>ver,cargar,_poner:poner};
+})();
 function indiceRadaresRuta(){
-  if(__radIdx.ref===routeCoordsLL && __radIdx.arr===radaresCargados) return __radIdx.lista;
+  if(__radIdx.ref===routeCoordsLL && __radIdx.arr===radaresCargados && __radIdx.v===__radOsm.ver()) return __radIdx.lista;
   __radAvisados=new Set(); __radCerca=new Set();
   const n=routeCoordsLL.length, lista=[];
-  __radIdx={ref:routeCoordsLL,arr:radaresCargados,lista};
+  __radIdx={ref:routeCoordsLL,arr:radaresCargados,lista,v:__radOsm.ver()};
   if(n<2||routeCumDist.length!==n||!radaresCargados.length) return lista;
+  try{ __radOsm.anotar(radaresCargados); }catch(e){}
   const cel=50, mx0=111320*Math.cos(43.25*Math.PI/180), my0=110540, key=(la,lo)=>Math.floor(lo*mx0/cel)+','+Math.floor(la*my0/cel);
   const grid=new Map();
   for(const rd of radaresCargados){ const k=key(rd.lat,rd.lon); let a=grid.get(k); if(!a){a=[];grid.set(k,a);} a.push(rd); }
@@ -1850,6 +1883,7 @@ function indiceRadaresRuta(){
       for(const rd of a){
         const px=rd.lon*mx, py=rd.lat*my0, t=L2?Math.max(0,Math.min(1,((px-ax)*dx+(py-ay)*dy)/L2)):0, d=Math.hypot(px-(ax+t*dx),py-(ay+t*dy));
         if(d>RADAR_RUTA_LAT_M) continue;
+        if(rd.dir!==undefined && !__radOsm.esMio(rd,bearing(A,B))) continue;   /* radar de otra calzada o de una calle lateral */
         const o=mejor.get(rd); if(!o||d<o.d) mejor.set(rd,{rd,d,s:routeCumDist[i]+t*Math.sqrt(L2)});
       }
     }
