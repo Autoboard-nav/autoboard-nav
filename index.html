@@ -1083,6 +1083,7 @@ const CAM = {
   TAU_VEL_ZOOM:2.5,       /* velocidad MUY suavizada para el zoom de crucero: el ruido de velocidad no "respira" el zoom */
   CORR_MAX_MS:40,         /* velocidad máx. (m/s) a la que se desliza una corrección grande de posición */
   /* --- extrapolación entre fixes GPS --- */
+  LATENCIA_EXTRA_S:0.10,  /* retraso propio filtro→pantalla que se suma a la edad del fix (Horizon usa 0,25 en nativo; aquí prudente). ?lat=0 desactiva todo; ?latx=0.25 cambia este extra (también localStorage lat_gps / lat_extra) */
   EXTRAP_FULL_S:3.0,      /* segundos extrapolando a velocidad completa */
   EXTRAP_DECAY_S:3.0,     /* y luego frenada gradual hasta 0 (pérdida de GPS: la cámara se detiene, no salta) */
   SNAP_JUMP_M:150,        /* corrección GPS mayor que esto → salto directo en vez de deslizar */
@@ -3042,10 +3043,12 @@ function onFix(pos){
   }
 
   /* Alimentar el estimador de posición (NO se mueve la cámara aquí: lo hace bucleSeguimiento cada frame) */
-  alimentarEstimador(posCoche, v, snapRuta);
+  const lateFix=latenciaFix(pos.timestamp||Date.now(), v, simulando||simArrancando);
+  window.__latGps=lateFix;
+  alimentarEstimador(posCoche, v, snapRuta, lateFix);
   if(!camActual.inited){
     reiniciarCamaraEn(posCoche[0], posCoche[1], heading);
-    alimentarEstimador(posCoche, v, snapRuta);
+    alimentarEstimador(posCoche, v, snapRuta, lateFix);
   }
 
   document.getElementById('g2').textContent=Math.round(speedKmh)+' km/h';
@@ -3070,7 +3073,7 @@ function ocultarHUD(){const vel=document.getElementById('hudVel');if(vel) vel.te
      rumbo / zoom / pitch objetivo y aplica UN solo map.jumpTo() coordinado.
    · El coche es el <div id="cocheFijo"> fijo al 65 %: aquí no se toca; el mapa se mueve debajo.
    ========================================================================== */
-const est = { fixOk:false, fixT:0, frameT:0, lon:0, lat:0, v:0, hdg:0, s:null, onRoute:false,
+const est = { fixOk:false, late:0, fixT:0, frameT:0, lon:0, lat:0, v:0, hdg:0, s:null, onRoute:false,
               offLon:0, offLat:0, retorno:false, cur:[0,0,0,0,0], latTe:0, latTn:0, latE:0, latN:0 };
 let vSuave = 0, vZoom = 0;
 const man = { aprox:null, salida:null, estado:'CRUCERO' };
@@ -3151,7 +3154,7 @@ function distanciaExtrapolada(edad){
 }
 function predecirPosicion(ahora){
   const edad=Math.max(0,(ahora-est.fixT)/1000);
-  const d=distanciaExtrapolada(edad);
+  const d=distanciaExtrapolada(edad)+est.v*est.late*factorVel(edad);   /* + lo que ya había avanzado cuando llegó el fix */
   if(est.onRoute && est.s!==null){
     const s=est.s+d, p=puntoEnRuta(s,0);
     if(p) return { lon:p.lon, lat:p.lat, s:s, enRuta:true };
@@ -3166,7 +3169,20 @@ function tauOffset(){
   const m=Math.hypot(est.offLon*111320*Math.cos(est.lat*Math.PI/180), est.offLat*110540);
   return Math.max(base, m/CAM.CORR_MAX_MS);
 }
-function alimentarEstimador(posCoche,v,snap){
+/* Cuánto hace que se midió esta posición (el chip la entrega con retraso): se dibuja el coche donde está AHORA, no donde estaba entonces.
+   Reloj absurdo (fuera de 0..5 s) → 0. Se suaviza entre fixes para que no tiemble con el jitter de entrega. Sin efecto en simulación ni parado. */
+let __lateSm=0;
+const LAT_ON=(()=>{ try{ return !(/[?&]lat=0\b/.test(location.search)||localStorage.getItem('lat_gps')==='0'); }catch(e){ return true; } })();
+let LAT_EXTRA=CAM.LATENCIA_EXTRA_S;
+try{ const q=(location.search.match(/[?&]latx=([0-9.]+)/)||[])[1]||localStorage.getItem('lat_extra'); if(q!==null&&q!==undefined&&isFinite(+q)&&+q>=0&&+q<=1) LAT_EXTRA=+q; }catch(e){}
+function latenciaFix(timestampMs,v,sim,ahoraMs){
+  if(!LAT_ON||sim||!(v>1)){ __lateSm=0; return 0; }
+  const ms=(ahoraMs===undefined?Date.now():ahoraMs)-timestampMs;
+  const raw=(ms>=0&&ms<=5000)?Math.min(ms/1000,1.5):0;
+  __lateSm=__lateSm>0?__lateSm*0.6+raw*0.4:raw;
+  return __lateSm+LAT_EXTRA;
+}
+function alimentarEstimador(posCoche,v,snap,late){
   const ahora=performance.now();
   /* Continuidad: lo que se ve ahora = nueva posición + offset, que luego se desvanece con TAU_CENTER.
      Así la corrección de cada fix GPS se absorbe sin salto y sin retraso en régimen estable. */
@@ -3187,10 +3203,13 @@ function alimentarEstimador(posCoche,v,snap){
   }
   est.offLon=ol; est.offLat=oa;
   if(window.__flu&&window.__flu.on) window.__flu.fix(ol,oa,posCoche[1],v);
-  est.fixOk=true; est.fixT=ahora;
+  est.fixOk=true; est.fixT=ahora; est.late=late||0;
   est.lon=posCoche[0]; est.lat=posCoche[1]; est.v=v; est.hdg=heading;
   est.onRoute=!!snap && routeCoordsLL.length>1;
   est.s=est.onRoute ? recorridoAhora([posCoche[1],posCoche[0]]) : null;
+  /* con latencia, el modelo nuevo ya dibuja el coche v·late POR DELANTE del fix en el instante en que llega: el offset de continuidad
+     se calcula contra ESA posición (si no, cada fix daría un salto de v·late) */
+  if(est.late>0){ const pn=predecirPosicion(ahora); est.offLon-=(pn.lon-posCoche[0]); est.offLat-=(pn.lat-posCoche[1]); }
 }
 /* Coloca cámara y estimador en un punto (inicio de GPS / simulación): único salto permitido */
 function reiniciarCamaraEn(lon,lat,rumbo){
@@ -3399,7 +3418,7 @@ function iniciarDiagCam(){
     camDiag.el.textContent='CAM '+fps.toFixed(0)+' fps · medio '+avg.toFixed(1)+' ms · max '+(camDiag.maxDt*1000).toFixed(0)+' ms\n'
       +'frames >25 ms: '+camDiag.lentos+' · >50 ms: '+camDiag.muyLentos+' · jumpTo/s: '+(camDiag.jumps/s).toFixed(0)+'\n'
       +'perspectiva '+(camDiag.fAut||0).toFixed(2)+' · zoom '+camActual.zoom.toFixed(2)+' · pitch '+camActual.pitch.toFixed(1)+'° · rumbo '+camActual.bearing.toFixed(0)+'° · '+man.estado+'\n'
-      +'GPS edad '+((performance.now()-est.fixT)/1000).toFixed(1)+' s · v '+(vSuave*3.6).toFixed(0)+' km/h · GPS crudo '+(Number.isFinite(camDiag.vCrudo)?(camDiag.vCrudo*3.6).toFixed(0):'null')+'\n'
+      +'GPS edad '+((performance.now()-est.fixT)/1000).toFixed(1)+' s (+'+est.late.toFixed(2)+' latencia) · v '+(vSuave*3.6).toFixed(0)+' km/h · GPS crudo '+(Number.isFinite(camDiag.vCrudo)?(camDiag.vCrudo*3.6).toFixed(0):'null')+'\n'
       +'ruta '+routeCoordsLL.length+' pts · onRoute '+est.onRoute+' · paso '+stepIdx+'/'+steps.length+' · libre '+camaraLibre+' · dest '+(ultimaRutaDestino?'sí':'no')+' · capa ruta '+(map.getLayer('ruta-base')?(map.getLayoutProperty('ruta-base','visibility')||'visible'):'NO');
     const rp=document.getElementById('rPitchNav'); if(rp) rp.textContent=Math.round(camActual.pitch)+'°';
     const rz=document.getElementById('rZoomNav'); if(rz) rz.textContent=camActual.zoom.toFixed(1);
