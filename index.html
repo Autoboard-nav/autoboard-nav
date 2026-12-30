@@ -7277,7 +7277,7 @@ window.__carg=(function(){
   +'#panelAjustes button.ajuste.accion::after{content:"›";font-size:22px;line-height:1;opacity:.6;margin-left:10px}'
   +'#panelAjustes button.ajuste.accion{display:flex;align-items:center;justify-content:space-between}'
   +'#panelAjustes .infoVer{font-size:11px;opacity:.65;padding:6px 4px}'
-  +'#panelAjustes #btnRelAgua,#panelAjustes #btnRelPuente,#panelAjustes #btnAspAceras,#panelAjustes #btnAspBorde,#panelAjustes #btnEstSol,#panelAjustes #btnEstLuz,#panelAjustes #btnEstVias,#panelAjustes #btnWake{display:none !important}'   /* opciones fijas en ON */
+  +'#panelAjustes #btnAspAceras,#panelAjustes #btnAspBorde,#panelAjustes #btnEstSol,#panelAjustes #btnEstLuz,#panelAjustes #btnEstVias,#panelAjustes #btnWake{display:none !important}'   /* opciones fijas en ON */
   +'#panelAjustes .sub{margin:0 0 6px}#panelAjustes .subH{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 14px;border-radius:10px;background:rgba(127,127,127,.12);border:2px solid rgba(127,127,127,.28);font-size:15px;font-weight:800;cursor:pointer;user-select:none;-webkit-user-select:none}'
   +'#panelAjustes .subH .n{font-size:12px;font-weight:700;opacity:.6;margin-left:6px}#panelAjustes .subH .chev{width:8px;height:8px;border-right:3px solid currentColor;border-bottom:3px solid currentColor;transform:rotate(-45deg);transition:transform .15s;opacity:.7}'
   +'#panelAjustes .sub.abierta>.subH{background:rgba(37,99,235,.16);border-color:#2563eb}#panelAjustes .sub.abierta>.subH .chev{transform:rotate(45deg)}'
@@ -7318,7 +7318,7 @@ window.__carg=(function(){
   };
   /* Opciones que quedan FIJAS en ON (ya no aparecen en Ajustes): el botón sigue existiendo, oculto, porque otros módulos (Modo limpio, Banco de pruebas) lo usan.
      Si por un valor guardado antiguo alguna arrancara en OFF, se enciende sola una vez al arrancar. */
-  const FIJOS='btnRelAgua btnRelPuente btnAspAceras btnAspBorde btnEstSol btnEstLuz btnEstVias btnWake'.split(' ');
+  const FIJOS='btnAspAceras btnAspBorde btnEstSol btnEstLuz btnEstVias btnWake'.split(' ');
   /* con el Modo limpio activo no se fuerza nada: ese modo apaga algunas a propósito */
   const fuerzaOn=()=>{ try{ if(localStorage.getItem('limpio_on')==='1') return; }catch(e){} for(const id of FIJOS){ const b=document.getElementById(id); if(b&&/:\s*OFF\b/i.test(b.textContent)) try{ b.click(); }catch(e){} } };
   setTimeout(fuerzaOn,3000); setTimeout(fuerzaOn,9000);
@@ -8028,10 +8028,10 @@ window.__estetica=(function(){
 /* ============ MODO LIMPIO Y FLUIDO (v193) ============
    Botón 🍃 sobre el de Ajustes. Al activarlo apaga de golpe los adornos (edificios con color, árboles, zonas verdes, agua suave, puentes, aceras,
    bordes, luces de noche, pasos de peatones, celebración, tiempo animado y parkings) y pinta los edificios opacos en un solo gris.
-   Se MANTIENEN: señales, semáforos, radares, obras, tráfico en ruta, flechas, carriles de autopista, cargadores y edificios singulares.
+   Se MANTIENEN: señales, semáforos, radares, obras, tráfico en ruta, flechas, carriles de autopista y cargadores. (Los edificios singulares también se apagan: costaban ~14 fps.)
    Antes de apagar guarda cómo estaba cada ajuste; al volver a pulsar lo restaura tal cual (no a valores de fábrica). */
 (function(){
-  const IDS=['btnAspBarrio','btnAspArboles','btnAspVerde','btnRelVerde','btnRelAgua','btnRelPuente','btnAspAceras','btnAspBorde','btnLuces','btnPasos','btnCelebracion','btnTiempo','btnParkOn'];
+  const IDS=['btnAspBarrio','btnAspArboles','btnAspVerde','btnRelVerde','btnRelAgua','btnRelPuente','btnAspAceras','btnAspBorde','btnLuces','btnPasos','btnHitos','btnCelebracion','btnTiempo','btnParkOn'];   /* btnHitos (edificios singulares): +14 fps según el banco de pruebas */
   const rd=(k,d)=>{ try{ const v=localStorage.getItem(k); return v===null?d:v; }catch(e){ return d; } };
   const wr=(k,v)=>{ try{ localStorage.setItem(k,v); }catch(e){} };
   const $=id=>document.getElementById(id);
