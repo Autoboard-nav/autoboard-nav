@@ -607,7 +607,6 @@ body.noche #radEd .chip{background:#2d353d;border-color:#3a434c;color:#e8edf2} b
   <button class="ajuste on" id="btnLuces">💡 Luces de noche: ON</button>
   <button class="ajuste on" id="btnCarriles">🛣️ Carriles autopista: ON</button>
   <button class="ajuste" id="btnAutoAncho">↔️ Ancho de autopista: Ancha</button>
-  <button class="ajuste on" id="btnAutoVista">🎥 Vista de autopista detallada: ON</button>
   <div class="seccion">Aspecto del mapa</div>
   <button class="ajuste" id="btnZoomUI">🔎 Tamaño de pantalla: 100 % (normal)</button>
   <div class="seccion">Botones del mapa (abajo a la derecha)</div>
@@ -620,8 +619,6 @@ body.noche #radEd .chip{background:#2d353d;border-color:#3a434c;color:#e8edf2} b
   <button class="ajuste on" id="btnAspArboles">🌳 Árboles y arbustos: ON</button>
   <button class="ajuste on" id="btnAspAceras">🚶 Aceras (crema): ON</button>
   <button class="ajuste on" id="btnAspBorde">🔲 Borde de edificios: ON</button>
-  <button class="ajuste" id="btnAspMedir" style="background:#27384a">📊 Medir aspecto (generar, tirones)</button>
-  <div id="aspDiag" style="font-size:11px;opacity:.9;padding:2px 14px;white-space:pre-wrap"></div>
   <button class="ajuste" id="btnAspEstacion">🍂 Estación: Auto</button>
   <button class="ajuste on" id="btnPasos">🚸 Pasos de peatones: ON</button>
   <button class="ajuste" id="btnPeajes">🚫 Evitar peajes: OFF</button>
@@ -658,10 +655,6 @@ body.noche #radEd .chip{background:#2d353d;border-color:#3a434c;color:#e8edf2} b
   <div id="evFila" style="display:flex;align-items:center;gap:10px;padding:4px 14px;font-size:13px">🔋 Batería actual <input id="evPct" type="number" inputmode="numeric" min="5" max="100" value="80" style="width:64px;font-size:16px;padding:6px;border-radius:8px;border:1px solid #888;background:#fff;color:#111"> %</div>
   <button class="ajuste" id="btnEVPlan" style="background:#1b5e20">⚡ Planificar ruta con cargas (al destino actual)</button>
   <div id="evPlanTxt" style="font-size:11px;opacity:.85;padding:2px 14px"></div>
-  <button class="ajuste peligro" id="btnTestEV" style="background:#27384a">🔋 Probar rutas eléctricas TomTom</button>
-  <div id="evDiag" style="font-size:11px;opacity:.85;padding:2px 14px;white-space:pre-wrap"></div>
-  <button class="ajuste" id="btnTestTramo" style="background:#27384a">📏 Buscar radares de tramo cerca (50 km)</button>
-  <div id="tramoDiag" style="font-size:11px;opacity:.9;padding:2px 14px;white-space:pre-wrap"></div>
   <button class="ajuste peligro" id="btnLimpiarFavs">🗑️ Limpiar favoritos</button>
   <div class="seccion">Claves de servicios</div>
   <button class="ajuste" id="btnClaves">🔑 Mis claves (MapTiler, TomTom, cargadores)</button>
@@ -672,21 +665,14 @@ body.noche #radEd .chip{background:#2d353d;border-color:#3a434c;color:#e8edf2} b
   <div id="enlaceEstado" style="font-size:12px;color:#8d99a5;padding:2px 4px 8px">Sin código: no enlazado</div>
   <div id="incList"><span class="vacio">Sin incidencias.</span></div>
   <button class="ajuste" id="btnIncLimpiar">🧹 Borrar incidencias</button>
-  <button class="ajuste" id="btnTraficoGV" style="background:#27384a">🚧 Probar incidencias de Tráfico (Gobierno Vasco)</button>
-  <div id="traficoGVres" style="font-size:12px;opacity:.9;padding:2px 14px;white-space:pre-wrap;word-break:break-word;user-select:text">Prueba: pulsa el botón para leer el feed oficial y ver si el navegador puede.</div>
-  <button class="ajuste" id="btnGuardarRuta" style="background:#27384a">💾 Guardar ruta para pruebas (autopista)</button>
-  <div id="guardarRutaDiag" style="font-size:11px;opacity:.9;padding:2px 14px;white-space:pre-wrap"></div>
   <button class="ajuste" id="btnEdBusq">🗂️ Editar buscador: pestañas y lugares de interés</button>
   <button class="ajuste on" id="btnCarrInt" style="background:#27384a">🛣️ Carriles en carretera y autopista: ON</button>
   <button class="ajuste" id="btnAutopista" style="background:#27384a">🛣️ Modo autopista</button>
-  <button class="ajuste" id="btnApZoom" style="background:#27384a">🔍 Zoom en autopista</button>
   <button class="ajuste" id="btnPrecarga" style="background:#27384a">📡 Precarga de teselas</button>
   <button class="ajuste" id="btnSuave" style="background:#27384a">〰️ Ruta azul suavizada</button>
   <div id="autopistaDiag" style="font-size:11px;opacity:.9;padding:2px 14px;white-space:pre-wrap"></div>
   <button class="ajuste" id="btnBanco" style="background:#27384a">🧪 Banco de pruebas de capas (~3 min, simulación)</button>
   <div id="bancoDiag" style="font-size:11px;opacity:.9;padding:2px 14px;white-space:pre-wrap"></div>
-  <button class="ajuste" id="btnFluidez" style="background:#27384a">📊 Medir fluidez al conducir (60 s)</button>
-  <div id="fluDiag" style="font-size:11px;opacity:.9;padding:2px 14px;white-space:pre-wrap"></div>
   <button class="ajuste on" id="btnWake">💡 Pantalla siempre encendida: ON</button>
   <div class="seccion">Versión <span id="verRoot2">v288</span> · botones editables (app única, 3D apagado por defecto)</div>
   <div class="info" style="font-size:10px;opacity:.6;padding:2px 14px 8px">Modelo 3D Tesla Supercharger: «Tesla Charging Station» de Sketcher (Sketchfab), licencia CC BY 4.0.</div>
@@ -7291,6 +7277,7 @@ window.__carg=(function(){
   +'#panelAjustes button.ajuste.accion::after{content:"›";font-size:22px;line-height:1;opacity:.6;margin-left:10px}'
   +'#panelAjustes button.ajuste.accion{display:flex;align-items:center;justify-content:space-between}'
   +'#panelAjustes .infoVer{font-size:11px;opacity:.65;padding:6px 4px}'
+  +'#panelAjustes #btnRelAgua,#panelAjustes #btnRelPuente,#panelAjustes #btnAspAceras,#panelAjustes #btnAspBorde,#panelAjustes #btnEstSol,#panelAjustes #btnEstLuz,#panelAjustes #btnEstVias,#panelAjustes #btnWake{display:none !important}'   /* opciones fijas en ON */
   +'#panelAjustes .sub{margin:0 0 6px}#panelAjustes .subH{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 14px;border-radius:10px;background:rgba(127,127,127,.12);border:2px solid rgba(127,127,127,.28);font-size:15px;font-weight:800;cursor:pointer;user-select:none;-webkit-user-select:none}'
   +'#panelAjustes .subH .n{font-size:12px;font-weight:700;opacity:.6;margin-left:6px}#panelAjustes .subH .chev{width:8px;height:8px;border-right:3px solid currentColor;border-bottom:3px solid currentColor;transform:rotate(-45deg);transition:transform .15s;opacity:.7}'
   +'#panelAjustes .sub.abierta>.subH{background:rgba(37,99,235,.16);border-color:#2563eb}#panelAjustes .sub.abierta>.subH .chev{transform:rotate(45deg)}'
@@ -7298,7 +7285,7 @@ window.__carg=(function(){
   document.head.appendChild(st);
 
   const CATS=[['mapa','🗺️ Mapa y vista'],['aspecto','🎨 Aspecto del mapa'],['cielo','🌦️ Cielo y tiempo'],['sonido','🔊 Sonido y avisos'],['carg','⚡ Cargadores'],['park','🅿️ Aparcamientos'],['gps','📍 GPS'],['coche','🚗 Coche'],['futbol','⚽ Fútbol'],['fiesta','🎉 Celebración'],['enlace','🔗 Enlace entre dispositivos'],['inc','⚠️ Incidencias'],['sis','⚙️ Rendimiento y versión']];
-  const M={mapa:'btnEdificios btnHitos btnSenales btnPitch btnTrafico btnTraficoCalles btnModoMapa btnLuces btnCarriles btnAutoAncho btnAutoVista btnPasos btnPeajes btnTramos btnVerRadares radEdInfo btnRadReset btnSugerido btnFlechaMan btnFotosCarriles carrilDiag btnEstSol btnEstLuz btnEstVias btnEstRelieve btnBusqAmbito btnCamDenso btnFlechas btnPantCompleta',aspecto:'btnRelAgua btnRelVerde btnRelPuente btnAspBarrio btnAspVerde btnAspArboles btnAspAceras btnAspBorde btnAspMedir aspDiag btnBordes btnAspEstacion',cielo:'btnSky btnCielo btnTiempo',sonido:'btnAvisosRadares btnObras btnVoz btnVozVol',carg:'btnListaCargadores btnCargMapa btnCargAm btnCargAz btnCargVe cargDiag btnCargTe',park:'btnParkOn btnParkGra btnParkSub btnListaParking parkDiag',gps:'btnGpsMan btnGpsAuto',coche:'btnCoche filaColorCoche btnTiltCoche',futbol:'btnListaCampos',fiesta:'btnCelebracion',enlace:'enlaceCodigo enlaceGenerar enlaceCopiar enlaceEstado',inc:'incList btnIncLimpiar btnGuardarRuta guardarRutaDiag btnAutopista btnApZoom btnPrecarga btnSuave autopistaDiag btnBanco bancoDiag btnFluidez fluDiag',sis:'btnVerRoot btnAA btnTestTramo tramoDiag evFila btnEVPlan evPlanTxt btnTestEV evDiag btnLimpiarFavs btnWake'};
+  const M={mapa:'btnEdificios btnHitos btnSenales btnPitch btnTrafico btnTraficoCalles btnModoMapa btnLuces btnCarriles btnAutoAncho btnPasos btnPeajes btnTramos btnVerRadares radEdInfo btnRadReset btnSugerido btnFlechaMan btnFotosCarriles carrilDiag btnEstSol btnEstLuz btnEstVias btnEstRelieve btnBusqAmbito btnCamDenso btnFlechas btnPantCompleta',aspecto:'btnRelAgua btnRelVerde btnRelPuente btnAspBarrio btnAspVerde btnAspArboles btnAspAceras btnAspBorde btnBordes btnAspEstacion',cielo:'btnSky btnCielo btnTiempo',sonido:'btnAvisosRadares btnObras btnVoz btnVozVol',carg:'btnListaCargadores btnCargMapa btnCargAm btnCargAz btnCargVe cargDiag btnCargTe',park:'btnParkOn btnParkGra btnParkSub btnListaParking parkDiag',gps:'btnGpsMan btnGpsAuto',coche:'btnCoche filaColorCoche btnTiltCoche',futbol:'btnListaCampos',fiesta:'btnCelebracion',enlace:'enlaceCodigo enlaceGenerar enlaceCopiar enlaceEstado',inc:'incList btnIncLimpiar btnAutopista btnPrecarga btnSuave autopistaDiag btnBanco bancoDiag',sis:'btnVerRoot btnAA btnTestTramo tramoDiag evFila btnEVPlan evPlanTxt btnTestEV evDiag btnLimpiarFavs btnWake'};
   const POR={}; for(const c in M) M[c].split(' ').forEach(id=>POR[id]=c);
   const cuerpos={}, cats={};
   const ref=panel.querySelector('h2');
@@ -7319,22 +7306,27 @@ window.__carg=(function(){
     mapa:[['🗺️ Capas del mapa','btnEdificios btnHitos btnSenales btnPasos btnLuces btnModoMapa btnEstSol btnEstLuz btnEstVias btnEstRelieve'],
           ['🎥 Cámara y pantalla','btnPitch btnCamDenso btnZoomUI btnPantCompleta edBotones'],
           ['🧭 Ruta y tráfico','btnTrafico btnRetAviso btnTraficoCalles btnFlechas btnFlechaMan btnPeajes btnSugerido btnBusqAmbito'],
-          ['🛣️ Autopista y carriles','btnCarriles btnAutoAncho btnAutoVista btnFotosCarriles carrilDiag'],
+          ['🛣️ Autopista y carriles','btnCarriles btnAutoAncho btnFotosCarriles carrilDiag'],
           ['📸 Radares y avisos de ruta','btnVerRadares radEdInfo btnRadReset btnTramos btnExceso btnSenalAviso']],
     aspecto:[['💧 Agua, verde y puentes','btnRelAgua btnRelVerde btnRelPuente btnAspVerde btnAspArboles'],
              ['🏘️ Edificios y calles','btnAspBarrio btnAspBorde btnAspAceras btnBordes'],
-             ['🍂 Estación y medición','btnAspEstacion btnAspMedir aspDiag']],
+             ['🍂 Estación y medición','btnAspEstacion']],
     inc:[['📋 Registro de errores','incList btnIncLimpiar'],
-         ['🧪 Pruebas y diagnóstico','btnTraficoGV traficoGVres btnGuardarRuta guardarRutaDiag btnBanco bancoDiag btnFluidez fluDiag'],
-         ['🛣️ Carriles y autopista','btnCarrInt btnAutopista btnApZoom btnPrecarga btnSuave autopistaDiag'],
+         ['🧪 Pruebas y diagnóstico','btnBanco bancoDiag'],
+         ['🛣️ Carriles y autopista','btnCarrInt btnAutopista btnPrecarga btnSuave autopistaDiag'],
          ['🗂️ Buscador','btnEdBusq']]
   };
+  /* Opciones que quedan FIJAS en ON (ya no aparecen en Ajustes): el botón sigue existiendo, oculto, porque otros módulos (Modo limpio, Banco de pruebas) lo usan.
+     Si por un valor guardado antiguo alguna arrancara en OFF, se enciende sola una vez al arrancar. */
+  const FIJOS='btnRelAgua btnRelPuente btnAspAceras btnAspBorde btnEstSol btnEstLuz btnEstVias btnWake'.split(' ');
+  const fuerzaOn=()=>{ for(const id of FIJOS){ const b=document.getElementById(id); if(b&&/:\s*OFF\b/i.test(b.textContent)) try{ b.click(); }catch(e){} } };
+  setTimeout(fuerzaOn,3000); setTimeout(fuerzaOn,9000);
   for(const k in SUBS){
     const body=cuerpos[k]; if(!body) continue; const kids=Array.from(body.children), por={};
     SUBS[k].forEach((g,gi)=>g[1].split(' ').forEach(id=>por[id]=gi));
     const grp=SUBS[k].map(g=>{ const d=document.createElement('div'); d.className='sub'; const h=document.createElement('div'); h.className='subH'; h.setAttribute('role','button'); h.tabIndex=0; h.innerHTML='<span>'+g[0]+'<span class="n"></span></span><span class="chev"></span>'; const b=document.createElement('div'); b.className='subB'; d.appendChild(h); d.appendChild(b); h.onclick=()=>{ d.classList.toggle('abierta'); }; h.onkeydown=e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); h.onclick(); } }; return {d,b,h}; });
     let ult=0; for(const e of kids){ const gi=(e.id&&por[e.id]!==undefined)?por[e.id]:ult; ult=gi; grp[gi].b.appendChild(e); }
-    for(const g of grp){ const n=g.b.querySelectorAll('button.ajuste').length; g.h.querySelector('.n').textContent=n?'('+n+')':''; if(g.b.children.length) body.appendChild(g.d); }
+    for(const g of grp){ const n=Array.from(g.b.querySelectorAll('button.ajuste')).filter(x=>!FIJOS.includes(x.id)).length; g.h.querySelector('.n').textContent=n?'('+n+')':''; if(n) body.appendChild(g.d); }
   }
   { const bv=cuerpos.sis.querySelector('#btnVerRoot'); if(bv) cuerpos.sis.insertBefore(bv,cuerpos.sis.firstChild); }   /* «Forzar actualización · versión» arriba del todo de Rendimiento y versión */
   const ultimo=hijos.length?null:null; for(const [k] of CATS) panel.appendChild(cats[k]);
@@ -8026,9 +8018,8 @@ window.__estetica=(function(){
    así se leen los carriles dibujados y el horizonte llega lejos por la perspectiva, no por alejar el mapa. OFF = valores de siempre (50° y -1,6). */
 (function(){
   const ORIG={ p:CAM.PITCH_AUTOPISTA, z:CAM.ZOOM_AUTOPISTA_EXTRA }, NUEVO={ p:62, z:-0.9 };
-  let on=true; try{ on=localStorage.getItem('vista_auto')!=='0'; }catch(e){}
-  const aplicar=()=>{ CAM.PITCH_AUTOPISTA=on?NUEVO.p:ORIG.p; CAM.ZOOM_AUTOPISTA_EXTRA=on?NUEVO.z:ORIG.z; const b=document.getElementById('btnAutoVista'); if(b){ b.textContent='🎥 Vista de autopista detallada: '+(on?'ON':'OFF'); b.classList.toggle('on',on); } };
-  const b=document.getElementById('btnAutoVista'); if(b) b.onclick=()=>{ on=!on; try{ localStorage.setItem('vista_auto',on?'1':'0'); }catch(e){} aplicar(); };
+  const on=true;   /* fija (ya no hay interruptor): la vista detallada de siempre */
+  const aplicar=()=>{ CAM.PITCH_AUTOPISTA=on?NUEVO.p:ORIG.p; CAM.ZOOM_AUTOPISTA_EXTRA=on?NUEVO.z:ORIG.z; const b=null; if(b){ b.textContent='🎥 Vista de autopista detallada: '+(on?'ON':'OFF'); b.classList.toggle('on',on); } };
   aplicar(); window.__vistaAuto={ cfg:()=>({on,pitch:CAM.PITCH_AUTOPISTA,zoom:CAM.ZOOM_AUTOPISTA_EXTRA}) };
 })();
 </script>
@@ -9655,8 +9646,7 @@ function integrar(){
   if(bp){ const pp=()=>{ bp.textContent='📡 Precarga de teselas: '+(PRE?'ACTIVADA':'DESACTIVADA'); }; pp();
     bp.onclick=()=>{ PRE=!PRE; try{ localStorage.setItem('apPrecarga',PRE?'1':'0'); }catch(e){} pp(); }; }
   const bz = document.getElementById('btnApZoom');
-  if(bz){ const pz=()=>{ bz.textContent='🔍 Zoom en autopista: '+ZOOM_AP_TXT[ZI]; st.zoomExtra=ZOOM_AP[ZI]; }; pz();
-    bz.onclick=()=>{ ZI=(ZI+1)%8; try{ localStorage.setItem('apZoom',String(ZI)); }catch(e){} pz(); }; }
+  st.zoomExtra=ZOOM_AP[ZI];   /* el botón «Zoom en autopista» ya no existe: se mantiene el valor de siempre */
   if(b){
     const pinta = ()=>{ b.textContent = '🛣️ Modo autopista 3D: '+(ON?'ACTIVADO':'DESACTIVADO (ligero)'); };
     pinta();
