@@ -10016,5 +10016,21 @@ function integrar(){
   window.__carrInt={estado:()=>({on:ON,vis:S.vis,pend:S.pend,forz:S.forz,url:S.url,fr:!!S.fr}),tick,nivel,espejo,frame:()=>S.fr};
 })();
 </script>
+<!-- Solo en la copia: botón de ruta simulada -->
+<button id="btnSimular" style="position:fixed;top:64px;right:12px;z-index:50;padding:11px 16px;border-radius:12px;border:1px solid #3a434c;background:#222a32;color:#e8edf2;font:700 15px system-ui,sans-serif">▶ Simular</button>
+<script>
+(function(){
+  const b=document.getElementById('btnSimular');
+  b.onclick=()=>{
+    if(simulando){ detenerSimulacion(); return; }
+    let v=60; try{ const g=parseInt(localStorage.getItem('sim_vel'),10); if(g>0) v=g; }catch(e){}
+    simVelocidad=v;
+    /* con una ruta en pantalla se simula esa (de su principio a su final); sin ruta, Bilbao → Durango */
+    const r=routeCoordsLL;
+    iniciarSimulacion(r.length>1?{o:r[0].slice(),d:r[r.length-1].slice()}:SIM_PRESETS.durango);
+  };
+  setInterval(()=>{ b.textContent=simulando?'⏹ Parar':'▶ Simular'; },500);
+})();
+</script>
 </body>
 </html>
