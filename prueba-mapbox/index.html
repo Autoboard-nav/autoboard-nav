@@ -32,6 +32,7 @@
   <button id="bTraf" class="si">Tráfico</button>
   <button id="bRad" class="si">Radares</button>
   <button id="bVel">50 km/h</button>
+  <button id="bGps">📍 GPS real</button>
   <button id="bPausa">Pausa</button>
   <button id="bMedir">Medir de nuevo</button>
   <button id="bClave">🔑 Clave</button>
@@ -146,17 +147,50 @@ async function pedirRuta(){
   if(!r.ok) throw new Error(r.status===401?'Token no válido (401).':'La ruta falló (HTTP '+r.status+').');
   return (await r.json()).routes[0].geometry.coordinates;
 }
+/* ---- GPS real: entre lectura y lectura se adelanta el coche con su velocidad para que no vaya a saltos ---- */
+let gps={on:false,id:null,fix:null,pos:null,estado:''};
+function leido(g){
+  const c=g.coords, p=[c.longitude,c.latitude], a=gps.fix, t=performance.now();
+  let v=c.speed, h=c.heading;
+  if(a){
+    const d=metros(a.p,p), s=(g.timestamp-a.ts)/1000;
+    if(v===null||isNaN(v)) v=s>0?d/s:0;
+    if(h===null||isNaN(h)) h=d>3?direccion(a.p,p):a.h;
+  }
+  gps.fix={p,ts:g.timestamp,t,v:v||0,h:(h===null||isNaN(h))?(rumbo||0):h};
+  gps.estado='GPS: '+Math.round((v||0)*3.6)+' km/h · ±'+Math.round(c.accuracy)+' m';
+}
+function posGps(dt){
+  const f=gps.fix; if(!f) return null;
+  const s=f.v>1?Math.min(1.5,(performance.now()-f.t)/1000):0, r=Math.PI/180;
+  const q=[f.p[0]+Math.sin(f.h*r)*f.v*s/(111320*Math.cos(f.p[1]*r)), f.p[1]+Math.cos(f.h*r)*f.v*s/110540];
+  if(!gps.pos||metros(gps.pos,q)>200) gps.pos=q;
+  else { const k=Math.min(1,dt*4); gps.pos=[gps.pos[0]+(q[0]-gps.pos[0])*k, gps.pos[1]+(q[1]-gps.pos[1])*k]; }
+  return gps.pos;
+}
+function ponerGps(si){
+  if(gps.id!==null){ navigator.geolocation.clearWatch(gps.id); gps.id=null; }
+  gps={on:si,id:null,fix:null,pos:null,estado:si?'GPS: buscando…':''};
+  marca($('bGps'),si); $('bVel').disabled=si; $('bVel').style.opacity=si?0.4:1;
+  ver('ruta',!si); rumbo=null; reiniciar();
+  if(!si) return;
+  if(!navigator.geolocation){ gps.estado='GPS: este navegador no lo tiene'; return; }
+  gps.id=navigator.geolocation.watchPosition(leido,e=>{ gps.estado=e.code===1?'GPS: permiso denegado':'GPS: sin señal'; },{enableHighAccuracy:true,maximumAge:0,timeout:15000});
+}
 function cuadro(t){
   requestAnimationFrame(cuadro);
   const dt=antes?Math.min(0.1,(t-antes)/1000):0; antes=t;
   if(document.hidden){ reiniciar(); return; }
   if(!pausa){
-    recorrido=(recorrido+kmh/3.6*dt)%total;
-    const p=punto(recorrido), obj=direccion(p,punto(Math.min(total,recorrido+25)));
+    let p, obj;
+    if(gps.on){ p=posGps(dt); if(p) obj=gps.fix.h; }
+    else { recorrido=(recorrido+kmh/3.6*dt)%total; p=punto(recorrido); obj=direccion(p,punto(Math.min(total,recorrido+25))); }
+    if(p){
     if(rumbo===null) rumbo=obj;
     rumbo+=(((obj-rumbo+540)%360)-180)*Math.min(1,dt*3);
     map.jumpTo({center:p,bearing:rumbo,pitch:62,zoom:17.6,padding:{top:Math.round(innerHeight*0.35),bottom:0,left:0,right:0}});
     if(map.isSourceLoaded('coche')) map.getSource('coche').setData({type:'Feature',properties:{giro:rumbo+180},geometry:{type:'Point',coordinates:p}});
+    }
   }
   /* FPS: se cuenta por segundos; los 5 primeros no entran en la media (aún está cargando) */
   if(!medida.t0) medida.t0=t;
@@ -167,7 +201,7 @@ function cuadro(t){
     const n=medida.seg-5;
     $('fps').textContent=Math.round(f)+' fps';
     $('datos').textContent=(n>0?'Media '+Math.round(medida.cuadros/n)+' · Peor '+Math.round(medida.peor)+' · '+n+' s':'Calentando…')
-      +(pausa?'\nEn pausa: no vale como medida':'')+'\nTráfico: '+capas.trafico+'\nRadares: '+capas.radares+'\nPantalla '+innerWidth+'×'+innerHeight+' ×'+(window.devicePixelRatio||1);
+      +(pausa?'\nEn pausa: no vale como medida':'')+(gps.on?'\n'+gps.estado:'')+'\nTráfico: '+capas.trafico+'\nRadares: '+capas.radares+'\nPantalla '+innerWidth+'×'+innerHeight+' ×'+(window.devicePixelRatio||1);
   }
 }
 async function montar(){
@@ -199,6 +233,7 @@ $('bRad').onclick=()=>{ const si=!$('bRad').classList.contains('si'); marca($('b
 $('bVel').onclick=()=>{ kmh=kmh===50?100:50; $('bVel').textContent=kmh+' km/h'; reiniciar(); };
 $('bPausa').onclick=()=>{ pausa=!pausa; marca($('bPausa'),pausa); reiniciar(); };
 $('bMedir').onclick=reiniciar;
+$('bGps').onclick=()=>{ if(map) ponerGps(!gps.on); };
 
 if(!window.mapboxgl) $('datos').textContent='No se ha podido cargar Mapbox GL JS.';
 else if(!document.createElement('canvas').getContext('webgl2')) $('datos').textContent='Este navegador no tiene WebGL2: Mapbox v3 no funciona aquí.';
