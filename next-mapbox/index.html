@@ -5,7 +5,6 @@
 <base href="../">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <link rel="preconnect" href="https://unpkg.com">
-<link rel="preconnect" href="https://api.maptiler.com" crossorigin>
 <link rel="preconnect" href="https://api.tomtom.com" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <meta name="robots" content="noindex">
@@ -788,7 +787,7 @@ body.noche #radEd .chip{background:#2d353d;border-color:#3a434c;color:#e8edf2} b
       const paint=Object.assign({},capa.paint);
       const luz={line:['line-emissive-strength'],fill:['fill-emissive-strength'],raster:['raster-emissive-strength'],circle:['circle-emissive-strength'],symbol:['icon-emissive-strength','text-emissive-strength']}[capa.type]||[];
       luz.forEach(k=>{ if(paint[k]===undefined) paint[k]=1; });
-      capa=Object.assign({slot:plana?'middle':'top'},capa,{paint});
+      capa=Object.assign({slot:capa.type==='hillshade'?'bottom':(plana?'middle':'top')},capa,{paint});
     }
     return poner.call(this,capa,mismoHueco(this,capa,antes)?antes:undefined);
   };
@@ -8239,7 +8238,7 @@ window.__estetica=(function(){
       }
       const rel=map.getLayer('relieve');
       if(cfg.relieve){
-        if(!map.getSource('dem')) map.addSource('dem',{type:'raster-dem',url:'https://api.maptiler.com/tiles/terrain-rgb-v2/tiles.json?key='+MAPTILER_KEY,encoding:'mapbox',tileSize:256});
+        if(!map.getSource('dem')) map.addSource('dem',{type:'raster-dem',url:'mapbox://mapbox.mapbox-terrain-dem-v1',tileSize:512});
         if(!rel){
           const ly=map.getStyle().layers, ant=(ly.find(l=>l.type==='line')||ly.find(l=>l.type==='fill-extrusion')||{}).id;
           map.addLayer({id:'relieve',type:'hillshade',source:'dem',paint:{'hillshade-exaggeration':0.5,'hillshade-illumination-direction':315}},ant);
@@ -10208,5 +10207,19 @@ function integrar(){
 })();
 </script>
 <style>body:has(#panelAjustes.on) #btnSimular,body:has(#panelAjustes.on) #btnSimKmh,body:has(#panelAjustes.on) #ambBtns{display:none!important}</style>
+<script>
+/* Solo en la copia: se esconden los ajustes que dependen de los datos de MapTiler y aquí no hacen nada */
+(function(){
+  const NO='btnEdificios btnAspBarrio btnEdifOpac btnAspBorde btnAspAceras btnBordes btnAspVerde btnAspArboles btnRelAgua btnRelVerde btnRelPuente btnAspEstacion btnEstVias btnLuces btnFlechas'.split(' ');
+  if(window.__rutaProv==='mapbox') NO.push('btnTraficoCalles');
+  const st=document.createElement('style'); st.textContent=NO.map(i=>'#panelAjustes #'+i).join(',')+'{display:none!important}'; document.head.appendChild(st);
+  /* contadores de las carpetas y carpetas que se quedan vacías */
+  const repasa=()=>{ for(const d of document.querySelectorAll('#panelAjustes .sub')){
+    const bs=Array.from(d.querySelectorAll('button.ajuste')), n=bs.filter(b=>getComputedStyle(b).display!=='none').length, c=d.querySelector('.subH .n');
+    const t=n?'('+n+')':''; if(c&&c.textContent!==t) c.textContent=t;
+    if(bs.some(b=>NO.includes(b.id))) d.style.display=n?'':'none'; } };
+  document.getElementById('btnAjustes').addEventListener('click',()=>setTimeout(repasa,50)); setTimeout(repasa,10000);
+})();
+</script>
 </body>
 </html>
