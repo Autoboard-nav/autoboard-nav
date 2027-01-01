@@ -10169,5 +10169,43 @@ function integrar(){
   if(mb) setInterval(()=>{ try{ const st=map.getStyle(); for(const l of st.layers){ const f=l.source&&st.sources[l.source]; if(f&&(f.tiles||[]).join('').includes('api.tomtom.com/traffic')&&map.getLayoutProperty(l.id,'visibility')!=='none') map.setLayoutProperty(l.id,'visibility','none'); } }catch(e){} },2000);
 })();
 </script>
+<!-- Solo en la copia: luz del día, temas y ruta visible tras los edificios -->
+<div id="ambBtns" style="position:fixed;top:64px;right:164px;z-index:50;display:flex;flex-direction:column;align-items:flex-end;gap:6px"></div>
+<script>
+(function(){
+  const leer=(k,d)=>{ try{ return localStorage.getItem(k)||d; }catch(e){ return d; } };
+  const guardar=(k,v)=>{ try{ localStorage.setItem(k,v); }catch(e){} };
+  const LUZ=[['auto','Auto'],['dawn','Amanecer'],['day','Día'],['dusk','Atardecer'],['night','Noche']];
+  const TEMA=[['default','Normal'],['faded','Suave'],['monochrome','Gris']];
+  let luz=leer('mb_luz','auto'), tema=leer('mb_tema','default'), tras=leer('mb_tras','1')==='1';
+  /* altura del sol en grados y si es por la mañana, para Auto */
+  function sol(){
+    let lat=43.26, lon=-2.93; try{ if(lastFix){ lat=lastFix.lat; lon=lastFix.lon; } }catch(e){}
+    const t=new Date(), d=(t-Date.UTC(t.getUTCFullYear(),0,0))/864e5, r=Math.PI/180;
+    const dec=-23.44*r*Math.cos(2*Math.PI*(d+10)/365), h=((t.getUTCHours()+t.getUTCMinutes()/60+lon/15)-12)*15*r;
+    return { alt:Math.asin(Math.sin(lat*r)*Math.sin(dec)+Math.cos(lat*r)*Math.cos(dec)*Math.cos(h))/r, manana:h<0 };
+  }
+  const preset=()=>{ if(luz!=='auto') return luz; const s=sol(); return s.alt>8?'day':(s.alt<-6?'night':(s.manana?'dawn':'dusk')); };
+  const orig=map.setConfigProperty.bind(map);
+  map.setConfigProperty=(i,k,v)=>orig(i,k,k==='lightPreset'?preset():v);
+  function aplicar(){
+    try{ if(map.getConfigProperty('basemap','lightPreset')!==preset()) orig('basemap','lightPreset',preset()); }catch(e){}
+    try{ if((map.getConfigProperty('basemap','theme')||'default')!==tema) orig('basemap','theme',tema); }catch(e){}
+    try{ for(const l of map.getStyle().layers) if(l.type==='line'&&l.source==='ruta'){ const o=tras?0.45:0; if(map.getPaintProperty(l.id,'line-occlusion-opacity')!==o) map.setPaintProperty(l.id,'line-occlusion-opacity',o); } }catch(e){}
+  }
+  const caja=document.getElementById('ambBtns');
+  function boton(texto,pulsar){
+    const b=document.createElement('button');
+    b.style.cssText='padding:8px 12px;border-radius:10px;border:1px solid #3a434c;background:#222a32;color:#e8edf2;font:700 13px system-ui,sans-serif';
+    b.textContent=texto(); b.onclick=()=>{ pulsar(); b.textContent=texto(); aplicar(); }; caja.appendChild(b);
+  }
+  const nom=(L,v)=>(L.find(x=>x[0]===v)||L[0])[1], sig=(L,v)=>L[(L.findIndex(x=>x[0]===v)+1)%L.length][0];
+  boton(()=>'Luz: '+nom(LUZ,luz), ()=>{ luz=sig(LUZ,luz); guardar('mb_luz',luz); });
+  boton(()=>'Tema: '+nom(TEMA,tema), ()=>{ tema=sig(TEMA,tema); guardar('mb_tema',tema); });
+  boton(()=>'Ruta tras edificios: '+(tras?'Sí':'No'), ()=>{ tras=!tras; guardar('mb_tras',tras?'1':'0'); });
+  window.__ambiente={preset,aplicar};
+  setInterval(aplicar,3000);
+})();
+</script>
 </body>
 </html>
