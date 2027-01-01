@@ -29,6 +29,8 @@
 <div id="botones">
   <button id="b3d" class="si">Edificios 3D</button>
   <button id="bNoche">Noche</button>
+  <button id="bTraf" class="si">Tráfico</button>
+  <button id="bRad" class="si">Radares</button>
   <button id="bVel">50 km/h</button>
   <button id="bPausa">Pausa</button>
   <button id="bMedir">Medir de nuevo</button>
@@ -114,6 +116,31 @@ function punto(d){
 }
 function direccion(a,b){ const r=Math.PI/180; return Math.atan2((b[0]-a[0])*Math.cos(a[1]*r), b[1]-a[1])/r; }
 
+/* Clave de TomTom: la tuya de "Mis claves" si está guardada; si no, la que ya usa Next (se lee de su index.html, no se copia aquí) */
+async function claveTomTom(){
+  const mia=leer('clave_tomtom').trim(); if(mia) return mia;
+  try{ const m=(await (await fetch('../index.html')).text()).match(/__CLAVES_DEF=\{[^}]*tomtom:'([A-Za-z0-9_\-]+)'/); return m?m[1]:''; }catch(e){ return ''; }
+}
+let capas={trafico:'cargando',radares:'cargando'};
+async function ponerTrafico(){
+  const k=await claveTomTom();
+  if(!k){ capas.trafico='sin clave'; return; }
+  map.addSource('trafico',{type:'raster',tiles:['https://api.tomtom.com/traffic/map/4/tile/flow/relative0/{z}/{x}/{y}.png?key='+k],tileSize:256,maxzoom:22});
+  map.addLayer({id:'trafico',type:'raster',source:'trafico',slot:'middle',paint:{'raster-opacity':0.5,'raster-emissive-strength':1}},'ruta');
+  map.setLayoutProperty('trafico','visibility',$('bTraf').classList.contains('si')?'visible':'none');
+  capas.trafico='puesto';
+}
+async function ponerRadares(){
+  try{
+    const r=await fetch('../assets/radares.json'); if(!r.ok) throw new Error('HTTP '+r.status);
+    const datos=await r.json();
+    map.addSource('radares',{type:'geojson',data:{type:'FeatureCollection',features:datos.map(d=>({type:'Feature',properties:{v:d.max?String(d.max):''},geometry:{type:'Point',coordinates:[d.lon,d.lat]}}))}});
+    const vis=$('bRad').classList.contains('si')?'visible':'none';
+    map.addLayer({id:'radares-circulo',type:'circle',source:'radares',slot:'top',minzoom:11,layout:{visibility:vis},paint:{'circle-radius':13,'circle-color':'#ffffff','circle-stroke-color':'#d32f2f','circle-stroke-width':4,'circle-emissive-strength':1}});
+    map.addLayer({id:'radares-texto',type:'symbol',source:'radares',slot:'top',minzoom:14,layout:{visibility:vis,'text-field':['get','v'],'text-size':12,'text-allow-overlap':true,'text-ignore-placement':true},paint:{'text-color':'#111111','text-emissive-strength':1}});
+    capas.radares=datos.length+' cargados';
+  }catch(e){ capas.radares='no cargan'; }
+}
 async function pedirRuta(){
   const r=await fetch('https://api.mapbox.com/directions/v5/mapbox/driving/'+PUNTOS.map(p=>p.join(',')).join(';')+'?geometries=geojson&overview=full&access_token='+TOKEN);
   if(!r.ok) throw new Error(r.status===401?'Token no válido (401).':'La ruta falló (HTTP '+r.status+').');
@@ -129,7 +156,7 @@ function cuadro(t){
     if(rumbo===null) rumbo=obj;
     rumbo+=(((obj-rumbo+540)%360)-180)*Math.min(1,dt*3);
     map.jumpTo({center:p,bearing:rumbo,pitch:62,zoom:17.6,padding:{top:Math.round(innerHeight*0.35),bottom:0,left:0,right:0}});
-    map.getSource('coche').setData({type:'Feature',properties:{giro:rumbo+180},geometry:{type:'Point',coordinates:p}});
+    if(map.isSourceLoaded('coche')) map.getSource('coche').setData({type:'Feature',properties:{giro:rumbo+180},geometry:{type:'Point',coordinates:p}});
   }
   /* FPS: se cuenta por segundos; los 5 primeros no entran en la media (aún está cargando) */
   if(!medida.t0) medida.t0=t;
@@ -140,7 +167,7 @@ function cuadro(t){
     const n=medida.seg-5;
     $('fps').textContent=Math.round(f)+' fps';
     $('datos').textContent=(n>0?'Media '+Math.round(medida.cuadros/n)+' · Peor '+Math.round(medida.peor)+' · '+n+' s':'Calentando…')
-      +(pausa?'\nEn pausa: no vale como medida':'')+'\nPantalla '+innerWidth+'×'+innerHeight+' ×'+(window.devicePixelRatio||1);
+      +(pausa?'\nEn pausa: no vale como medida':'')+'\nTráfico: '+capas.trafico+'\nRadares: '+capas.radares+'\nPantalla '+innerWidth+'×'+innerHeight+' ×'+(window.devicePixelRatio||1);
   }
 }
 async function montar(){
@@ -157,6 +184,8 @@ async function montar(){
     map.addSource('coche',{type:'geojson',data:{type:'Feature',properties:{giro:0},geometry:{type:'Point',coordinates:ruta[0]}}});
     /* modelo3.glb mide ~626 unidades de largo: 0.0075 lo deja a escala real y ×5 para que se vea */
     map.addLayer({id:'coche',type:'model',source:'coche',slot:'top',layout:{'model-id':'tesla'},paint:{'model-type':'common-3d','model-scale':[0.04,0.04,0.04],'model-rotation':[0,0,['get','giro']],'model-translation':[0,0,2.4],'model-emissive-strength':0.5}});
+    ponerTrafico().catch(()=>{ capas.trafico='falló'; });
+    ponerRadares();
     requestAnimationFrame(cuadro);
   });
 }
@@ -164,6 +193,9 @@ const marca=(b,si)=>b.classList.toggle('si',si);
 let en3d=true, noche=false;
 $('b3d').onclick=()=>{ if(!map) return; en3d=!en3d; map.setConfigProperty('basemap','show3dObjects',en3d); marca($('b3d'),en3d); reiniciar(); };
 $('bNoche').onclick=()=>{ if(!map) return; noche=!noche; map.setConfigProperty('basemap','lightPreset',noche?'night':'day'); marca($('bNoche'),noche); reiniciar(); };
+const ver=(id,si)=>{ if(map&&map.getLayer(id)) map.setLayoutProperty(id,'visibility',si?'visible':'none'); };
+$('bTraf').onclick=()=>{ const si=!$('bTraf').classList.contains('si'); marca($('bTraf'),si); ver('trafico',si); reiniciar(); };
+$('bRad').onclick=()=>{ const si=!$('bRad').classList.contains('si'); marca($('bRad'),si); ver('radares-circulo',si); ver('radares-texto',si); reiniciar(); };
 $('bVel').onclick=()=>{ kmh=kmh===50?100:50; $('bVel').textContent=kmh+' km/h'; reiniciar(); };
 $('bPausa').onclick=()=>{ pausa=!pausa; marca($('bPausa'),pausa); reiniciar(); };
 $('bMedir').onclick=reiniciar;
