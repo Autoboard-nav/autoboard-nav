@@ -575,6 +575,7 @@ body.noche #radEd .chip{background:#2d353d;border-color:#3a434c;color:#e8edf2} b
   <button class="ajuste on" id="btnSenales">🚦 Señales: ON</button>
   <button class="ajuste on" id="btnPitch">📐 Pitch: ON</button>
   <button class="ajuste on" id="btnSky">☀️ Cielo: ON</button>
+  <button class="ajuste on" id="btnProv">🗺️ Ruta: Mapbox</button>
   <button class="ajuste on" id="btnTrafico">🚦 Tráfico en ruta: ON</button>
   <button class="ajuste on" id="btnRetAviso">🚨 Aviso con tiempo de retención en ruta: ON</button>
   <button class="ajuste" id="btnTraficoCalles">🛣️ Tráfico en calles: OFF</button>
@@ -7531,7 +7532,7 @@ window.__carg=(function(){
   document.head.appendChild(st);
 
   const CATS=[['mapa','🗺️ Mapa y vista'],['aspecto','🎨 Aspecto del mapa'],['cielo','🌦️ Cielo y tiempo'],['sonido','🔊 Sonido y avisos'],['carg','⚡ Cargadores'],['park','🅿️ Aparcamientos'],['gps','📍 GPS'],['coche','🚗 Coche'],['futbol','⚽ Fútbol'],['fiesta','🎉 Celebración'],['enlace','🔗 Enlace entre dispositivos'],['inc','⚠️ Incidencias'],['sis','⚙️ Rendimiento y versión']];
-  const M={mapa:'btnEdificios btnHitos btnSenales btnPitch btnTrafico btnTraficoCalles btnModoMapa btnLuces btnCarriles btnAutoAncho btnPasos btnPeajes btnTramos btnVerRadares radEdInfo btnRadReset btnSugerido btnFlechaMan btnFotosCarriles carrilDiag btnEstSol btnEstLuz btnEstVias btnEstRelieve btnBusqAmbito btnCamDenso btnFlechas btnPantCompleta',aspecto:'btnRelAgua btnRelVerde btnRelPuente btnAspBarrio btnAspVerde btnAspArboles btnAspAceras btnAspBorde btnBordes btnAspEstacion',cielo:'btnSky btnCielo btnTiempo',sonido:'btnAvisosRadares btnObras btnVoz btnVozVol',carg:'btnListaCargadores btnCargMapa btnCargAm btnCargAz btnCargVe cargDiag btnCargTe',park:'btnParkOn btnParkGra btnParkSub btnListaParking parkDiag',gps:'btnGpsMan btnGpsAuto',coche:'btnCoche filaColorCoche btnTiltCoche',futbol:'btnListaCampos',fiesta:'btnCelebracion',enlace:'enlaceCodigo enlaceGenerar enlaceCopiar enlaceEstado',inc:'incList btnIncLimpiar btnAutopista btnPrecarga btnSuave autopistaDiag btnBanco bancoDiag',sis:'btnVerRoot btnAA btnTestTramo tramoDiag evFila btnEVPlan evPlanTxt btnTestEV evDiag btnLimpiarFavs btnWake'};
+  const M={mapa:'btnEdificios btnHitos btnSenales btnPitch btnProv btnTrafico btnTraficoCalles btnModoMapa btnLuces btnCarriles btnAutoAncho btnPasos btnPeajes btnTramos btnVerRadares radEdInfo btnRadReset btnSugerido btnFlechaMan btnFotosCarriles carrilDiag btnEstSol btnEstLuz btnEstVias btnEstRelieve btnBusqAmbito btnCamDenso btnFlechas btnPantCompleta',aspecto:'btnRelAgua btnRelVerde btnRelPuente btnAspBarrio btnAspVerde btnAspArboles btnAspAceras btnAspBorde btnBordes btnAspEstacion',cielo:'btnSky btnCielo btnTiempo',sonido:'btnAvisosRadares btnObras btnVoz btnVozVol',carg:'btnListaCargadores btnCargMapa btnCargAm btnCargAz btnCargVe cargDiag btnCargTe',park:'btnParkOn btnParkGra btnParkSub btnListaParking parkDiag',gps:'btnGpsMan btnGpsAuto',coche:'btnCoche filaColorCoche btnTiltCoche',futbol:'btnListaCampos',fiesta:'btnCelebracion',enlace:'enlaceCodigo enlaceGenerar enlaceCopiar enlaceEstado',inc:'incList btnIncLimpiar btnAutopista btnPrecarga btnSuave autopistaDiag btnBanco bancoDiag',sis:'btnVerRoot btnAA btnTestTramo tramoDiag evFila btnEVPlan evPlanTxt btnTestEV evDiag btnLimpiarFavs btnWake'};
   const POR={}; for(const c in M) M[c].split(' ').forEach(id=>POR[id]=c);
   const cuerpos={}, cats={};
   const ref=panel.querySelector('h2');
@@ -7551,7 +7552,7 @@ window.__carg=(function(){
   const SUBS={
     mapa:[['🗺️ Capas del mapa','btnEdificios btnHitos btnSenales btnPasos btnLuces btnModoMapa btnEstSol btnEstLuz btnEstVias btnEstRelieve'],
           ['🎥 Cámara y pantalla','btnPitch btnCamDenso btnZoomUI btnPantCompleta edBotones'],
-          ['🧭 Ruta y tráfico','btnTrafico btnRetAviso btnTraficoCalles btnFlechas btnFlechaMan btnPeajes btnSugerido btnBusqAmbito'],
+          ['🧭 Ruta y tráfico','btnProv btnTrafico btnRetAviso btnTraficoCalles btnFlechas btnFlechaMan btnPeajes btnSugerido btnBusqAmbito'],
           ['🛣️ Autopista y carriles','btnCarriles btnAutoAncho btnFotosCarriles carrilDiag'],
           ['📸 Radares y avisos de ruta','btnVerRadares radEdInfo btnRadReset btnTramos btnExceso btnSenalAviso']],
     aspecto:[['💧 Agua, verde y puentes','btnRelAgua btnRelVerde btnRelPuente btnAspVerde btnAspArboles'],
@@ -10159,11 +10160,10 @@ function integrar(){
   setInterval(()=>{ b.textContent=simulando?'⏹ Parar':'▶ Simular'; },500);
 })();
 </script>
-<button id="btnProv" style="position:fixed;top:172px;right:12px;z-index:50;padding:11px 16px;border-radius:12px;border:1px solid #3a434c;background:#222a32;color:#e8edf2;font:700 15px system-ui,sans-serif"></button>
 <script>
 (function(){
   const b=document.getElementById('btnProv'), mb=window.__rutaProv==='mapbox';
-  b.textContent='Ruta: '+(mb?'Mapbox':'TomTom');
+  b.textContent='🗺️ Ruta: '+(mb?'Mapbox':'TomTom'); b.classList.toggle('on',mb);
   b.onclick=()=>{ try{ localStorage.setItem('ruta_prov',mb?'tomtom':'mapbox'); }catch(e){} location.reload(); };
   /* en modo Mapbox, también se esconde la capa de tráfico de TomTom */
   if(mb) setInterval(()=>{ try{ const st=map.getStyle(); for(const l of st.layers){ const f=l.source&&st.sources[l.source]; if(f&&(f.tiles||[]).join('').includes('api.tomtom.com/traffic')&&map.getLayoutProperty(l.id,'visibility')!=='none') map.setLayoutProperty(l.id,'visibility','none'); } }catch(e){} },2000);
@@ -10207,5 +10207,6 @@ function integrar(){
   setInterval(aplicar,3000);
 })();
 </script>
+<style>body:has(#panelAjustes.on) #btnSimular,body:has(#panelAjustes.on) #btnSimKmh,body:has(#panelAjustes.on) #ambBtns{display:none!important}</style>
 </body>
 </html>
