@@ -2189,6 +2189,7 @@ async function iniciarSimulacionInt(preset){
     if(!j.routes || !j.routes.length) throw new Error('sin ruta');
     const ruta = j.routes[0];
     const coords = ruta.legs.flatMap(l=>l.points.map(p=>[p.longitude, p.latitude]));
+    try{ await ajustarACalles(coords); }catch(e){}
 
     routeCoordsLL = coords.map(c=>[c[1],c[0]]);
     routeCumDist = [0];
@@ -3129,6 +3130,37 @@ function distanciaRutaActual(ll){
 }
 let rutaResumen=null;
 let rutaNuevaT=-1e9, recalcSeguidos=0;   /* anti-bucle: tras recalcular, la ruta nueva puede arrancar a >32 m del GPS (origen viejo, rotonda) y disparaba otro recálculo cada 5 s */
+/* Solo en la copia Mapbox: acerca cada punto de la ruta de TomTom a la calle dibujada por Mapbox (Map Matching).
+   No añade ni quita puntos (maniobras, carriles, límites y tráfico van por índice). Si falla o tarda, se queda la de TomTom. */
+async function ajustarACalles(coords){
+  const MAX_M=12, TROZO=100, TOPE=30, ESPERA=2500;
+  let clave=''; try{ clave=localStorage.getItem('clave_mapbox')||''; }catch(e){}
+  if(!clave||coords.length<3) return;
+  const ctl=new AbortController(), tmo=setTimeout(()=>ctl.abort(),ESPERA);
+  const original=coords.map(c=>c.slice()), trabajos=[];
+  let movidos=0;
+  for(let ini=0,n=0; ini<original.length-1&&n<TOPE; ini+=TROZO-1,n++){
+    const t=original.slice(ini,ini+TROZO);
+    const url='https://api.mapbox.com/matching/v5/mapbox/driving/'+t.map(c=>c[0].toFixed(6)+','+c[1].toFixed(6)).join(';')
+      +'?geometries=geojson&overview=full&tidy=false&radiuses='+t.map(()=>15).join(';')+'&access_token='+encodeURIComponent(clave);
+    trabajos.push(fetch(url,{signal:ctl.signal}).then(r=>r.json()).then(j=>{
+      const linea=(j.matchings||[]).map(m=>m.geometry.coordinates);
+      for(let i=0;i<t.length;i++){
+        const g=ini+i; if(g===0||g===original.length-1) continue;
+        const p=original[g], kx=111320*Math.cos(p[1]*Math.PI/180), ky=110540;
+        let mejor=MAX_M, q=null;
+        for(const l of linea) for(let k=1;k<l.length;k++){
+          const ax=(l[k-1][0]-p[0])*kx, ay=(l[k-1][1]-p[1])*ky, dx=(l[k][0]-l[k-1][0])*kx, dy=(l[k][1]-l[k-1][1])*ky, L=dx*dx+dy*dy;
+          const u=L?Math.max(0,Math.min(1,-(ax*dx+ay*dy)/L)):0, x=ax+u*dx, y=ay+u*dy, d=Math.hypot(x,y);
+          if(d<mejor){ mejor=d; q=[p[0]+x/kx, p[1]+y/ky]; }
+        }
+        if(q){ coords[g]=q; movidos++; }
+      }
+    }).catch(()=>{}));
+  }
+  await Promise.all(trabajos); clearTimeout(tmo);
+  window.__ajusteCalles={puntos:original.length,movidos:movidos,peticiones:trabajos.length};
+}
 async function calcularRuta(origen,destino,modo='normal',rutaPre=null){
   if(recalculando) return false;
   recalculando=true;
@@ -3145,6 +3177,7 @@ async function calcularRuta(origen,destino,modo='normal',rutaPre=null){
       ruta=j.routes[0]; window.__rutaCruda=ruta;
     }
     const coords=ruta.legs.flatMap(l=>l.points.map(p=>[p.longitude,p.latitude]));
+    try{ await ajustarACalles(coords); }catch(e){}   /* solo en la copia: Map Matching */
     const nivelesPorPunto=new Array(coords.length).fill(0);
     routeNivelesPorPunto=nivelesPorPunto;
     const limRaw=[];
