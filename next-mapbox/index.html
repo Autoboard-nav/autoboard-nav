@@ -10214,6 +10214,51 @@ function integrar(){
 </script>
 <style>body:has(#panelAjustes.on) #btnSimular,body:has(#panelAjustes.on) #btnSimKmh{display:none!important}</style>
 <script>
+/* Estilo de la ruta (solo en la copia): borde oscuro y centro claro. Las capas de dentro comparten la fuente 'ruta'
+   y copian el ancho y la visibilidad de 'ruta-base'; los tramos con tráfico siguen en amarillo/naranja/rojo. */
+(function(){
+  const NOM={degradado:'B · Degradado',borde:'A · Borde',filo:'C · Filo blanco',normal:'Normal'}, ORDEN=Object.keys(NOM);
+  /* color del borde y capas interiores: [fracción del ancho, color] */
+  const EST={ degradado:['#0a3d91',[[0.82,'#1565c0'],[0.64,'#1e88e5'],[0.46,'#42a5f5'],[0.28,'#64c0fa'],[0.12,'#90d5ff']]],
+    borde:['#0d47a1',[[0.6,'#4fc3f7']]], filo:['#0d47a1',[[0.6,'#4fc3f7']]], normal:['#1e88e5',[]] };
+  let estilo='degradado'; try{ estilo=localStorage.getItem('mb_ruta')||estilo; }catch(e){}
+  if(!NOM[estilo]) estilo='degradado';
+  const escala=(e,f)=>Array.isArray(e)&&e[0]==='interpolate'?e.map((v,i)=>i>=4&&i%2===0?+(v*f).toFixed(2):v):(typeof e==='number'?e*f:e);
+  const pon=(id,p,v)=>{ if(JSON.stringify(map.getPaintProperty(id,p))!==JSON.stringify(v)) map.setPaintProperty(id,p,v); };
+  function sync(){
+    try{
+      if(!map.getLayer('ruta-base')||!map.getLayer('ruta-1')) return;
+      const [borde,capas]=EST[estilo], ancho=map.getPaintProperty('ruta-base','line-width'), vis=map.getLayoutProperty('ruta-base','visibility')||'visible';
+      pon('ruta-base','line-color',borde);
+      /* A y B sin halo blanco; C con un filo fino; Normal como siempre */
+      if(map.getLayer('ruta-halo')){
+        pon('ruta-halo','line-opacity',(estilo==='degradado'||estilo==='borde')?0:1);
+        if(estilo==='filo') pon('ruta-halo','line-width',escala(ancho,1.16));
+        else if(window.__filoPuesto&&!window.__rutaEstrecha&&window.__rutaAnchoExpr) pon('ruta-halo','line-width',window.__rutaAnchoExpr('ruta-halo'));
+        window.__filoPuesto=estilo==='filo';
+      }
+      for(let i=0;i<5;i++){
+        const id='ruta-in'+i, c=capas[i];
+        if(!c){ if(map.getLayer(id)) map.removeLayer(id); continue; }
+        if(!map.getLayer(id)) map.addLayer({id,type:'line',source:'ruta',filter:['!',['in',['coalesce',['get','nivel'],0],['literal',[1,2,3]]]],
+          layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':c[1],'line-width':escala(ancho,c[0])}},'ruta-1');
+        pon(id,'line-color',c[1]); pon(id,'line-width',escala(ancho,c[0]));
+        try{ map.setPaintProperty(id,'line-emissive-strength',map.getPaintProperty('ruta-base','line-emissive-strength')||0); }catch(e){}
+        if((map.getLayoutProperty(id,'visibility')||'visible')!==vis) map.setLayoutProperty(id,'visibility',vis);
+      }
+    }catch(e){ try{ registrarError('estilo-ruta',e.message); }catch(_){} }
+  }
+  const t=document.getElementById('btnTrafico');
+  if(t){
+    const b=document.createElement('button'); b.id='btnMbRuta'; b.className='ajuste on'; t.after(b);
+    const texto=()=>{ b.textContent='🔵 Estilo de ruta: '+NOM[estilo]; };
+    b.onclick=()=>{ estilo=ORDEN[(ORDEN.indexOf(estilo)+1)%ORDEN.length]; try{ localStorage.setItem('mb_ruta',estilo); }catch(e){} texto(); sync(); };
+    texto();
+  }
+  setInterval(sync,300);
+})();
+</script>
+<script>
 /* Solo en la copia: se esconden los ajustes que dependen de los datos de MapTiler y aquí no hacen nada */
 (function(){
   const NO='btnEdificios btnAspBarrio btnEdifOpac btnAspBorde btnAspAceras btnBordes btnAspVerde btnAspArboles btnRelAgua btnRelVerde btnRelPuente btnAspEstacion btnEstVias btnLuces btnFlechas btnSky btnCielo btnEstSol btnEstLuz btnPasos btnCamDenso btnPrecarga btnBanco bancoDiag'.split(' ');
