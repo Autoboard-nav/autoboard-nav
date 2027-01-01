@@ -802,6 +802,86 @@ body.noche #radEd .chip{background:#2d353d;border-color:#3a434c;color:#e8edf2} b
 })();
 </script>
 <script>
+/* Solo en la copia: con «Ruta: Mapbox», las peticiones de ruta a TomTom se contestan con Mapbox Directions (driving-traffic),
+   en el mismo formato que espera Next. Los avisos y el tráfico de TomTom se apagan. Buscador y cargadores siguen como estaban. */
+(function(){
+  let prov='mapbox'; try{ prov=localStorage.getItem('ruta_prov')||'mapbox'; }catch(e){}
+  window.__rutaProv=prov;
+  if(prov!=='mapbox') return;
+  const orig=window.fetch.bind(window);
+  const resp=o=>new Response(JSON.stringify(o),{status:200,headers:{'Content-Type':'application/json'}});
+  function manio(m,ultima){
+    const t=m.type||'', d=String(m.modifier||'straight');
+    const lado=d.includes('left')?'LEFT':(d.includes('right')?'RIGHT':'');
+    if(t==='depart') return 'DEPART';
+    if(t==='arrive') return ultima?'ARRIVE':'WAYPOINT_REACHED';
+    if(t.startsWith('exit ')) return null;
+    if(t==='roundabout'||t==='rotary') return 'ROUNDABOUT_'+(d==='uturn'?'BACK':(lado||'CROSS'));
+    if((t==='new name'||t==='notification'||t==='continue')&&d==='straight') return null;
+    if(d==='uturn') return 'MAKE_UTURN';
+    if(!lado) return 'STRAIGHT';
+    if(t==='fork'||t==='merge'||t==='off ramp'||t==='on ramp') return 'KEEP_'+lado;
+    return (d.startsWith('sharp')?'SHARP_':(d.startsWith('slight')?'BEAR_':'TURN_'))+lado;
+  }
+  function tramos(niv,hacer){ const r=[]; let a=0; for(let i=1;i<=niv.length;i++) if(i===niv.length||niv[i]!==niv[a]){ if(niv[a]) r.push(hacer(a,i,niv[a])); a=i; } return r; }
+  function convertir(R){
+    const pts=[], legs=[], ins=[], carriles=[], traf=[], lim=[]; let metros=0, seg=0;
+    R.legs.forEach((leg,li)=>{
+      const propios=[]; let base=null;
+      leg.steps.forEach(st=>{
+        const cs=st.geometry.coordinates; let ini=null;
+        cs.forEach((c,k)=>{ const u=pts[pts.length-1];
+          if(!u||u[0]!==c[0]||u[1]!==c[1]){ pts.push(c); propios.push({latitude:c[1],longitude:c[0]}); }
+          if(k===0) ini=pts.length-1; });
+        if(base===null) base=ini;
+        const m=st.maneuver, tipo=manio(m,li===R.legs.length-1);
+        if(tipo) ins.push({routeOffsetInMeters:Math.round(metros),travelTimeInSeconds:Math.round(seg),pointIndex:ini,point:{latitude:pts[ini][1],longitude:pts[ini][0]},
+          maneuver:tipo,instructionType:tipo,message:m.instruction||'',street:st.name||st.ref||'',roundaboutExitNumber:m.exit});
+        for(const it of st.intersections||[]){
+          if(!it.lanes||it.lanes.length<2) continue;
+          let p=ini; let md=1e9; for(let j=ini;j<pts.length;j++){ const q=Math.abs(pts[j][0]-it.location[0])+Math.abs(pts[j][1]-it.location[1]); if(q<md){md=q;p=j;} }
+          carriles.push({sectionType:'LANES',startPointIndex:p,endPointIndex:p,lanes:it.lanes.map(l=>({directions:(l.indications||[]).map(x=>x.toUpperCase().replace(/ /g,'_')),follow:(l.active!==undefined?l.active:l.valid)?'STRAIGHT':undefined}))});
+        }
+        metros+=st.distance; seg+=st.duration;
+      });
+      const a=leg.annotation||{}, N={moderate:1,heavy:2,severe:3};
+      (a.congestion||[]).forEach((c,i)=>{ traf[base+i]=N[c]||0; });
+      (a.maxspeed||[]).forEach((v,i)=>{ lim[base+i]=v&&v.speed?Math.round(v.unit==='mph'?v.speed*1.609:v.speed):0; });
+      legs.push({points:propios,summary:{lengthInMeters:Math.round(leg.distance),travelTimeInSeconds:Math.round(leg.duration)}});
+    });
+    const T=Array.from({length:pts.length},(_, i)=>traf[i]||0), V=Array.from({length:pts.length},(_, i)=>lim[i]||0), fin=b=>Math.min(b,pts.length-1);
+    const sections=tramos(T,(a,b,n)=>({sectionType:'TRAFFIC',startPointIndex:a,endPointIndex:fin(b),magnitudeOfDelay:n,simpleCategory:'JAM'}))
+      .concat(tramos(V,(a,b,n)=>({sectionType:'SPEED_LIMIT',startPointIndex:a,endPointIndex:fin(b),maxSpeedLimitInKmh:n})),carriles);
+    const ahora=Date.now();
+    return {summary:{lengthInMeters:Math.round(R.distance),travelTimeInSeconds:Math.round(R.duration),trafficDelayInSeconds:Math.max(0,Math.round(R.duration-(R.duration_typical||R.duration))),
+      departureTime:new Date(ahora).toISOString(),arrivalTime:new Date(ahora+R.duration*1000).toISOString()},legs,sections,guidance:{instructions:ins}};
+  }
+  async function rutaMapbox(url,opciones){
+    const u=new URL(url), q=u.searchParams;
+    let c=decodeURIComponent(u.pathname.split('/calculateRoute/')[1].split('/json')[0]).split(':').map(x=>x.split(',').map(Number)).map(x=>[x[1],x[0]]);
+    const paradas=(typeof paradasVia!=='undefined'&&paradasVia.length)||0;
+    const forma=c.length>2+paradas;   /* puntos de paso para repetir un recorrido: no son paradas */
+    if(c.length>25){ const n=c.length; c=Array.from({length:25},(_, i)=>c[Math.round(i*(n-1)/24)]); }
+    let clave=''; try{ clave=localStorage.getItem('clave_mapbox')||''; }catch(e){}
+    let m='https://api.mapbox.com/directions/v5/mapbox/driving-traffic/'+c.map(p=>p[0].toFixed(6)+','+p[1].toFixed(6)).join(';')
+      +'?geometries=geojson&overview=full&steps=true&language=es&annotations=congestion,maxspeed&access_token='+encodeURIComponent(clave);
+    if(forma) m+='&waypoints=0;'+(c.length-1);
+    if(+q.get('maxAlternatives')>0) m+='&alternatives=true';
+    if(q.get('avoid')==='tollRoads') m+='&exclude=toll';
+    if(q.has('vehicleHeading')) m+='&bearings='+q.get('vehicleHeading')+',60'+';'.repeat(c.length-1);
+    const j=await (await orig(m,{signal:opciones&&opciones.signal})).json();
+    return resp({routes:(j.routes||[]).map(convertir)});
+  }
+  window.fetch=function(e,o){
+    const url=typeof e==='string'?e:(e&&e.url)||'';
+    if(url.startsWith('https://api.tomtom.com/routing/1/calculateRoute/')&&!(o&&o.method==='POST')) return rutaMapbox(url,o);
+    if(url.startsWith('https://api.tomtom.com/traffic/services/5/incidentDetails')) return Promise.resolve(resp({incidents:[]}));
+    return orig(e,o);
+  };
+})();
+</script>
+
+<script>
 /* ---- Claves de los servicios. Las propias (Ajustes → 🔑 Mis claves) se guardan en ESTE navegador y mandan sobre las de fábrica.
    En la versión compartida las de fábrica van vacías y al abrir por primera vez se piden. ---- */
 const __CLAVES_DEF={maptiler:'zIBk9lClZVPouXIdGUTJ',tomtom:'zMPqeYVXNoQw4rJ1ycr8QdywkDFNx0tF',ocm:'c597036e-f13e-4675-ae60-fe70feb86e2a',ocm2:'b5874662-3951-4da6-90ba-ad65ed1c0156'};
@@ -2183,8 +2263,10 @@ async function iniciarSimulacionInt(preset){
   const SIM_O = preset ? preset.o : SIM_ORIGEN_DEFECTO, SIM_D = preset ? preset.d : SIM_DESTINO_DEFECTO;
   mostrarEstadoSim('<span class="aviso">calculando ruta…</span>');
   const url = 'https://api.tomtom.com/routing/1/calculateRoute/'+SIM_O[0]+','+SIM_O[1]+':'+SIM_D[0]+','+SIM_D[1]+'/json?key='+TT+'&routeType=fastest&traffic=false&travelMode=car&instructionsType=text&language=es-ES';
+  /* copia: la ruta simulada se procesa como una normal (tráfico, límites y carriles) */
+  const urlSim=url.replace('traffic=false','traffic=true')+'&sectionType=traffic&sectionType=speedLimit&sectionType=lanes';
   try{
-    const r = await fetch(url);
+    const r = await fetch(urlSim);
     const j = await r.json();
     if(!j.routes || !j.routes.length) throw new Error('sin ruta');
     const ruta = j.routes[0];
@@ -2215,7 +2297,8 @@ async function iniciarSimulacionInt(preset){
     stepIdx=0; routeProgIdx=0; ultimoStepPintado='';
     resetCamRuta();
 
-    simRutaLL = coords.map(c=>[c[1],c[0]]);
+    if(!(preset&&preset.fake)) await calcularRuta(SIM_O,SIM_D,'normal',ruta);
+    simRutaLL = routeCoordsLL.slice();
     simIdx = 0; simHeading = 0; simulando = true;
     mostrarEstadoSim('<b style="color:#90caf9">▶ simulando ('+simVelocidad+' km/h)</b>');
     gpsOn = true;
@@ -3136,6 +3219,7 @@ let rutaNuevaT=-1e9, recalcSeguidos=0;   /* anti-bucle: tras recalcular, la ruta
 /* Solo en la copia Mapbox: acerca cada punto de la ruta de TomTom a la calle dibujada por Mapbox (Map Matching).
    No añade ni quita puntos (maniobras, carriles, límites y tráfico van por índice). Si falla o tarda, se queda la de TomTom. */
 async function ajustarACalles(coords){
+  if(window.__rutaProv==='mapbox') return;
   const MAX_M=12, TROZO=100, TOPE=30, ESPERA=2500;
   let clave=''; try{ clave=localStorage.getItem('clave_mapbox')||''; }catch(e){}
   if(!clave||coords.length<3) return;
@@ -10073,6 +10157,16 @@ function integrar(){
     iniciarSimulacion(r.length>1?{o:r[0].slice(),d:r[r.length-1].slice()}:SIM_PRESETS.durango);
   };
   setInterval(()=>{ b.textContent=simulando?'⏹ Parar':'▶ Simular'; },500);
+})();
+</script>
+<button id="btnProv" style="position:fixed;top:172px;right:12px;z-index:50;padding:11px 16px;border-radius:12px;border:1px solid #3a434c;background:#222a32;color:#e8edf2;font:700 15px system-ui,sans-serif"></button>
+<script>
+(function(){
+  const b=document.getElementById('btnProv'), mb=window.__rutaProv==='mapbox';
+  b.textContent='Ruta: '+(mb?'Mapbox':'TomTom');
+  b.onclick=()=>{ try{ localStorage.setItem('ruta_prov',mb?'tomtom':'mapbox'); }catch(e){} location.reload(); };
+  /* en modo Mapbox, también se esconde la capa de tráfico de TomTom */
+  if(mb) setInterval(()=>{ try{ const st=map.getStyle(); for(const l of st.layers){ const f=l.source&&st.sources[l.source]; if(f&&(f.tiles||[]).join('').includes('api.tomtom.com/traffic')&&map.getLayoutProperty(l.id,'visibility')!=='none') map.setLayoutProperty(l.id,'visibility','none'); } }catch(e){} },2000);
 })();
 </script>
 </body>
