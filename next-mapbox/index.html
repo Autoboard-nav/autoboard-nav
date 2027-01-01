@@ -10169,7 +10169,6 @@ function integrar(){
 })();
 </script>
 <!-- Solo en la copia: luz del día, temas y ruta visible tras los edificios -->
-<div id="ambBtns" style="position:fixed;top:64px;right:164px;z-index:50;display:flex;flex-direction:column;align-items:flex-end;gap:6px"></div>
 <script>
 (function(){
   const leer=(k,d)=>{ try{ return localStorage.getItem(k)||d; }catch(e){ return d; } };
@@ -10192,26 +10191,33 @@ function integrar(){
     try{ if((map.getConfigProperty('basemap','theme')||'default')!==tema) orig('basemap','theme',tema); }catch(e){}
     try{ for(const l of map.getStyle().layers) if(l.type==='line'&&l.source==='ruta'){ const o=tras?0.45:0; if(map.getPaintProperty(l.id,'line-occlusion-opacity')!==o) map.setPaintProperty(l.id,'line-occlusion-opacity',o); } }catch(e){}
   }
-  const caja=document.getElementById('ambBtns');
-  function boton(texto,pulsar){
-    const b=document.createElement('button');
-    b.style.cssText='padding:8px 12px;border-radius:10px;border:1px solid #3a434c;background:#222a32;color:#e8edf2;font:700 13px system-ui,sans-serif';
-    b.textContent=texto(); b.onclick=()=>{ pulsar(); b.textContent=texto(); aplicar(); }; caja.appendChild(b);
-  }
   const nom=(L,v)=>(L.find(x=>x[0]===v)||L[0])[1], sig=(L,v)=>L[(L.findIndex(x=>x[0]===v)+1)%L.length][0];
-  boton(()=>'Luz: '+nom(LUZ,luz), ()=>{ luz=sig(LUZ,luz); guardar('mb_luz',luz); });
-  boton(()=>'Tema: '+nom(TEMA,tema), ()=>{ tema=sig(TEMA,tema); guardar('mb_tema',tema); });
-  boton(()=>'Ruta tras edificios: '+(tras?'Sí':'No'), ()=>{ tras=!tras; guardar('mb_tras',tras?'1':'0'); });
+  /* Los tres viven en Ajustes: «Luz» ocupa el sitio de «Mapa: Auto»; Tema y Ruta tras edificios van justo debajo */
+  const bLuz=document.getElementById('btnModoMapa');
+  if(bLuz){
+    const bTema=document.createElement('button'), bTras=document.createElement('button');
+    bTema.id='btnMbTema'; bTras.id='btnMbTras'; bTema.className=bTras.className='ajuste'; bLuz.after(bTema,bTras);
+    const textos=()=>{ bLuz.textContent='🌗 Luz: '+nom(LUZ,luz); bLuz.classList.toggle('on',luz!=='auto');
+      bTema.textContent='🎨 Tema: '+nom(TEMA,tema); bTema.classList.toggle('on',tema!=='default');
+      bTras.textContent='🏢 Ruta tras edificios: '+(tras?'ON':'OFF'); bTras.classList.toggle('on',tras); };
+    /* el modo día/noche de los paneles sigue a la luz elegida */
+    const paneles=()=>{ modoMapa=luz==='auto'?'auto':(luz==='night'?'noche':'dia'); try{ localStorage.setItem('modo_mapa',modoMapa); }catch(e){} aplicarModoMapa(true); };
+    window.textoBotonModo=textos;
+    bLuz.onclick=()=>{ luz=sig(LUZ,luz); guardar('mb_luz',luz); paneles(); textos(); aplicar(); };
+    bTema.onclick=()=>{ tema=sig(TEMA,tema); guardar('mb_tema',tema); textos(); aplicar(); };
+    bTras.onclick=()=>{ tras=!tras; guardar('mb_tras',tras?'1':'0'); textos(); aplicar(); };
+    map.on('load',paneles); textos();
+  }
   window.__ambiente={preset,aplicar};
   setInterval(aplicar,3000);
 })();
 </script>
-<style>body:has(#panelAjustes.on) #btnSimular,body:has(#panelAjustes.on) #btnSimKmh,body:has(#panelAjustes.on) #ambBtns{display:none!important}</style>
+<style>body:has(#panelAjustes.on) #btnSimular,body:has(#panelAjustes.on) #btnSimKmh{display:none!important}</style>
 <script>
 /* Solo en la copia: se esconden los ajustes que dependen de los datos de MapTiler y aquí no hacen nada */
 (function(){
-  const NO='btnEdificios btnAspBarrio btnEdifOpac btnAspBorde btnAspAceras btnBordes btnAspVerde btnAspArboles btnRelAgua btnRelVerde btnRelPuente btnAspEstacion btnEstVias btnLuces btnFlechas'.split(' ');
-  if(window.__rutaProv==='mapbox') NO.push('btnTraficoCalles');
+  const NO='btnEdificios btnAspBarrio btnEdifOpac btnAspBorde btnAspAceras btnBordes btnAspVerde btnAspArboles btnRelAgua btnRelVerde btnRelPuente btnAspEstacion btnEstVias btnLuces btnFlechas btnSky btnCielo btnEstSol btnEstLuz btnPasos btnCamDenso btnPrecarga btnBanco bancoDiag'.split(' ');
+  if(window.__rutaProv==='mapbox') NO.push('btnTraficoCalles','btnObras');   /* sin TomTom no hay avisos de obras */
   const st=document.createElement('style'); st.textContent=NO.map(i=>'#panelAjustes #'+i).join(',')+'{display:none!important}'; document.head.appendChild(st);
   /* contadores de las carpetas y carpetas que se quedan vacías */
   const repasa=()=>{ for(const d of document.querySelectorAll('#panelAjustes .sub')){
