@@ -10051,7 +10051,14 @@ function integrar(){
 </script>
 <!-- Solo en la copia: botón de ruta simulada -->
 <button id="btnSimular" style="position:fixed;top:64px;right:12px;z-index:50;padding:11px 16px;border-radius:12px;border:1px solid #3a434c;background:#222a32;color:#e8edf2;font:700 15px system-ui,sans-serif">▶ Simular</button>
+<button id="btnSimKmh" style="position:fixed;top:118px;right:12px;z-index:50;padding:11px 16px;border-radius:12px;border:1px solid #3a434c;background:#222a32;color:#e8edf2;font:700 15px system-ui,sans-serif"></button>
 <script>
+(function(){
+  const V=[40,60,90,100,120,150], k=document.getElementById('btnSimKmh');
+  const leer=()=>{ try{ const g=parseInt(localStorage.getItem('sim_vel'),10); if(V.indexOf(g)>=0) return g; }catch(e){} return 60; };
+  let v=leer(); k.textContent=v+' km/h';
+  k.onclick=()=>{ v=V[(V.indexOf(v)+1)%V.length]; try{ localStorage.setItem('sim_vel',String(v)); }catch(e){} k.textContent=v+' km/h'; if(simulando) simVelocidad=v; };
+})();
 (function(){
   const b=document.getElementById('btnSimular');
   b.onclick=()=>{
