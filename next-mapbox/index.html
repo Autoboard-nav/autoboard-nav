@@ -2772,6 +2772,9 @@ function actualizarChevronGiro(){
   /* v220: se llama en CADA fix GPS (≈7/s en el Tesla) y antes hacía setData siempre, incluso vacío→vacío: cada setData recarga todas las teselas de la fuente.
      Ahora solo se escribe cuando cambia lo que se dibuja. */
   const src={ setData:(d)=>{ const k=(d&&d.type==='Feature')?('p|'+d.geometry.coordinates[0]+'|'+d.geometry.coordinates[1]+'|'+d.properties.bearing):'v'; if(k===__giroClave) return; __giroClave=k; srcR.setData(d); } };
+  /* solo en la copia: con la flecha pintada en la calzada (se ve desde zoom 15.8) sobra este chevrón, que además salía atravesado */
+  let conFlecha=true; try{ conFlecha=localStorage.getItem('flecha_man_on')!=='0'; }catch(e){}
+  if(conFlecha&&map.getZoom()>=15.8){src.setData({type:'FeatureCollection',features:[]});return;}
   const s=steps[stepIdx];
   if(!s||!s.maneuver||s.maneuver.type==='arrive'||s.maneuver.type==='depart'||!routeCoordsLL.length){src.setData({type:'FeatureCollection',features:[]});return;}
   const ref=lastFix?[lastFix.lat,lastFix.lon]:routeCoordsLL[routeProgIdx];
