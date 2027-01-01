@@ -10221,5 +10221,15 @@ function integrar(){
   document.getElementById('btnAjustes').addEventListener('click',()=>setTimeout(repasa,50)); setTimeout(repasa,10000);
 })();
 </script>
+<script>
+/* Solo en la copia: radares y avisos de ruta pasan a «Sonido y avisos»; fuera «Aspecto del mapa» (sin opciones) y el botón de modo limpio */
+(function(){
+  const cat=id=>{ const b=document.getElementById(id); return b&&b.closest('.cat'); };
+  const carpeta=document.getElementById('btnVerRadares')?.closest('.sub'), sonido=cat('btnVoz');
+  if(carpeta&&sonido) sonido.querySelector('.catB').appendChild(carpeta);
+  const aspecto=cat('btnAspVerde'); if(aspecto) aspecto.style.display='none';
+  const st=document.createElement('style'); st.textContent='#btnLimpio{display:none!important}'; document.head.appendChild(st);
+})();
+</script>
 </body>
 </html>
