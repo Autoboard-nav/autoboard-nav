@@ -775,7 +775,7 @@ body.noche #radEd .chip{background:#2d353d;border-color:#3a434c;color:#e8edf2} b
 /* ---- COPIA EN MAPBOX: el código de Next sigue llamando a "maplibregl"; aquí se le da Mapbox ---- */
 (function(){
   let t=''; try{ t=(localStorage.getItem('clave_mapbox')||'').trim(); }catch(e){}
-  if(!t){ location.replace(new URL('prueba-mapbox/',document.baseURI)); return; }   /* el token se guarda en la página de prueba */
+  if(!t){ window.__sinMapbox=true; window.maplibregl=mapboxgl; return; }   /* se pide en Mis claves, aquí mismo */
   mapboxgl.accessToken=t;
   window.maplibregl=mapboxgl;
   const poner=mapboxgl.Map.prototype.addLayer;
@@ -941,6 +941,7 @@ function mostrarClaves(oblig){
   d.innerHTML='<div style="background:#1c232b;color:#e8edf2;border-radius:16px;padding:18px;max-width:460px;width:100%;font-family:system-ui,sans-serif">'
     +'<div style="font:800 19px system-ui,sans-serif;margin-bottom:4px">🔑 Mis claves</div>'
     +'<div style="font-size:13px;color:#aeb8c2;line-height:1.45">'+(oblig?'Para usar el mapa necesitas tus propias claves (gratuitas). ':'')+'Se guardan solo en este navegador. Si lo dejas en blanco se usa la de fábrica, si existe.</div>'
+    +campo('mapbox','Mapbox (mapa, token que empieza por pk.)','https://console.mapbox.com/account/access-tokens/','Conseguir token de Mapbox',true)
     +campo('maptiler','MapTiler (mapa)','https://cloud.maptiler.com/account/keys/','Conseguir clave de MapTiler',true)
     +campo('tomtom','TomTom (rutas, tráfico, búsqueda)','https://my.tomtom.com/keys','Conseguir clave de TomTom',true)
     +campo('ocm','OpenChargeMap (cargadores)','https://openchargemap.org/develop','Conseguir clave de OpenChargeMap',false)
@@ -954,10 +955,11 @@ function mostrarClaves(oblig){
     +'<button id="clBorrar" style="width:100%;margin-top:8px;padding:11px;border-radius:12px;border:1px solid #3a434c;background:transparent;color:#aeb8c2;font:700 13px system-ui,sans-serif">Quitar las claves guardadas aquí</button></div>';
   document.documentElement.appendChild(d);
   d.querySelector('#clGuardar').onclick=()=>{
-    const v={}; ['maptiler','tomtom','ocm'].forEach(k=>{ v[k]=(d.querySelector('#cl_'+k).value||'').trim(); });
+    const v={}; ['mapbox','maptiler','tomtom','ocm'].forEach(k=>{ v[k]=(d.querySelector('#cl_'+k).value||'').trim(); });
+    if(!/^pk\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+$/.test(v.mapbox||claveUsuario('mapbox'))){ d.querySelector('#clMsg').textContent='Falta el token de Mapbox (o no empieza por pk.).'; return; }
     if(!/^[A-Za-z0-9_\-]{12,}$/.test(v.maptiler||claveUsuario('maptiler')||__CLAVES_DEF.maptiler||'')){ d.querySelector('#clMsg').textContent='Falta la clave de MapTiler (o no parece válida).'; return; }
     if(!/^[A-Za-z0-9_\-]{12,}$/.test(v.tomtom||claveUsuario('tomtom')||__CLAVES_DEF.tomtom||'')){ d.querySelector('#clMsg').textContent='Falta la clave de TomTom (o no parece válida).'; return; }
-    try{ ['maptiler','tomtom','ocm'].forEach(k=>{ if(v[k]) localStorage.setItem('clave_'+k,v[k]); }); }catch(e){ d.querySelector('#clMsg').textContent='No se pudo guardar en este navegador.'; return; }
+    try{ ['mapbox','maptiler','tomtom','ocm'].forEach(k=>{ if(v[k]) localStorage.setItem('clave_'+k,v[k]); }); }catch(e){ d.querySelector('#clMsg').textContent='No se pudo guardar en este navegador.'; return; }
     location.reload();
   };
   d.querySelector('#clBorrar').onclick=()=>{ if(!confirm('¿Quitar las claves guardadas en este navegador?')) return; try{ ['maptiler','tomtom','ocm'].forEach(k=>localStorage.removeItem('clave_'+k)); }catch(e){} location.reload(); };
@@ -981,6 +983,7 @@ function mostrarClaves(oblig){
   const c=d.querySelector('#clCerrar'); if(c) c.onclick=()=>d.remove();
 }
 window.mostrarClaves=mostrarClaves;
+if(window.__sinMapbox){ mostrarClaves(true); throw new Error('Falta el token de Mapbox'); }
 if(!MAPTILER_KEY||!TT) mostrarClaves(true);
 const antialiasActivo=new URLSearchParams(location.search).get('aa')==='1';
 const errores=[];           /* máx. 40 entradas ({tipo,mensaje,n}); el total real está en window.__errTotal */
