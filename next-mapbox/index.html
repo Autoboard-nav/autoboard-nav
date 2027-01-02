@@ -889,6 +889,7 @@ function claveUsuario(n){ try{ return (localStorage.getItem('clave_'+n)||'').tri
 const MAPTILER_KEY=claveUsuario('maptiler')||__CLAVES_DEF.maptiler;
 const OCM_API_KEY=claveUsuario('ocm')||__CLAVES_DEF.ocm;
 const TT=claveUsuario('tomtom')||__CLAVES_DEF.tomtom;
+const __BUZON='https://buzon.maxthon23176.workers.dev/';
 const __CL={
   b64:u=>btoa(String.fromCharCode.apply(null,Array.from(u))),
   ub64:s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)),
@@ -898,32 +899,34 @@ const __CL={
   async tema(c){ const h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('d3dkeys|'+__CL.norm(c))); return 'd3dkeys-'+Array.from(new Uint8Array(h)).map(b=>b.toString(16).padStart(2,'0')).join('').slice(0,40); },
   async clave(c,salt){ const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(__CL.norm(c)),'PBKDF2',false,['deriveKey']); return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:200000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']); },
   async enviar(c){
-    const v={}; ['maptiler','tomtom','ocm'].forEach(k=>{ const x=claveUsuario(k)||__CLAVES_DEF[k]; if(x) v[k]=x; });
+    const v={}; ['maptiler','tomtom','ocm','mapbox'].forEach(k=>{ const x=claveUsuario(k)||__CLAVES_DEF[k]; if(x) v[k]=x; });
     if(!v.maptiler||!v.tomtom) throw new Error('Este dispositivo no tiene claves de MapTiler y TomTom que enviar.');
     const salt=crypto.getRandomValues(new Uint8Array(16)), iv=crypto.getRandomValues(new Uint8Array(12)), k=await __CL.clave(c,salt);
     const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},k,new TextEncoder().encode(JSON.stringify(v))));
-    const r=await fetch('https://ntfy.sh/'+await __CL.tema(c),{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({v:1,d:__CL.dev(),s:__CL.b64(salt),i:__CL.b64(iv),c:__CL.b64(ct)})});
-    if(!r.ok) throw new Error('ntfy HTTP '+r.status);
+    const r=await fetch(__BUZON+await __CL.tema(c),{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({v:1,d:__CL.dev(),s:__CL.b64(salt),i:__CL.b64(iv),c:__CL.b64(ct)})});
+    if(!r.ok) throw new Error('El buzón respondió '+r.status);
   },
   /* escucha el tema cifrado hasta recibir unas claves de OTRO dispositivo (de los últimos 10 min) o agotar el tiempo */
   esperar(c,ms){
     return new Promise(async(res,rej)=>{
-      let es=null, fin=false, descifrado=false;
-      const cerrar=()=>{ fin=true; try{ es&&es.close(); }catch(e){} clearTimeout(t); };
-      const t=setTimeout(()=>{ if(fin) return; cerrar(); rej(new Error(descifrado?'Tiempo agotado.':'No llegó nada. ¿Mismo código en los dos? ¿Enviadas hace menos de 10 min?')); },ms);
-      try{ es=new EventSource('https://ntfy.sh/'+await __CL.tema(c)+'/sse?since=10m'); }catch(e){ cerrar(); rej(new Error('Sin conexión')); return; }
-      es.onmessage=async ev=>{
-        if(fin) return;
+      const url=__BUZON+await __CL.tema(c), hasta=Date.now()+ms; let sinRed=false;
+      while(Date.now()<hasta){
         try{
-          const m=JSON.parse(ev.data); if(m.event!=='message') return;
-          const j=JSON.parse(m.message); if(j.d===__CL.dev()) return;
-          const k=await __CL.clave(c,__CL.ub64(j.s));
-          const txt=new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:__CL.ub64(j.i)},k,__CL.ub64(j.c)));
-          const v=JSON.parse(txt), ok={}; ['maptiler','tomtom','ocm'].forEach(n=>{ if(typeof v[n]==='string'&&/^[A-Za-z0-9_\-]{12,}$/.test(v[n])) ok[n]=v[n]; });
-          if(!ok.maptiler||!ok.tomtom) return;
-          cerrar(); res(ok);
-        }catch(e){ descifrado=false; }
-      };
+          const r=await fetch(url,{cache:'no-store'}); sinRed=!r.ok;
+          if(r.status===200){
+            const j=await r.json();
+            if(j.d!==__CL.dev()){
+              const k=await __CL.clave(c,__CL.ub64(j.s));
+              const v=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:__CL.ub64(j.i)},k,__CL.ub64(j.c)))), ok={};
+              ['maptiler','tomtom','ocm'].forEach(n=>{ if(typeof v[n]==='string'&&/^[A-Za-z0-9_\-]{12,}$/.test(v[n])) ok[n]=v[n]; });
+              if(typeof v.mapbox==='string'&&/^pk\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+$/.test(v.mapbox)) ok.mapbox=v.mapbox;
+              if(ok.maptiler&&ok.tomtom){ res(ok); return; }
+            }
+          }
+        }catch(e){ sinRed=true; }
+        await new Promise(s=>setTimeout(s,3000));
+      }
+      rej(new Error(sinRed?'Sin conexión con el buzón.':'No llegó nada. ¿Mismo código en los dos? ¿Enviadas hace menos de 10 min?'));
     });
   }
 };
@@ -970,7 +973,7 @@ function mostrarClaves(oblig){
     ms('Esperando las claves (2 min)… envíalas ahora desde el otro dispositivo.',true);
     try{
       const v=await __CL.esperar(cod.value,120000);
-      ['maptiler','tomtom','ocm'].forEach(k=>{ if(v[k]) localStorage.setItem('clave_'+k,v[k]); });
+      ['maptiler','tomtom','ocm','mapbox'].forEach(k=>{ if(v[k]) localStorage.setItem('clave_'+k,v[k]); });
       try{ if(!localStorage.getItem('d3d.linkcode')) localStorage.setItem('d3d.linkcode',cod.value.trim()); }catch(e){}
       ms('Recibidas y guardadas. Recargando…',true); setTimeout(()=>location.reload(),700);
     }catch(e){ ms(e.message); }

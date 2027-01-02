@@ -61,6 +61,7 @@ const aviso=(t,bien)=>{ $('msg').style.color=bien?'#9be39b':'#ffb4b4'; $('msg').
 const b64=u=>btoa(String.fromCharCode.apply(null,Array.from(u)));
 const ub64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const norm=c=>String(c||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+const BUZON='https://buzon.maxthon23176.workers.dev/';
 async function tema(c){ const h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('pruebamapbox|'+norm(c))); return 'pmbx-'+Array.from(new Uint8Array(h)).map(b=>b.toString(16).padStart(2,'0')).join('').slice(0,40); }
 async function claveAes(c,salt){ const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(norm(c)),'PBKDF2',false,['deriveKey']); return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:200000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']); }
 $('cEnviar').onclick=async()=>{
@@ -70,26 +71,29 @@ $('cEnviar').onclick=async()=>{
   try{
     const salt=crypto.getRandomValues(new Uint8Array(16)), iv=crypto.getRandomValues(new Uint8Array(12));
     const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},await claveAes(c,salt),new TextEncoder().encode(t)));
-    const r=await fetch('https://ntfy.sh/'+await tema(c),{method:'POST',body:JSON.stringify({s:b64(salt),i:b64(iv),c:b64(ct)})});
-    if(!r.ok) throw new Error('ntfy HTTP '+r.status);
+    const r=await fetch(BUZON+await tema(c),{method:'POST',body:JSON.stringify({s:b64(salt),i:b64(iv),c:b64(ct)})});
+    if(!r.ok) throw new Error('El buzón respondió '+r.status);
     aviso('Enviado cifrado. Pulsa Recibir en el otro aparato (10 min).',true);
   }catch(e){ aviso('No se pudo enviar: '+e.message); }
 };
-let escucha=null;
+let escucha=0;
 $('cRecibir').onclick=async()=>{
   const c=$('cod').value;
   if(norm(c).length<10) return aviso('El código necesita 10 letras o números como mínimo.');
-  if(escucha) escucha.close();
+  const turno=++escucha, url=BUZON+await tema(c), hasta=Date.now()+120000;
   aviso('Esperando… envíalo desde el móvil.',true);
-  escucha=new EventSource('https://ntfy.sh/'+await tema(c)+'/sse?since=10m');
-  escucha.onmessage=async ev=>{
+  while(turno===escucha&&Date.now()<hasta){
     try{
-      const j=JSON.parse(JSON.parse(ev.data).message);
-      const t=new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:ub64(j.i)},await claveAes(c,ub64(j.s)),ub64(j.c)));
-      if(!esToken(t)) return;
-      escucha.close(); guardar('clave_mapbox',t); location.reload();
+      const r=await fetch(url,{cache:'no-store'});
+      if(r.status===200){
+        const j=await r.json();
+        const t=new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:ub64(j.i)},await claveAes(c,ub64(j.s)),ub64(j.c)));
+        if(esToken(t)){ guardar('clave_mapbox',t); location.reload(); return; }
+      }
     }catch(e){}
-  };
+    await new Promise(s=>setTimeout(s,3000));
+  }
+  if(turno===escucha) aviso('No llegó nada. Revisa el código y vuelve a enviar.');
 };
 $('cGuardar').onclick=()=>{
   const t=$('token').value.trim();
